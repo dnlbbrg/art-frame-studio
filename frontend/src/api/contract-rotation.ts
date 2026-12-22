@@ -17,7 +17,7 @@ export interface Rotation {
   rules: TimeRule[];
   /** What it does outside its rules; "hold" with no rules. */
   outside: Outside;
-  order: "shuffle" | "sequential";
+  order: "shuffle" | "sequential" | "fitting";
   /** Gone from the wire: the backend turned quiet hours into sleep plans and no longer sends this. Optional until the views drop their reads. */
   quiet_hours?: [string, string] | null;
   enabled: boolean;

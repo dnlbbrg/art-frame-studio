@@ -73,7 +73,8 @@ async def _upload(env: Env, seed: int) -> int:
     """Send one picture, let it be the selected one and return its number."""
     delivery = await env.send(seed)
     await env.settle()
-    assert env.get(delivery).phase is DeliveryPhase.SHOWN
+    done = env.get(delivery).phase
+    assert done is (DeliveryPhase.SHOWN if env.frame.online else DeliveryPhase.UNCONFIRMED)
     index: int = env.frame.album[0]["index"]
     env.frame.selected = index
     return index
@@ -126,18 +127,19 @@ async def test_frame_a_offline(make, freezer: FrozenDateTimeFactory) -> None:
 
 
 async def test_frame_b_online(make, freezer: FrozenDateTimeFactory) -> None:
-    """The selected picture still waits, so the newest held one counts as on display too."""
+    """The wake of the eviction brings the selected picture in, so the memory is full too."""
     env = await _found(make, ALBUM_B, STORED_B, 226, online=True)
     first = await _upload(env, 1)
-    assert (env.frame.released, env.frame.forgotten) == ([85], [85])
+    # 56 only waited; 85 is the oldest one the frame holds.
+    assert (env.frame.released, env.frame.forgotten) == ([85], [56, 85])
     assert album_ids(env)[0] == 171790
-    assert len(env.frame.album) == 10
-    assert env.frame.stored() == {169, 200, 171, 243, 156, 144, 216, 194, first}
+    assert len(env.frame.album) == 9
+    assert env.frame.stored() == {169, 200, 171, 243, 156, 144, 216, 194, 226, first}
     await _hour(env, freezer)
     assert env.queue.sync.map.unknown == UNKNOWN_B
     second = await _upload(env, 2)
-    assert (env.frame.released, env.frame.forgotten) == ([85, 171], [85, 171])
-    assert env.frame.stored() == {169, 200, 243, 156, 144, 216, 194, first, second}
+    assert (env.frame.released, env.frame.forgotten) == ([85, 171], [56, 85, 171])
+    assert env.frame.stored() == {169, 200, 243, 156, 144, 216, 194, 226, first, second}
     assert {172612, 172549} <= set(album_ids(env))
     assert env.frame.public_deletes == 0
 

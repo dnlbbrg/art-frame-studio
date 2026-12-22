@@ -1,5 +1,5 @@
 /** The store's actions on time rules and conditions, split from store.ts (`Store.actions` spreads them in). */
-import type { CommandMap, ConditionCandidates, Outside, RotationSource, TimeRule } from "../api/contract";
+import type { CommandMap, ConditionCandidates, Outside, RotationDraft, RotationSource, TimeRule } from "../api/contract";
 import { currentLanguage, dateFormat } from "../i18n";
 import type { SleepHost } from "./store-sleep";
 
@@ -12,6 +12,8 @@ export function rulesActions(host: SleepHost) {
   // the entities Home Assistant names change rarely: one answer per include list, fetched again only on demand
   const candidates = new Map<string, ConditionCandidates>();
   return {
+    /** What a draft costs in requests and battery (nothing is stored). */
+    previewRotationUsage: (rotation: RotationDraft) => host.api().call("artframe_studio/rotation/preview_usage", { rotation }),
     /** What the rule editor shows for a draft: the next times, each rule's facts and a month grid (nothing is stored). */
     previewRules: (rules: TimeRule[], source: RotationSource, month: string, count?: number, outside?: Outside) =>
       host.api().call("artframe_studio/rotation/preview_rules", { rules, source, month, ...(count === undefined ? {} : { count }), ...(outside === undefined ? {} : { outside }) }),

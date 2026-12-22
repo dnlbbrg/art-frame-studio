@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -168,3 +169,20 @@ async def test_two_other_pictures_in_a_row_end_replaced(env: Env) -> None:
     delivery = await env.send(1)
     await env.settle()
     assert env.phase(delivery) is DeliveryPhase.REPLACED
+
+
+@pytest.mark.parametrize("phase", [DeliveryPhase.UPLOADING, DeliveryPhase.CONFIRMING])
+async def test_delivered_image_for_knows_a_picture_the_frame_has_not_fetched_yet(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    phase: DeliveryPhase,
+) -> None:
+    # The cloud reports it at once, a frame that fetches on wake may take hours: a second copy
+    # in the library at every change would be the price of not knowing it.
+    env = await _env(hass, tmp_path, aioclient_mock, mounting=0)
+    delivery = await env.send(1)
+    await env.settle()
+    env.queue._deliveries[delivery.id] = replace(env.get(delivery), phase=phase)
+    stored = cloud_copy(env.frame.uploaded[-1], 0)
+    assert await env.queue.delivered_image_for(stored) == env.get(delivery).image_id

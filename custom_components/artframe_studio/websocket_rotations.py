@@ -9,6 +9,7 @@ import uuid
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 import probatio
 
@@ -17,7 +18,7 @@ from .api.limiter_budget import calls_per_change, peak_day
 from .const import DOMAIN
 from .local_zone import local_zone
 from .models import Capability, FrameInfo
-from .models_schedule import Rotation, normalized
+from .models_schedule import ORDERS, Rotation, normalized
 from .runtime import ArtFrameRuntime
 from .scheduler_windows import validate
 from .storage_rotations import incoming_rotation
@@ -38,7 +39,7 @@ async def _validated_rotation(rt: ArtFrameRuntime, data: dict[str, Any]) -> Rota
             translation_key="invalid_rotation",
             translation_placeholders={"error": str(err)},
         ) from err
-    if rotation.order not in ("shuffle", "sequential"):
+    if rotation.order not in ORDERS:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="invalid_rotation_order",
@@ -151,6 +152,35 @@ async def ws_rotation_enable(
     await scheduler.set_enabled(msg["rotation_id"], msg["enabled"])
     saved = next(r for r in scheduler.rotations() if r.id == msg["rotation_id"])
     connection.send_result(msg["id"], rotation_wire(saved, dt_util.now(), local_zone()))
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/rotation/preview_fitting",
+        probatio.Required("rotation"): dict,
+        probatio.Optional("device_id"): str,
+        # A local time without a zone is taken in Home Assistant's zone.
+        probatio.Optional("at"): cv.datetime,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_rotation_preview_fitting(
+    hass: HomeAssistant, connection: Connection, msg: dict[str, Any]
+) -> None:
+    """Return what a fitting slideshow would show now or at a later time; stores nothing."""
+    rt = _rt(hass)
+    rotation = await _validated_rotation(rt, msg["rotation"])
+    validate(rotation, dt_util.now().date())
+    if (device_id := msg.get("device_id")) is not None:
+        _require_frame(rt, device_id)
+    else:
+        # The frame the draft would drive first gives the orientation to prefer.
+        await rt.scheduler.preview(rotation)
+        device_id = next(iter(rt.scheduler.targets_of(rotation)), None)
+    connection.send_result(
+        msg["id"], await rt.scheduler.preview_fitting(rotation, device_id, msg.get("at"))
+    )
 
 
 @websocket_api.websocket_command(

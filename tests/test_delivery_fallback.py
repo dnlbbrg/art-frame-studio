@@ -22,6 +22,7 @@ from .eviction_support import (
     eviction_env,  # noqa: F401
     index_of,
     lists_fail_once,
+    not_shown,
     send_one,
 )
 from .fakes import pattern
@@ -38,7 +39,7 @@ async def test_with_few_calls_left_the_storage_still_says_what_is_shown(make) ->
     env.queue._app.calls_to_spare = False
     env.frame.selected = index_of(env, 1)
     done = await send_one(env)
-    assert done.phase is DeliveryPhase.SHOWN
+    not_shown(done, "waiting")
     assert (album_ids(env), env.frame.storage_calls) == ([1, *range(3, 12)], 1)
     assert env.frame.public_deletes == 0
 
@@ -57,7 +58,7 @@ async def test_an_unread_storage_falls_back_to_the_last_one_known(make, restart:
         await env.queue.sync.async_load()
     env.frame.storage_error = LOST
     done = await send_one(env)
-    assert done.phase is DeliveryPhase.SHOWN
+    not_shown(done, "waiting")
     assert (album_ids(env), env.frame.public_deletes) == ([1, *range(3, 12)], 0)
 
 
@@ -65,7 +66,7 @@ async def test_a_gen1_frame_nobody_ever_read_loses_its_oldest(make) -> None:
     env = await make(1)
     env.frame.storage_error = LOST
     done = await send_one(env)
-    assert done.phase is DeliveryPhase.SHOWN
+    not_shown(done, "waiting")
     assert album_ids(env) == list(range(2, 12))
 
 
@@ -136,7 +137,7 @@ async def test_a_backup_that_fails_does_not_stop_an_upload_with_room(make, error
     env.frame.stranded = {11, 12, 13, 14}
     with patch.object(env.queue.sync, "import_entries", side_effect=error):
         done = await send_one(env)
-    assert done.phase is DeliveryPhase.SHOWN
+    not_shown(done, "memory_full")
     assert env.frame.delete_calls == 0
 
 
@@ -144,7 +145,7 @@ async def test_a_release_that_fails_does_not_stop_an_upload_with_room(make) -> N
     env = await make(1, 6)
     env.frame.stranded = {11, 12, 13, 14}
     env.frame.release_error = ApiError("190")
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "memory_full")
     assert album_ids(env) == [1, 2, 3, 4, 5, 6, 7]
 
 
@@ -152,7 +153,7 @@ async def test_with_few_calls_left_an_upload_with_room_reads_no_storage(make) ->
     env = await make(1, 6)
     env.frame.stranded = {11, 12, 13, 14}
     env.queue._app.calls_to_spare = False
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert env.frame.storage_calls == 0
 
 
@@ -192,7 +193,11 @@ async def test_an_offline_frame_goes_the_public_way_at_once(make, generation: in
     await env.coordinator.async_refresh()
     for entry in env.frame.album[:3]:
         entry["waiting"] = generation == 1
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    done = await send_one(env)
+    if generation == 1:
+        not_shown(done, "waiting")
+    else:
+        assert done.phase is DeliveryPhase.SHOWN
     assert (env.frame.released, env.frame.forgotten) == ([], [])
     assert album_ids(env) == list(range(2, 12))
     assert env.frame.calls.count("list") == 1
@@ -207,7 +212,7 @@ async def test_offline_with_the_oldest_on_display_the_oldest_waiting_one_goes(ma
         entry["waiting"] = True
     env.frame.selected = index_of(env, 10)
     env.queue.sync.map.shown = index_of(env, 1)
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert album_ids(env) == [1, 2, 3, 4, 5, 6, 8, 9, 10, 11]
     assert (env.frame.released, env.frame.public_deletes, env.frame.wakes) == ([], 0, 0)
 
@@ -218,7 +223,7 @@ async def test_a_silent_frame_goes_the_public_way_for_a_while(make, freezer) -> 
     await send_one(env)
     assert len(env.frame.released) == 1
     env.frame.calls.clear()
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert "release" not in env.frame.calls
     freezer.tick(timedelta(hours=1))
     await send_one(env)

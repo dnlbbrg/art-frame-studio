@@ -111,4 +111,13 @@ describe("frame detail on a low screen", () => {
     const strip = cssOf(AfFrameDetail).match(/\.one \.control-dock::after\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(strip).toMatch(/inset:\s*100% 0 auto;\s*height:\s*var\(--af-dock-h, 0px\);\s*background:\s*inherit/);
   });
+
+  it("keeps what follows the bar above that ground, so a tablet shows the next heading once the bar is scrolled past", async () => {
+    const { cssOf } = await import("./frames-css");
+    const { AfFrameDetail } = await import("../src/views/frames/frame-detail");
+    const css = cssOf(AfFrameDetail);
+    const layer = (rule: string) => css.match(new RegExp(`${rule}\\s*\\{[^}]*z-index:\\s*([^;]+)`))?.[1];
+    expect(layer("\\.one \\.control-dock ~ \\*")).toBe(layer("\\.one \\.control-dock"));
+    expect(css).toMatch(/\.one \.control-dock ~ \*\s*\{[^}]*position:\s*relative/);
+  });
 });

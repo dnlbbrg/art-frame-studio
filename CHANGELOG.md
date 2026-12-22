@@ -4,6 +4,27 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+## [0.4.0] · 2026-12-22
+
+### Fixed
+
+- Frames: a first generation frame is woken after an upload, so the new picture appears ([#11](https://github.com/dnlbbrg/art-frame-studio/issues/11)). Needs the app account.
+- Frames: a first generation frame that missed a picture fetches it before the next one is sent, so the cloud does not pass over the new one.
+- Frames: a picture on a first generation frame counts as shown only once the frame holds it.
+- Frames: an offline frame names the day it dropped out, not the last check, and a slideshow no longer says that its changes are skipped.
+- Frames and slideshows: on a tablet a heading no longer disappears, and an album chosen in place of the whole library is kept.
+
+### Added
+
+- Slideshows: the new mode "Fitting" picks what fits the season, time of day and anniversaries, and shows what would run now and why.
+- Slideshows: an AI from Home Assistant can read season and occasion from the pictures. It is off until you agree.
+- Slideshows: "Your days" gives a date such as a wedding anniversary its own album.
+
+### Changed
+
+- Activity: a picture that has not reached a first generation frame says why. Diagnostics list the frame's memory and wakes.
+- App account: background work leaves the last 200 of the 1000 app calls a day to you, it was 300. The wakes need them.
+
 ## [0.3.2] · 2026-12-18
 
 ### Fixed

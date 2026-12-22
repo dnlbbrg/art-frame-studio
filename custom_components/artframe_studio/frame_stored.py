@@ -88,6 +88,14 @@ class StoredMixin:
         self.quiet_index = data.get("quiet_index")
         self.was_offline = bool(data.get("was_offline"))
 
+    def memory(self) -> dict[str, Any]:
+        """Return what the frame held when last read, for the diagnostics. Numbers, no serials."""
+        return {
+            **self._stored_data(),
+            "read_at": self.storage_at and self.storage_at.isoformat(),
+            "on_frame": sum(1 for r in self.entries.values() if r.get("on_frame")),
+        }
+
     def _stored_data(self) -> dict[str, Any]:
         return {
             "unknown": sorted(self.unknown),

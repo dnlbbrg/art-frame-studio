@@ -149,6 +149,7 @@ async def test_while_the_selected_one_waits_the_picture_still_shown_stays(
     gen1.item(2)["waiting"] = True
     gen1.item(4)["waiting"] = True
     gen1.frame.selected = gen1.index(4)
+    gen1.frame.deaf_wakes = 1  # so the selected one still waits after the wake of the sweep
     if known:
         gen1.map.shown = older
         await gen1.map.save()

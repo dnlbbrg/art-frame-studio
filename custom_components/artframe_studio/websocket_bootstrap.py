@@ -15,6 +15,7 @@ from .const import DOMAIN, LIMITS
 from .local_zone import local_zone
 from .runtime import ArtFrameRuntime, async_find_runtime
 from .websocket_common import Connection, _entry_of, _is_admin, _sign
+from .websocket_insights import async_insights_state, empty_state
 from .wire_rotation import rotation_status, rotation_wire
 
 
@@ -84,6 +85,7 @@ async def ws_bootstrap(hass: HomeAssistant, connection: Connection, msg: dict[st
                 "home": {"floors": [], "areas": [], "labels": []},
                 "sleep": {"plans": [], "holds": [], "frames": []},
                 "limits": dict(LIMITS),
+                "insights": empty_state(),
             },
         )
         return
@@ -93,6 +95,7 @@ async def ws_bootstrap(hass: HomeAssistant, connection: Connection, msg: dict[st
     places = await rt.places.list()
     albums = await rt.library.albums()
     system = await _system(hass, rt, sign, admin)
+    insights = await async_insights_state(hass, rt, admin)
     now, zone = dt_util.now(), local_zone()
     connection.send_result(
         msg["id"],
@@ -116,5 +119,6 @@ async def ws_bootstrap(hass: HomeAssistant, connection: Connection, msg: dict[st
             "sleep": wire.sleep_state(rt, admin=admin),
             "limits": dict(LIMITS),
             "system": system,
+            "insights": insights,
         },
     )

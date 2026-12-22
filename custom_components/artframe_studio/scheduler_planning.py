@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 
 from .local_zone import local_zone
 from .models_schedule import Rotation
-from .scheduler_windows import LOOKAHEAD, window_source
+from .scheduler_windows import LOOKAHEAD, DeliveryQueueLike, window_source
 from .time_rules_zone import merged_next, next_start
 
 if TYPE_CHECKING:
@@ -25,6 +25,9 @@ class PlanningMixin:
     """Counting methods of RotationScheduler; they read the scheduler's rotations and sleep."""
 
     _rotations: dict[str, Rotation]
+    _queues: dict[str, DeliveryQueueLike]
+    _limiter: Any
+    _share: int
     _sleep: SleepManager
     _rot_version: int
     _plan_cache: dict[tuple[Any, ...], int]
@@ -35,7 +38,35 @@ class PlanningMixin:
 
         def _dwell(self, rotation: Rotation, device_id: str) -> timedelta: ...
 
-        def _targets(self, rotation: Rotation) -> list[str]: ...
+        def _targets(self, rotation: Rotation, own: frozenset[str] | None = None) -> list[str]: ...
+
+        def _own_frames(self, rotations: dict[str, Rotation] | None = None) -> frozenset[str]: ...
+
+        async def _refresh_members(self) -> None: ...
+
+    def _projection(self, rotations: dict[str, Rotation]) -> dict[str, int]:
+        """Estimate a day with these rotations: idle polls of every frame plus each rotation.
+
+        The limit is the share minus the reserve kept for manual commands.
+        """
+        base = self._limiter.base_load(len(self._queues))
+        # A wall rotation skips the frames that have an own setting, in this very candidate.
+        own = self._own_frames(rotations)
+        today, zone = dt_util.now().date(), local_zone()
+        steps = sum(
+            self._limiter.rotation_load([r], len(self._targets(r, own)), today, zone)
+            for r in rotations.values()
+        )
+        return {
+            "projected": base + steps,
+            "base_load": base,
+            "limit": self._share - self._limiter.reserve,
+        }
+
+    async def preview(self, rotation: Rotation) -> dict[str, int]:
+        """Return the day estimate with ``rotation`` added or replaced, without storing it."""
+        await self._refresh_members()
+        return self._projection({**self._rotations, rotation.id: rotation})
 
     def changes_per_day(
         self, rotation: Rotation, device_id: str, interval_minutes: int | None = None

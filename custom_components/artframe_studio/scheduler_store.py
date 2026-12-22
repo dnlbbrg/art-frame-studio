@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .models_schedule import Rotation, normalized
+from .models_schedule import ORDERS, Rotation, normalized
 from .scheduler_windows import DeliveryQueueLike
 from .store_data import stored_dict
 
@@ -25,6 +25,7 @@ class StoreMixin:
     _paused: dict[str, datetime | None]
     _slept: dict[str, datetime]
     _pending: dict[str, tuple[str, datetime | None]]
+    _reasons: dict[str, list[dict[str, Any]]]
     _started: datetime
 
     if TYPE_CHECKING:
@@ -36,8 +37,12 @@ class StoreMixin:
     async def load(self) -> None:
         """Restore rotations and run state; ``start`` begins the minute tick."""
         data = stored_dict(await self._store.async_load(), self._store.key)
+        # An order of a newer version shuffles here.
         self._rotations = {
-            r["id"]: normalized(Rotation.from_dict(r)) for r in data.get("rotations", [])
+            r["id"]: normalized(
+                Rotation.from_dict(r if r.get("order") in ORDERS else {**r, "order": "shuffle"})
+            )
+            for r in data.get("rotations", [])
         }
         self._played = {k: list(v) for k, v in data.get("played", {}).items()}
         # Older versions keyed the guard rotation:frame; fold those to the frame.
@@ -62,6 +67,8 @@ class StoreMixin:
             for key, entry in data.get("pending", {}).items()
             if key.rsplit(":", 1)[0] in self._rotations and key.rsplit(":", 1)[-1] in self._queues
         }
+        # Why the frames show what they show; stores of older versions hold none.
+        self._reasons = {k: v for k, v in data.get("reasons", {}).items() if k in self._queues}
         self._started = dt_util.utcnow()
         await self._refresh_members()
         await self._start_conditions()
@@ -74,6 +81,7 @@ class StoreMixin:
                 "shown": self._shown,
                 "last_run": {k: v.isoformat() for k, v in self._last_run.items()},
                 "paused": {k: v.isoformat() if v else None for k, v in self._paused.items()},
+                "reasons": self._reasons,
                 "slept": {k: v.isoformat() for k, v in self._slept.items()},
                 "pending": {
                     k: [i, previous.isoformat() if previous else None]

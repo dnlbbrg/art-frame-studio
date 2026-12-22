@@ -1,7 +1,7 @@
 {
   "domain": "artframe_studio",
   "name": "Art Frame Studio",
-  "after_dependencies": ["switchbot_cloud", "recorder", "logbook"],
+  "after_dependencies": ["switchbot_cloud", "recorder", "logbook", "ai_task"],
   "codeowners": ["@dnlbbrg"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "media_source", "panel_custom", "websocket_api"],
@@ -12,5 +12,5 @@
   "loggers": ["custom_components.artframe_studio"],
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.3.2"
+  "version": "0.4.0"
 }

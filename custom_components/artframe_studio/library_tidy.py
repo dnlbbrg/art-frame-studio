@@ -17,6 +17,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.core import callback
 from homeassistant.helpers.start import async_at_started
 
 from .library_errors import DiskFullError
@@ -142,7 +143,13 @@ class LibraryTidy(TidySteps):
         compete with the start of the frames.
         """
         started = asyncio.Event()
-        async_at_started(self._hass, lambda _hass: started.set())
+
+        @callback
+        def ready(_hass: HomeAssistant) -> None:
+            # Without @callback this runs in a worker thread, where set() does not wake the loop.
+            started.set()
+
+        async_at_started(self._hass, ready)
         await started.wait()
         await asyncio.sleep(RESUME_DELAY)
         await complete_pending_merges(self._hass, self._rt)

@@ -19,9 +19,10 @@ import {
   type SleepState,
 } from "../api/contract";
 import { mockConditions } from "./mock-conditions";
+import { mockInsights } from "./mock-insights";
 import { previewRules, wireRotation } from "./mock-rules-serve";
 import { previewUsage } from "./mock-usage";
-import { refigureSleep } from "./mock-sleep";
+import { refigureSleep, sleepEntityIds } from "./mock-sleep";
 import { newPlace, reorderPlaces, withoutPlaceTargets } from "./mock-walls";
 import { delay, mockTidy } from "./mock-tidy";
 import { mockUpload } from "./mock-upload";
@@ -86,6 +87,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
     sleep = next;
     emit({ type: "sleep", sleep: structuredClone(sleep) });
   };
+  const insights = mockInsights({ data, now, images: () => images, albums: () => albums, frames: () => frames, push: (next) => emit({ type: "insights", insights: next }) });
   const refigure = (): void => pushSleep(refigureSleep(sleep, rotations, places));
   const iso = (): string => new Date(now()).toISOString();
 
@@ -159,6 +161,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
       time_zone: data.bootstrap.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       rotation_status: structuredClone(data.bootstrap.rotation_status ?? {}),
       sleep: structuredClone(sleep),
+      insights: insights.state(),
       deliveries: structuredClone(deliveries),
       backgrounds: structuredClone(backgrounds),
       frame_sync: structuredClone(frameSync),
@@ -456,6 +459,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
       return previewUsage(rotation, { usage: data.bootstrap.usage, rotations, places, sleep, frames, battery, nowMs: now(), timeZone: data.bootstrap.time_zone });
     },
     "artframe_studio/rotation/preview_rules": ({ rules, month, count = 5, outside = "hold" }) => previewRules(rules, month, count, now(), data.bootstrap.time_zone, outside),
+    ...insights.handlers,
     ...mockConditions({ admin: () => data.bootstrap.is_admin, sleep: () => sleep, push: pushSleep }),
     // like the backend: admin only, the options flow's bounds, applied at once
     "artframe_studio/usage/set_share": ({ share }) => {
@@ -499,17 +503,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
       pushSleep({ ...sleep, holds: [], frames: sleep.frames.map((f) => ({ ...f, asleep: f.reasons.includes("plan"), reasons: f.reasons.filter((r) => r === "plan"), until: null })) });
       return {};
     },
-    // A server in English: Home Assistant names the ids in its own language, the registry is what the panel reads.
-    "artframe_studio/sleep/entity_ids": () => ({
-      home: "switch.art_frame_studio_sleep_mode",
-      plans: Object.fromEntries(sleep.plans.map((p) => [p.id, `switch.art_frame_studio_sleep_time_${p.id.replace(/\W+/g, "_")}`])),
-      frames: Object.fromEntries(
-        frames.map((f) => {
-          const base = f.info.device_id.toLowerCase();
-          return [f.info.device_id, { sleep: `switch.${base}_sleep_mode`, asleep: `binary_sensor.${base}_asleep` }];
-        }),
-      ),
-    }),
+    "artframe_studio/sleep/entity_ids": () => sleepEntityIds(sleep, frames),
     "artframe_studio/battery_runtime": ({ device_id }) => {
       if (!frames.some((f) => f.info.device_id === device_id)) throw new ApiError("Unknown frame", "not_found");
       return batteryReply(device_id);

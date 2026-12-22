@@ -117,6 +117,7 @@ One-way migrations (an older version cannot read the result):
 | `/config/.storage/artframe_studio.library_tidy` | State, plan and progress of the one-time library tidy (store smaller, titles, merge duplicates) | derived (a run goes on from it after a restart; deleting it only forgets a paused or finished run) |
 | `custom_components/artframe_studio/geo/cities.tsv.gz` | Place names for the photo titles, shipped with the integration | derived (rebuild it with `scripts/build_cities.py`, section 12) |
 | `/config/.storage/artframe_studio.places` | Walls, placements, own background settings | truth |
+| `/config/.storage/artframe_studio.insights` | Fitting slideshows: the chosen AI Task entity, own days, one reading per picture hash, the failed tries and their retry times, the count of pictures sent today | truth (entity, own days), readings can be asked again |
 | `/config/.storage/artframe_studio.rotations`, `.sleep` | Schedules and sleep plans | truth |
 | `/config/.storage/artframe_studio.frame_settings` | Per-frame settings | truth |
 | `/config/.storage/artframe_studio.app_tokens` | App account tokens (no password) | truth (secret) |

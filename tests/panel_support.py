@@ -19,12 +19,14 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.artframe_studio.const import DOMAIN
+from custom_components.artframe_studio.insights import Insights
 from custom_components.artframe_studio.library import Library
 from custom_components.artframe_studio.models import (
     AlbumEntry,
     Capability,
     FrameInfo,
     FrameStatus,
+    LibraryImage,
     Support,
 )
 from custom_components.artframe_studio.models_schedule import Rotation
@@ -129,6 +131,9 @@ class FakeScheduler:
     def rotations(self) -> list[Rotation]:
         return list(self._rotations.values())
 
+    async def fitting_images(self) -> list[LibraryImage]:
+        return []
+
     async def upsert(self, rotation: Rotation) -> Rotation:
         self._rotations[rotation.id] = rotation
         self._changed()
@@ -149,6 +154,9 @@ class FakeScheduler:
         return next((r for r in self._rotations.values() if r.target_id == device_id), None)
 
     def next_run_for_frame(self, device_id: str) -> tuple[datetime, Rotation] | None:
+        return None
+
+    def reason(self, device_id: str, image_id: str | None = None) -> dict[str, Any] | None:
         return None
 
     def paused_until(self, device_id: str) -> datetime | None:
@@ -287,6 +295,7 @@ async def install_runtime(hass: HomeAssistant, tmp_path: Path) -> FakeRuntime:
         scheduler=FakeScheduler(sleep),  # type: ignore[arg-type]
         settings_store=Store(hass, 1, "artframe_studio.test_frame_settings"),
         app_store=Store(hass, 1, "artframe_studio.test_app_tokens"),
+        insights=Insights(hass),
     )
     entry = MockConfigEntry(domain=DOMAIN, title="Art", data={})
     entry.add_to_hass(hass)

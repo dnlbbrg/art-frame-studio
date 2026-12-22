@@ -13,6 +13,7 @@ import "../../components/af-list-item";
 import "../../components/af-notice";
 import "../../components/af-segmented";
 import { frameShape } from "../schedules/suggestion-logic";
+import { renderFitting } from "../fitting/fitting-slot";
 import { slideshowConflict } from "./logic";
 import { FRAME_ALBUM_LIMIT, missingAlbumIds, showsSentence, sourcePool } from "./shows-logic";
 import "./shows-strings";
@@ -45,6 +46,7 @@ export class AfShowsEditorSource extends AfShowsEditorDraft {
       <legend>${t("shows.ed.mode")} <af-help topic="help.schedules" about=${t("shows.ed.mode")}></af-help></legend>
       <af-segmented
         class="mode"
+        pairs
         label=${t("shows.ed.mode")}
         .options=${[
           { id: "static", label: t("shows.mode.static"), icon: "still" },
@@ -56,6 +58,7 @@ export class AfShowsEditorSource extends AfShowsEditorDraft {
             disabledReason: frameSource ? t("shows.mode.shuffleFrameOff") : "",
           },
           { id: "sequential", label: t("shows.mode.sequential"), icon: "ordered" },
+          { id: "fitting", label: t("shows.mode.fitting"), icon: "fitting", disabled: frameSource, disabledReason: frameSource ? t("shows.mode.shuffleFrameOff") : "" },
         ]}
         .value=${this.modeId()}
         @af-change=${(e: CustomEvent<string>) => this.setMode(e.detail as ModeId)}
@@ -64,6 +67,13 @@ export class AfShowsEditorSource extends AfShowsEditorDraft {
       ${this.switched ? html`<div class="helper" role="status">${t("shows.modeSwitched")}</div>` : nothing}
       ${slideshow ? html`<af-notice tone="warning" text=${t("shows.state.ownSlideshow")}></af-notice>` : nothing}
     </fieldset>`;
+  }
+
+  /** What fits now, who looks at the pictures and the household's days: only in the mode "Passend". */
+  protected renderFits(): TemplateResult | typeof nothing {
+    const entry = this.store.value.frame(this.draftDevice || this.deviceId);
+    if (this.modeId() !== "fitting" || !entry) return nothing;
+    return renderFitting(this.payload(), entry.info.device_id, frameShape(entry.info).orientation === "landscape");
   }
 
   protected renderPicture(): TemplateResult {

@@ -207,6 +207,18 @@ export function formatClock(date: Date | string | number): string {
     .replace(/[\s\u202f]+(?=[AaPp]\.?[Mm])/, UNIT_GAP);
 }
 
+/** The start of something that may have lasted for days: "3:29" today, "Sonntag, 3:29" within the week, "12. Dezember" before that. `short` for a label one line high: "3:29", "So", "12.12.". */
+export function formatSince(date: Date | string | number, nowMs = Date.now(), short = false): string {
+  const d = new Date(date);
+  const midnight = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
+  // rounded, a day with a clock change has 23 or 25 hours
+  const days = Math.round((midnight(nowMs) - midnight(d.getTime())) / 86_400_000);
+  if (days <= 0) return formatClock(d);
+  if (short) return dateFormat(dateLocale(), days < 7 ? { weekday: "short" } : { day: "numeric", month: "numeric" }).format(d);
+  if (days < 7) return `${dateFormat(dateLocale(), { weekday: "long" }).format(d)}, ${formatClock(d)}`;
+  return dateFormat(dateLocale(), { day: "numeric", month: "long" }).format(d);
+}
+
 /** A whole hour as an axis label: "06" on a 24 hour clock, "6 AM" on a 12 hour one. */
 export function formatHour(hour: number): string {
   if (!uses12HourClock()) return String(hour).padStart(2, "0");

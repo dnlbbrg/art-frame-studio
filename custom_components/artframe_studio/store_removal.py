@@ -22,6 +22,7 @@ STORE_NAMES = (
     "frame_dedupe",
     "frame_settings",
     "frame_sync_downloads",
+    "insights",
     "library_index",
     "library_tidy",
     "offline_since",

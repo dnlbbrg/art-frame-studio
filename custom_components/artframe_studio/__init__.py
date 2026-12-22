@@ -20,7 +20,6 @@ from homeassistant.exceptions import (
     UnsupportedStorageVersionError,
 )
 from homeassistant.helpers import (
-    area_registry as ar,
     config_validation as cv,
     device_registry as dr,
 )
@@ -56,12 +55,13 @@ from .const import (
 from .device_list import _list_devices, _remember_devices, cached_devices, clock_skew_not_ready
 from .entity import PLATFORMS
 from .frame_stepping import frame_stepper, known_album_count
-from .house import HouseWatcher, resolve_frame
+from .house import HouseWatcher, area_name_of, name_fallbacks
 from .housekeeping import (
     _budget_repair,
     _start_trash_purge,
     async_remove_config_entry_device,
 )
+from .insight_setup import async_load_insights, start_reader
 from .library import Library
 from .migrations import _migrate_panel_names, async_migrate_entry
 from .models import Capability, FrameInfo, log_id
@@ -153,12 +153,6 @@ async def _build_frames(
     return frames
 
 
-def _area_name_of(hass: HomeAssistant, entry: ArtFrameConfigEntry, device_id: str) -> str | None:
-    area_id = resolve_frame(hass, entry.entry_id, device_id, device_id).area_id
-    area = ar.async_get(hass).async_get_area(area_id) if area_id else None
-    return area.name if area else None
-
-
 async def _load_frame_stores(
     hass: HomeAssistant, frames: dict[str, FrameInfo]
 ) -> tuple[ShownSinceStore, BatteryReadings]:
@@ -177,16 +171,6 @@ async def _load_library_and_places(hass: HomeAssistant) -> tuple[Library, Places
     await async_seed_starter(hass, library)
     await places.load()
     return library, places
-
-
-def _name_fallbacks(
-    devices: list[dict[str, Any]], settings: dict[str, dict[str, Any]]
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Return the SwitchBot names and the legacy panel names by device id."""
-    ids = {str(d["deviceId"]) for d in devices}
-    device_names = {str(d["deviceId"]): str(d.get("deviceName") or d["deviceId"]) for d in devices}
-    panel_names = {i: str(v["name"]) for i, v in settings.items() if i in ids and v.get("name")}
-    return device_names, panel_names
 
 
 async def _start_house(
@@ -249,6 +233,7 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ArtFrameConfigEntry) ->
         raise ConfigEntryAuthFailed("SwitchBot rejected the token or secret") from err
 
     library, places = await _load_library_and_places(hass)
+    insights = await async_load_insights(hass)
 
     coordinators: dict[str, Any] = {}
     queues: dict[str, Any] = {}
@@ -277,6 +262,7 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ArtFrameConfigEntry) ->
         places,
         sleep=sleep,
         conditions=conditions,
+        insights=insights,
         daily_share=share,
         battery=battery,
         runtime=runtime_estimate,
@@ -289,7 +275,7 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ArtFrameConfigEntry) ->
             device_id in frames and frames[device_id].supports(Capability.NEXT_PREVIOUS)
         ),
     )
-    device_names, panel_names = _name_fallbacks(devices, await load_frame_settings(settings_store))
+    device_names, panel_names = name_fallbacks(devices, await load_frame_settings(settings_store))
     runtime = ArtFrameRuntime(
         limiter=limiter,
         openapi=openapi,
@@ -302,6 +288,7 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ArtFrameConfigEntry) ->
         scheduler=scheduler,
         settings_store=settings_store,
         app_store=app_store,
+        insights=insights,
         app_tokens=dict(tokens),
         app_key=app_key,
         daily_share=share,
@@ -341,13 +328,14 @@ async def _start_workers(
         assert runtime.readings is not None
         await async_backfill(hass, runtime.readings, list(runtime.frames))
         await runtime.places.ensure_defaults(
-            list(runtime.frames.values()), lambda d: _area_name_of(hass, entry, d)
+            list(runtime.frames.values()), lambda d: area_name_of(hass, entry, d)
         )
         for queue in runtime.queues.values():
             await queue.resume_after_restart()
         await _start_syncs(hass, entry, runtime)
         # Last: a tick before the queues loaded their deliveries could submit into the load.
         runtime.scheduler.start()
+        start_reader(hass, entry, runtime)
     except BaseException:
         # A half started entry must leave neither platforms nor workers behind for the retry.
         if forwarded:

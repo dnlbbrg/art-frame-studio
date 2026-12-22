@@ -146,9 +146,24 @@ class PickingMixin:
                 # A round over the fitting pictures: the other orientation keeps its own round.
                 ids = fitting
                 key = f"{key}:{orientation}"
+        return self._draw(key, ids, device_id, delivered)
+
+    def _standing(
+        self,
+        key: str,
+        ids: list[str],
+        device_id: str,
+        delivered: str | None,
+        universe: list[str] | None = None,
+    ) -> tuple[list[str], list[str]]:
+        """Return (candidates of the next draw, the round's list it adds to); reads only.
+
+        `ids` can be drawn now. `universe` (default `ids`) is what the round runs over: a played
+        picture that cannot be drawn now stays played, and a new round starts for `ids` alone.
+        """
         # Sets answer the membership tests: as lists, a round over 2000 pictures asks millions
-        in_pool = set(ids)
-        played = [i for i in self._played.get(key, []) if i in in_pool]
+        known = set(ids if universe is None else universe)
+        played = [i for i in self._played.get(key, []) if i in known]
         was_played = set(played)
         remaining = [i for i in ids if i not in was_played]
         # The round's last picture and the picture this frame got last stay out of the next draw.
@@ -156,13 +171,14 @@ class PickingMixin:
         # across rounds, orientation rounds and pool changes.
         # Whatever put the picture there counts: another rotation or a hand send shows in the queue.
         shown = {self._shown.get(device_id), delivered}
+        on_frame = delivered or self._shown.get(device_id)
         avoid = set(shown)
         if not remaining:
             # Source exhausted: a new round that does not open with the last one's picture.
             avoid.add(played[-1] if played else None)
             remaining = ids
-            played = []
-            was_played = set()
+            again = set(ids)
+            played = [i for i in played if i not in again]
         candidates = [i for i in remaining if i not in avoid]
         if not candidates:
             # Only avoided pictures are left: an early repeat of another one (left out of the
@@ -171,7 +187,24 @@ class PickingMixin:
             candidates = (
                 [i for i in ids if i not in shown] or [i for i in ids if i != on_frame] or ids
             )
-        chosen = self._rng.choice(candidates)
-        self._played[key] = [*played, chosen] if chosen not in was_played else played
+        return candidates, played
+
+    def _draw(
+        self,
+        key: str,
+        ids: list[str],
+        device_id: str,
+        delivered: str | None,
+        *,
+        universe: list[str] | None = None,
+        prefer: Callable[[list[str]], list[str]] | None = None,
+    ) -> str:
+        """Draw the next picture of a round at random and remember it.
+
+        `prefer` narrows the candidates to the ones that may be drawn first.
+        """
+        candidates, played = self._standing(key, ids, device_id, delivered, universe)
+        chosen = self._rng.choice(prefer(candidates) if prefer else candidates)
+        self._played[key] = [*played, chosen] if chosen not in played else played
         self._shown[device_id] = chosen
         return chosen

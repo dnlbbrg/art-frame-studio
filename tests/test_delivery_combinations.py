@@ -25,9 +25,7 @@ import pytest
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.artframe_studio.api.limiter import RequestLimiter
-from custom_components.artframe_studio.const import (
-    DOMAIN,
-)
+from custom_components.artframe_studio.const import DOMAIN
 from custom_components.artframe_studio.coordinator import fetch_bytes
 from custom_components.artframe_studio.imaging_variant import variant_key
 from custom_components.artframe_studio.library import Library
@@ -46,6 +44,7 @@ from .delivery_combinations_fixtures import (
     matrix_fast_sleep,  # noqa: F401
     matrix_library,  # noqa: F401
     matrix_limiter,  # noqa: F401
+    only_the_queue_counts,
     settle,
 )
 from .delivery_combinations_support import (
@@ -72,6 +71,7 @@ A_GENERATIONS = {
     "gen2": {"mounting": 270, "mat": 0.0, "background": "blur"},
     "unknown": {"mounting": 180, "mat": 8.0, "background": "white"},
 }
+A_ENDS = {"gen1": (P.UNCONFIRMED, "cloud_only")}  # no app account here, so nothing proves it
 A_UPLOAD_SUPPORT = {"gen1": Support.SUPPORTED, "gen2": Support.SUPPORTED, "unknown": None}
 
 
@@ -133,11 +133,12 @@ async def _run_a_generation(
         background=str(look["background"]),
     )
     bad: list[Any] = []
+    reached, why = A_ENDS.get(generation, (P.SHOWN, None))
     support = rig.info.capabilities[Capability.UPLOAD]
     want = A_UPLOAD_SUPPORT[generation] or Support.UNVERIFIED
     if support is not want or not rig.info.offers(Capability.UPLOAD):
         bad.append(("upload capability", generation, want, support))
-    rig.frame.keep_room = True
+    only_the_queue_counts(rig.frame)
     await rig.coordinator.async_refresh()
     timeline: list[tuple[str, DeliveryPhase, tuple[datetime, str] | None]] = []
     latest: dict[str, Delivery] = {}
@@ -207,14 +208,13 @@ async def _run_a_generation(
     for k, phase, armed in timeline:
         if phase.is_final:
             final.add(k)
-        if phase is P.SHOWN:
+        if phase is reached:
             model.shown(latest[k], manual_pending=bool(manual - final))
         if armed != (None if restoring - final else model.expected()):
             bad.append(("temporary armed", generation, by_id.get(k), phase, armed))
     for timer in timers:
-        # Armed right before the SHOWN notification of a temporary delivery, for its duration.
         k, phase, _ = timeline[timer["at"]]
-        if phase is not P.SHOWN or timer["delay"] != latest[k].temporary_seconds:
+        if phase is not reached or timer["delay"] != latest[k].temporary_seconds:
             bad.append(("timer armed outside confirmation", generation, by_id.get(k), phase))
     target = expected_geometry(rig.info.mounting)
     images_by_id = {i.id: i for i in images}
@@ -222,7 +222,7 @@ async def _run_a_generation(
         bad.append(("history longer than 50", generation))
     for k in order:
         done = latest.get(k)
-        if done is None or done.phase is not P.SHOWN:
+        if done is None or (done.phase, done.error) != (reached, why):
             bad.append(("not shown", generation, by_id[k], done.phase if done else None))
             continue
         image = images_by_id[done.image_id]
@@ -256,10 +256,8 @@ async def _run_a_generation(
         await timer["action"](dt_util.utcnow())
     await settle(hass)
     restores = [d for k, d in latest.items() if k not in before]
-    if model.image is not None and model.armed_by == model.last_shown:
-        want_restore = [(model.image, P.SHOWN, "restore")]
-    else:
-        want_restore = []
+    still_shown = model.image is not None and model.armed_by == model.last_shown
+    want_restore = [(model.image, reached, "restore")] if still_shown else []
     got_restore = [(d.image_id, d.phase, d.source) for d in restores]
     if got_restore != want_restore:
         bad.append(("restore at due", generation, want_restore, got_restore))

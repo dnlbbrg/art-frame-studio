@@ -108,7 +108,8 @@ class ArtFrameSource(MediaSource):
     """The library as a media source, organised like the panel's library rail.
 
     Identifiers: ``""`` (root), ``all``, ``albums``, ``album/<id>``, ``source/<source>``,
-    ``frames``, ``frame/<device_id>``, ``now`` and ``image/<id>[/<device_id>]``.
+    ``frames``, ``frame/<device_id>``, ``now`` and ``image/<id>[/<device_id>]``;
+    ``image/<id>/preview`` resolves to the local thumbnail for AI Task attachments.
     """
 
     name = NAME
@@ -298,6 +299,10 @@ class ArtFrameSource(MediaSource):
             await rt.library.get(image_id)
         except (ServiceValidationError, LibraryError) as err:
             raise Unresolvable(str(err)) from err
+        if device_id == "preview":
+            # AI Task reads the path. The URL is the thumbnail that browsing already shows.
+            path = await rt.library.thumb_path(image_id)
+            return PlayMedia(f"/api/{DOMAIN}/image/{image_id}/thumb", "image/webp", path=path)
         if device_id and device_id not in rt.frames:
             raise Unresolvable(f"Unknown frame {device_id}")
         if not rt.frames:

@@ -75,3 +75,19 @@ describe("unconfirmed landed text by frame generation", () => {
     setLanguage("de", "24");
   });
 });
+
+describe("a picture the frame was never seen to hold", () => {
+  const ctx = { frameName: "Flur", frameOnline: true, stats: sleeping, nowMs: NOW, clock: formatClock };
+  const text = (error: string): string => phaseText(confirming({ phase: "unconfirmed", error }), ctx);
+
+  it.each([
+    ["waiting", "noch nicht abgeholt", "has not fetched it yet"],
+    ["memory_full", "der Speicher von Flur ist voll", "the memory of Flur is full"],
+    ["cloud_only", "ohne App-Konto nicht prüfen", "Without the app account"],
+  ])("%s says what is known and what helps, never that it is shown", (error, de, en) => {
+    expect(text(error)).toContain(de);
+    setLanguage("en", "24");
+    expect(text(error)).toContain(en);
+    setLanguage("de", "24");
+  });
+});

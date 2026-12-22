@@ -6,7 +6,7 @@
  *
  * Per page and size: no page error or console error (WebKit reports an observer loop Chromium keeps to itself), no
  * sideways scrolling, nothing of the page under the pinned bar of a frame's page. On an iPad upright the library's tools
- * stand in one row. Screenshots go to --out.
+ * stand in one row. Scrolled past, the bar covers no heading after it. Screenshots go to --out.
  */
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -28,6 +28,7 @@ const PAGES = [
   ["wall", "default", "wall"],
   ["frames", "default", "frames"],
   ["frame", "battery", "frames/AA0000000001"],
+  ["frame-sending", "default", "frames/AA0000000003"],
   ["library", "default", "library"],
   ["schedules", "default", "schedules"],
   ["activity", "default", "activity"],
@@ -64,6 +65,22 @@ function inspect(size) {
   return found;
 }
 
+/** In the page: scroll a frame's page past its bar; the heading that follows must be what one sees there. */
+function headingBehindBar() {
+  const all = (selector, root = document) => [...root.querySelectorAll("*")].flatMap((e) => [...(e.matches(selector) ? [e] : []), ...(e.shadowRoot ? all(selector, e.shadowRoot) : [])]);
+  const heading = all(".one af-frame-shows").flatMap((s) => all(".section-heading", s.shadowRoot))[0];
+  if (!heading) return [];
+  heading.scrollIntoView({ block: "center" });
+  const box = heading.getBoundingClientRect();
+  let hit = document.elementFromPoint(box.left + 4, box.top + box.height / 2);
+  while (hit?.shadowRoot) {
+    const inner = hit.shadowRoot.elementFromPoint(box.left + 4, box.top + box.height / 2);
+    if (!inner || inner === hit) break;
+    hit = inner;
+  }
+  return heading.contains(hit) ? [] : [`the heading after the bar is covered by ${hit?.className || hit?.localName}`];
+}
+
 const server = await startServer(port);
 const browser = await webkit.launch();
 let failures = 0;
@@ -79,6 +96,7 @@ try {
       await page.waitForTimeout(1800);
       problems.push(...(await page.evaluate(inspect, width)));
       await page.screenshot({ path: join(out, `${name}-${width}x${height}.png`) });
+      problems.push(...(await page.evaluate(headingBehindBar)));
       await page.close();
       failures += problems.length;
       for (const p of problems) console.log(`FAIL ${name} ${width}x${height}: ${p}`);

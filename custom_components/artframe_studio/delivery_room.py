@@ -59,14 +59,23 @@ class RoomMixin:
             self, delivery: Delivery, image: LibraryImage, variant: bytes
         ) -> tuple[Delivery, bytes]: ...
 
+        async def _fetch_open_selection(self) -> bool: ...
+
         async def _upload(self, delivery: Delivery, variant: bytes) -> Delivery: ...
 
     async def _make_room_and_upload(
         self, delivery: Delivery, image: LibraryImage, variant: bytes
     ) -> tuple[Delivery, bytes]:
         """Send the picture, freeing a slot first when the frame is full."""
+        full = await self._fetch_open_selection()
+        self._checkpoint(delivery)
         if self._can_evict():
             delivery = await self._make_room_if_full(delivery, force=False)
+            if full and self._ctx[delivery.id].get("evicted"):
+                # The older picture takes the slot just freed, so the new one needs another.
+                self._checkpoint(delivery)
+                await self._fetch_open_selection()
+                delivery = await self._free_slot(delivery, again=True)
         self._checkpoint(delivery)
         delivery, variant = await self._remake_for_turn(delivery, image, variant)
         self._checkpoint(delivery)
@@ -108,7 +117,7 @@ class RoomMixin:
             ctx["evicted"] = True
             return delivery
         if self._has_room(entries, force=force):
-            return await self._free_slot(delivery, entries)
+            return await self._free_slot(delivery)
         return await self._evict_one(delivery, entries, force=force)
 
     async def _evict_one(
@@ -133,13 +142,13 @@ class RoomMixin:
         self._ctx[delivery.id]["evicted"] = True
         return await self._set(delivery, timings=self._timing(delivery, "evict", t1))
 
-    async def _free_slot(self, delivery: Delivery, entries: list[AlbumEntry]) -> Delivery:
+    async def _free_slot(self, delivery: Delivery, *, again: bool = False) -> Delivery:
         """Free a slot of a Gen 1 frame that is full although its album has room.
 
         The upload works without it, the picture then only waits longer. So nothing that goes
         wrong here stops it.
         """
-        if self.frame.generation != 1 or self._ctx[delivery.id].get("evicted"):
+        if self.frame.generation != 1 or (self._ctx[delivery.id].get("evicted") and not again):
             return delivery
         eviction = self._eviction()
         if not self._targeted(eviction):
@@ -148,7 +157,7 @@ class RoomMixin:
             if not (await eviction.storage()).full:
                 return delivery
             delivery = await self._set(delivery, phase=DeliveryPhase.BACKING_UP)
-            await self._back_up(entries)
+            await self._back_up(await self._list_album())
             self._checkpoint(delivery)
             # The backup may have taken a while.
             entries = await self._list_album()

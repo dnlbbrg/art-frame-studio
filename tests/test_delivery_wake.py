@@ -100,7 +100,9 @@ async def test_sleeping_frame_waits_past_the_confirm_deadline_and_confirms_on_a_
     assert env.frame.status_calls == calls
     await env.coordinator.async_refresh()
     await env.settle()
-    assert env.phase(delivery) is DeliveryPhase.SHOWN
+    # Without the app account the cloud's report is all there is, and it is no proof.
+    done = env.get(delivery)
+    assert (done.phase, done.error) == (DeliveryPhase.UNCONFIRMED, "cloud_only")
     # the only status read after the active window is the coordinator's own refresh
     assert env.frame.status_calls == calls + 1
     assert env.frame.status_kinds[-1] == "status"
@@ -192,7 +194,10 @@ async def test_gen1_at_mounting_90_parks_and_confirms_on_a_refresh(env: Env) -> 
     assert env.phase(delivery) is DeliveryPhase.CONFIRMING
     await env.coordinator.async_refresh()
     await env.settle()
-    assert env.phase(delivery) is DeliveryPhase.SHOWN
+    assert (env.get(delivery).phase, env.get(delivery).error) == (
+        DeliveryPhase.UNCONFIRMED,
+        "cloud_only",
+    )
 
 
 async def test_gen1_at_mounting_90_that_only_landed_is_unconfirmed_landed(

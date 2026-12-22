@@ -234,6 +234,7 @@ def frame_entry(runtime: ArtFrameRuntime, device_id: str, sign: Signer) -> dict[
         "confirm_stats": _confirm_stats(history, _wake(runtime, frame)),
         "next_change": next_change,
         "temporary": temporary,
+        "shown_reason": runtime.scheduler.reason(device_id, current.id if current else None),
         "schedule_paused": {"until": paused_until.isoformat()} if paused_until else None,
         "poll_interval_s": int(interval.total_seconds()) if interval else 0,
         "reported_may_lag": reported_may_lag(

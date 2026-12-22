@@ -13,7 +13,7 @@ import { formatClock, formatNumber, formatPercent, t } from "../../i18n";
 import { REAUTH_HREF, type ParsedRoute } from "../../nav";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { animate, DUR, EASE, SHIFT } from "../../styles/motion";
-import { automationExamples } from "../frames/logic";
+import { automationExamples, offlineTime } from "../frames/logic";
 import { copyText, scrollHost } from "../frames/ui";
 import { checkUpload } from "../library/logic";
 import { budgetLevel, CALLS_PER_CHANGE, minutesToMidnight } from "../schedules/logic";
@@ -918,7 +918,7 @@ export class AfViewOnboarding extends AfElement {
             reason
               ? html`<p class="reason ${store.budgetExhausted() ? "red" : ""}">${reason}</p>`
               : targetEntry?.status?.online === false
-                ? html`<p class="reason">${t("ob.image.targetOffline", { frame: targetEntry.info.name, time: formatClock(targetEntry.status.observed_at) })}</p>`
+                ? html`<p class="reason">${t("ob.image.targetOffline", { frame: targetEntry.info.name, time: offlineTime(targetEntry.status) })}</p>`
                 : fraction >= BUDGET_WARN_FRACTION
                   ? html`<p class="reason">${t("ob.image.budgetLow", { percent: formatPercent(fraction * 100) })}</p>`
                   : nothing

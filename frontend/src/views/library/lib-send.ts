@@ -4,7 +4,8 @@ import { customElement } from "../../define";
 import type { FrameEntry, ImageEntry } from "../../api/contract";
 import { SizeController } from "../../data/layout";
 import { StoreController } from "../../data/store";
-import { currentLanguage, budgetExhaustedText, formatClock, t } from "../../i18n";
+import { allOfflineSince } from "../../data/frame-state";
+import { currentLanguage, budgetExhaustedText, formatClock, formatSince, t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import "../../components/af-button";
 import "../../components/af-notice";
@@ -312,8 +313,7 @@ export class LibSend extends AfElement {
 
   /** Every frame that can take an upload is offline: the statement sits above the rows. Sending to one stays possible, the job waits. */
   private renderAllOffline(frames: FrameEntry[]): TemplateResult {
-    const since = formatClock(frames.map((f) => f.status?.observed_at ?? "").reduce((a, b) => (a > b ? a : b)));
-    return html`<af-notice class="offline" tone="warning" text=${t("lib.send.noFrames")} detail=${t("lib.send.noFramesText", { n: frames.length, time: since })}>
+    return html`<af-notice class="offline" tone="warning" text=${t("lib.send.noFrames")} detail=${t("lib.send.noFramesText", { n: frames.length, time: formatSince(allOfflineSince(frames)) })}>
       <af-button variant="quiet" icon="rotate" @click=${() => void this.store.value.bootstrap()}>${t("lib.send.noFramesAction")}</af-button>
     </af-notice>`;
   }

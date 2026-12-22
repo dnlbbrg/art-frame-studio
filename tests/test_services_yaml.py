@@ -53,7 +53,11 @@ def test_services_yaml_matches_schemas() -> None:
     checks: list[tuple[str, Any, Any]] = [
         ("interval range", (number["min"], number["max"]), (15, 10080)),
         ("interval default", rotation["interval_minutes"]["default"], 60),
-        ("order", rotation["order"]["selector"]["select"]["options"], ["shuffle", "sequential"]),
+        (
+            "order",
+            rotation["order"]["selector"]["select"]["options"],
+            ["shuffle", "sequential", "fitting"],
+        ),
         (
             "which",
             described["delete_from_frame"]["fields"]["which"]["selector"]["select"]["options"],

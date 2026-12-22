@@ -15,13 +15,14 @@ function sources(dir: string): string[] {
   });
 }
 
-/** The files where a switch belongs: slideshow and sleep plan rows, the frame mounting, the editor and the kit page. */
+/** The files where a switch belongs: slideshow and sleep plan rows, letting an AI read the pictures, the frame mounting, the editor and the kit page. */
 const SWITCH_FILES = [
   "editor/engine.ts",
   "views/frames/frame-settings.ts",
   "views/kit-switches.ts",
   "views/kit-view.ts",
   "views/onboarding/ob-frame-setup.ts",
+  "views/fitting/picture-reader.ts",
   "views/schedules/schedules-row.ts",
   "views/schedules/sleep-plan-row.ts",
 ];

@@ -115,6 +115,7 @@ class FakeFrame:
         self.generation = 2
         self.stranded: set[int] = set()
         self.asleep = False  # it takes no release
+        self.deaf_wakes = 0  # this many wakes go unheard before one works
         self.selected: int | None = None  # overrides the index of the displayed picture
         self.released: list[int] = []
         self.wakes = 0
@@ -161,6 +162,14 @@ class FakeFrame:
             return self.selected
         return next((e["index"] for e in self.album if e["key"] == self.displayed), 0)
 
+    def fetch_selected(self) -> None:
+        """Take the selected picture, and no other one, when it waits and a slot is free."""
+        entry = self.entry(self.selected_index())
+        if self.online is False or self.asleep or entry is None or not entry.get("waiting"):
+            return
+        if len(self.stored()) < 10:
+            entry["waiting"] = False
+
     def add(self, data: bytes, title: str | None = None) -> str:
         """Put an image in the album (not displayed). Return its object key."""
         key = self._new_object(data)
@@ -192,7 +201,7 @@ class FakeOpenApi:
         for item in list(f.pending):
             item[0] -= 1
             if item[0] <= 0:
-                f.displayed = item[1]
+                f.displayed, f.selected = item[1], None  # the cloud selects an upload
                 f.pending.remove(item)
         now = dt_util.utcnow()
         reported = ReportedImage(f.displayed, f"{HOST}/{f.displayed}", now) if f.displayed else None
@@ -209,12 +218,19 @@ class FakeOpenApi:
         if len(f.album) >= 10:
             raise FrameFullError("album full")
         f.uploaded.append(jpeg)
+        # Measured on two Gen 1 frames, 2026-12-22: a frame that takes the older selected picture
+        # around an upload makes the cloud forget to select the upload; it only joins the album.
+        older = f.entry(f.selected_index()) if f.generation == 1 else None
+        took_older = False
+        if older is not None and older.get("waiting") and not f.deaf_wakes:
+            f.fetch_selected()
+            took_older = not older["waiting"]
         data = pattern(999) if f.show_other_on_upload else cloud_copy(jpeg, f.cloud_mounting)
-        # A Gen 1 frame takes it only while it is online and has a free slot.
-        waits = f.generation == 1 and (f.online is False or len(f.stored()) >= 10)
         key = f.add(data)
-        f.album[0]["waiting"] = waits
-        if f.display_on_upload:
+        # Measured on two Gen 1 frames, 2026-12-22: the cloud selects and reports an upload within
+        # a minute, but the frame holds it only after a wake that comes later than the upload.
+        f.album[0]["waiting"] = f.generation == 1
+        if f.display_on_upload and not took_older:
             f.pending.append([f.upload_delay_polls, key])
         if f.lose_upload_reply:
             raise ApiUnavailableError("reply lost")
@@ -279,6 +295,10 @@ class FakeApp:
         assert self.f.generation == 1
         self.f.calls.append("wake")
         self.f.wakes += 1
+        if self.f.deaf_wakes:
+            self.f.deaf_wakes -= 1
+            return
+        self.f.fetch_selected()
 
     async def release_image(self, device_id: str, generation: int | None, index: int) -> None:
         """Let the frame drop one picture, unless it sleeps."""

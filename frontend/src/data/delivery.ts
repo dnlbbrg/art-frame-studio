@@ -265,6 +265,9 @@ const LOCAL_FAILURES: ReadonlySet<string> = new Set(["variant_too_large", "disk_
  */
 const KNOWN_FAILURES: readonly string[] = [...LOCAL_FAILURES, "frame_full", "budget", "auth"];
 
+/** Why a sent picture is not known to be on display (delivery_arrival.py). "landed" advises the app, which fits Gen 1 only: a known frame without wake figures is Gen 2. */
+const UNPROVEN: ReadonlySet<string> = new Set(["landed", "waiting", "memory_full", "cloud_only"]);
+
 /** The copy key of a known failure reason, or null for a message to quote as it came. */
 function failureKey(error: string | null): string | null {
   if (!error) return null;
@@ -283,15 +286,12 @@ export function failureReason(error: string | null, frame: string): string {
 
 /** One plain sentence about the phase (copy table 5.9). */
 export function phaseText(d: DeliveryEntry, c: PhaseContext): string {
-  const frame = c.frameName;
-  const stats = c.stats ?? DEFAULT_STATS;
+  const { frameName: frame, stats: known } = c;
   if (d.phase === "failed" && failureKey(d.error)) return failureReason(d.error, frame);
   // the scheduler takes back a waiting job when its frame falls asleep (scheduler `_cancel_queued`)
   if (d.phase === "cancelled" && (d.error === "asleep" || d.error === "not_active")) return t(`phase.cancelled.${d.error}`, { frame });
-  // a Gen 1 upload joined the frame's album but was never put on display (delivery.py `_landed`)
-  if (d.phase === "unconfirmed" && d.error === "landed") {
-    // the "pick it in the app" advice fits only a frame that fetches on wake (Gen 1); a known frame without wake figures is Gen 2
-    return t(c.stats && !c.stats.wake ? "phase.unconfirmed.sent" : "phase.unconfirmed.landed", { frame });
+  if (d.phase === "unconfirmed" && d.error && UNPROVEN.has(d.error)) {
+    return t(`phase.unconfirmed.${d.error === "landed" && known && !known.wake ? "sent" : d.error}`, { frame });
   }
   switch (d.phase) {
     case "queued":
@@ -302,7 +302,7 @@ export function phaseText(d: DeliveryEntry, c: PhaseContext): string {
         const wake = nextWakeMs(c.stats, c.nowMs);
         return wake === null ? t("phase.confirmingAsleep.text") : t("phase.confirmingWake.text", { time: c.clock(new Date(wake).toISOString()) });
       }
-      if (elapsed > stats.p90_s) return t("phase.confirmingSlow.text");
+      if (elapsed > (known ?? DEFAULT_STATS).p90_s) return t("phase.confirmingSlow.text");
       // The expected range is shown under the ticket's timer; the sentence does not repeat it.
       return t("phase.confirming.text");
     }

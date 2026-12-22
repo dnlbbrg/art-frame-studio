@@ -41,7 +41,13 @@ TURN_WARNING_INTERVAL = timedelta(hours=1)
 # Finished deliveries whose bytes are in the frame's album (UNCONFIRMED and REPLACED only
 # end after the upload was sent).
 _UPLOADED_PHASES = frozenset(
-    {DeliveryPhase.SHOWN, DeliveryPhase.UNCONFIRMED, DeliveryPhase.REPLACED}
+    {
+        DeliveryPhase.UPLOADING,
+        DeliveryPhase.CONFIRMING,
+        DeliveryPhase.SHOWN,
+        DeliveryPhase.UNCONFIRMED,
+        DeliveryPhase.REPLACED,
+    }
 )
 
 
@@ -120,8 +126,10 @@ class JudgeMixin:
 
         ``upright_copy`` is the frame's buffer turned upright for its mounting. Walks the
         newest deliveries whose upload reached the album (as many as an album holds) and
-        compares their variant with it, the same comparison the skip check makes. SHOWN,
-        UNCONFIRMED and REPLACED all end after the upload was sent
+        compares their variant with it, the same comparison the skip check makes. UPLOADING
+        and CONFIRMING count: a poll can see the picture before the reply to its upload, and a
+        frame that fetches on wake confirms long after the cloud reports it. Its copy must not
+        land as a new one. SHOWN, UNCONFIRMED and REPLACED all end after the upload was sent
         (a Gen 1 frame never reports what it shows, and a replaced picture stays in the
         album); FAILED, CANCELLED and EXPIRED never count.
         """

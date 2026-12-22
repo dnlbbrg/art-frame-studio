@@ -19,6 +19,7 @@ import "../../components/af-page-header";
 import "../../components/af-skeleton";
 import { SizeController } from "../../data/layout";
 import { StoreController } from "../../data/store";
+import { offlineTime } from "../frames/logic";
 import { formatClock, t } from "../../i18n";
 import type { ParsedRoute } from "../../nav";
 import { AfElement, emit, swatchStyles } from "../../styles/base";
@@ -331,10 +332,9 @@ export class AfViewSchedules extends AfElement {
       );
     }
     const ids = targetFrameIds(r, s.state.places, s.state.rotations);
-    for (const id of ids) {
-      const status = s.frame(id)?.status;
-      if (status?.online === false) out.push(this.notice("danger", t("sched.row.offline", { n: 1, frames: s.frameName(id), time: formatClock(status.observed_at) }), null, "help.frame.offline"));
-    }
+    for (const f of ids.map((id) => s.frame(id)))
+      if (f?.status?.online === false)
+        out.push(this.notice("danger", t("sched.row.offline", { n: 1, frames: s.frameName(f.info.device_id), time: offlineTime(f.status) }), null, "help.frame.offline"));
     for (const id of ids) {
       const paused = s.frame(id)?.schedule_paused;
       const temp = s.frame(id)?.temporary;

@@ -346,6 +346,15 @@
     }
   },
   "exceptions": {
+    "ai_entity_unsupported": {
+      "message": "This entity cannot look at pictures. Choose an AI Task entity that accepts attachments."
+    },
+    "own_days_too_many": {
+      "message": "You can keep 30 own days at most. Delete one first."
+    },
+    "own_day_invalid": {
+      "message": "An own day needs a name of up to 60 characters and a date that exists."
+    },
     "command_failed": {
       "message": "The frame command failed: {error}"
     },
@@ -587,7 +596,7 @@
       "message": "Invalid picture source {source}."
     },
     "invalid_rotation_order": {
-      "message": "The order {order} is not known. Choose shuffle or sequential."
+      "message": "The order {order} is not known. Choose shuffle, sequential or fitting."
     },
     "unknown_target_type": {
       "message": "The target type {target_type} is not known. Choose a frame or a place."
@@ -830,7 +839,8 @@
     "order": {
       "options": {
         "shuffle": "Shuffle",
-        "sequential": "In order"
+        "sequential": "In order",
+        "fitting": "Fitting"
       }
     },
     "tidy_action": {
@@ -993,7 +1003,7 @@
         },
         "order": {
           "name": "Order",
-          "description": "Shuffle without repeats, or in album order."
+          "description": "Shuffle without repeats, in album order, or what fits the day."
         },
         "quiet_hours_start": {
           "name": "Quiet hours start",

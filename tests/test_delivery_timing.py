@@ -114,7 +114,8 @@ async def test_a_parked_delivery_looks_once_more_at_the_end_of_the_wait(
     with patch(f"{DELIVERY}._wait_refresh", _ticking_wait(freezer, waits)):
         delivery = await env.send(1)
         await env.settle()
-    assert env.phase(delivery) is DeliveryPhase.SHOWN
+    done = env.get(delivery)
+    assert (done.phase, done.error) == (DeliveryPhase.UNCONFIRMED, "cloud_only")
     assert env.frame.status_calls == 1 + ACTIVE_POLLS + 1
     assert env.frame.status_kinds[-1] == "confirm"
 

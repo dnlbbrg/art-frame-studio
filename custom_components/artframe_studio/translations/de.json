@@ -346,6 +346,15 @@
     }
   },
   "exceptions": {
+    "ai_entity_unsupported": {
+      "message": "Diese Entität kann keine Bilder ansehen. Wähle eine KI-Aufgaben-Entität, die Anhänge annimmt."
+    },
+    "own_days_too_many": {
+      "message": "Du kannst höchstens 30 eigene Tage anlegen. Lösche zuerst einen."
+    },
+    "own_day_invalid": {
+      "message": "Ein eigener Tag braucht einen Namen mit höchstens 60 Zeichen und ein Datum, das es gibt."
+    },
     "command_failed": {
       "message": "Der Befehl an den Rahmen ist fehlgeschlagen: {error}"
     },
@@ -587,7 +596,7 @@
       "message": "Unbekannte Bildquelle {source} in der Diashow."
     },
     "invalid_rotation_order": {
-      "message": "Die Reihenfolge {order} ist unbekannt. Wähle zufällig oder der Reihe nach."
+      "message": "Die Reihenfolge {order} ist unbekannt. Wähle zufällig, der Reihe nach oder passend."
     },
     "unknown_target_type": {
       "message": "Der Zieltyp {target_type} ist unbekannt. Wähle einen Rahmen oder einen Ort."
@@ -830,7 +839,8 @@
     "order": {
       "options": {
         "shuffle": "Zufällig",
-        "sequential": "Der Reihe nach"
+        "sequential": "Der Reihe nach",
+        "fitting": "Passend"
       }
     },
     "tidy_action": {
@@ -993,7 +1003,7 @@
         },
         "order": {
           "name": "Reihenfolge",
-          "description": "Zufällig ohne Wiederholung oder in Albumreihenfolge."
+          "description": "Zufällig ohne Wiederholung, in Albumreihenfolge oder passend zum Tag."
         },
         "quiet_hours_start": {
           "name": "Beginn der Ruhezeit",

@@ -4,9 +4,9 @@
  * is covered by unit tests.
  */
 import { FINAL_PHASES, type Album, type Capability, type DeliveryEntry, type FrameEntry, type FrameInfo, type Place, type Rotation } from "../../api/contract";
-import { frameState, type FrameState } from "../../data/frame-state";
+import { allOfflineSince, frameState, offlineSince, type FrameState } from "../../data/frame-state";
 import { frameLook, geometryOf, homeLongest, slotScale } from "../../data/frame-specs";
-import { dateFormat, dateLocale, formatClock, formatNumber, formatPercent, t } from "../../i18n";
+import { dateFormat, dateLocale, formatClock, formatNumber, formatPercent, formatSince, t } from "../../i18n";
 import { withFrom } from "../../return-path";
 import { imageHref } from "../library/logic";
 import "./strings";
@@ -35,6 +35,9 @@ export interface Headline {
   noSchedule: boolean;
 }
 
+/** When a frame went offline, for a sentence: "3:29" today, "Sonntag, 3:29" before that. */
+export const offlineTime = (status: NonNullable<FrameEntry["status"]>, nowMs = Date.now()): string => formatSince(offlineSince(status), nowMs);
+
 /**
  * The page headline is a state sentence, not the tab name: the count and
  * whether all frames are reachable, then one fact. Offline wins over a low battery, a low
@@ -45,11 +48,9 @@ export function headline(frames: readonly FrameEntry[], nowMs = Date.now(), stat
   const n = frames.length;
   const offline = frames.filter((f) => f.status?.online === false);
   if (offline.length === n) {
-    // "since" is the last moment any frame checked in
-    const last = Math.max(...frames.map((f) => (f.status ? Date.parse(f.status.observed_at) : 0)));
     return {
       title: `${t("frames.allOffline.title")}.`,
-      fact: t("frames.allOffline.text", { time: formatClock(last), count: n }),
+      fact: t("frames.allOffline.text", { time: formatSince(allOfflineSince(frames), nowMs), count: n }),
       tone: "danger",
       allOffline: true,
       noSchedule: false,
@@ -62,7 +63,7 @@ export function headline(frames: readonly FrameEntry[], nowMs = Date.now(), stat
     const others = t(online === 1 ? "frames.head.otherOnline" : "frames.head.othersOnline", { n: online });
     if (offline.length === 1) {
       // one sentence: "{name} ist seit {time} offline." (no loose "Seit …" fragment after it)
-      const title = first.status ? t("frames.head.oneOffline", { name: nameOf(first), time: formatClock(first.status.observed_at) }) : t("frames.head.oneOfflineNow", { name: nameOf(first) });
+      const title = first.status ? t("frames.head.oneOffline", { name: nameOf(first), time: offlineTime(first.status, nowMs) }) : t("frames.head.oneOfflineNow", { name: nameOf(first) });
       return { title, fact: others, tone: "danger", allOffline: false, noSchedule: false };
     }
     return { title: t("frames.head.someOffline", { n: offline.length, total: n }), fact: others, tone: "danger", allOffline: false, noSchedule: false };

@@ -193,16 +193,24 @@ describe("empty-states-schedules", () => {
   });
 
   it("F8: the target frame is offline: since when, no action", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const { view, store } = await mount("af-view-schedules", "schedOffline");
     const notice = q(view, "af-notice[tone='danger']")!;
     expect(attr(notice, "text")).toBe(
-      `${store.frameName("AA0000000001")} ist seit ${new Intl.DateTimeFormat("de", { hour: "numeric", minute: "2-digit", hour12: false }).format(new Date(store.frame("AA0000000001")!.status!.observed_at))} offline. Wechsel fallen aus, bis er sich wieder meldet.`,
+      `${store.frameName("AA0000000001")} ist seit ${new Intl.DateTimeFormat("de", { hour: "numeric", minute: "2-digit", hour12: false }).format(new Date(store.frame("AA0000000001")!.status!.observed_at))} offline. Neue Bilder gehen trotzdem raus und erscheinen, sobald er sich wieder meldet.`,
     );
     expect(notice.querySelector("af-button")).toBeNull();
+    // the start of the outage with its day, not the latest poll
+    const status = store.frame("AA0000000001")!.status!;
+    status.offline_since = new Date(2026, 11, 8, 3, 29).toISOString();
+    view.requestUpdate();
+    await settle(view);
+    expect(attr(q(view, "af-notice[tone='danger']"), "text")).toContain(" ist seit Dienstag, 3:29 offline.");
+    status.offline_since = null;
     setLanguage("en", "24");
     view.requestUpdate();
     await settle(view);
-    expect(attr(q(view, "af-notice[tone='danger']"), "text")).toMatch(/has been offline since .+\. Changes are skipped until it checks in again\.$/);
+    expect(attr(q(view, "af-notice[tone='danger']"), "text")).toMatch(/has been offline since .+\. New images still go out and appear as soon as it checks in again\.$/);
   });
 
   it("F10: interval too frequent: the numbers under the field and the fitting interval", async () => {

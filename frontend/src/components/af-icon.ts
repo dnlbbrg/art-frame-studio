@@ -11,6 +11,7 @@ import {
   BatteryWarning,
   Bug,
   CalendarClock,
+  CalendarDays,
   Camera,
   Cast,
   Check,
@@ -103,10 +104,11 @@ const ICONS: Record<string, IconNode> = {
   "fullscreen-exit": Minimize,
   select: SquareCheck,
   album: Folder,
-  /* what a frame shows: a still picture, a random order, a fixed order */
+  /* what a frame shows: a still picture, a random order, a fixed order, what fits the day */
   still: Image,
   shuffle: Shuffle,
   ordered: ListOrdered,
+  fitting: CalendarDays,
   download: Download,
   trash: Trash2,
   restore: Undo2,

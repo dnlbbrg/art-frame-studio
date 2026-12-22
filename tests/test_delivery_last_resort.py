@@ -20,6 +20,7 @@ from .eviction_support import (
     eviction_env,  # noqa: F401
     index_of,
     lists_fail_once,
+    not_shown,
     send_one,
 )
 
@@ -53,7 +54,7 @@ async def test_a_picture_already_removed_is_not_followed_by_a_second_one(make) -
     env.frame.asleep = True
     with lists_fail_once(env, lambda: "release" in env.frame.calls):
         done = await send_one(env)
-    assert done.phase is DeliveryPhase.SHOWN
+    not_shown(done, "waiting")
     assert (env.frame.public_deletes, album_ids(env)) == (0, [1, *range(3, 12)])
 
 
@@ -62,7 +63,7 @@ async def test_a_silent_frame_loses_only_the_waiting_picture_this_upload_needs(m
     wait_in_cloud(env, 2, 3, 4)
     env.frame.stranded = {11, 12, 13}
     env.frame.asleep = True
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert album_ids(env) == [1, *range(3, 12)]
 
 
@@ -71,7 +72,7 @@ async def test_a_silent_frame_with_room_in_the_album_loses_nothing(make) -> None
     wait_in_cloud(env, 2, 3)
     env.frame.stranded = {11, 12, 13, 14}
     env.frame.asleep = True
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert env.frame.delete_calls == 0
 
 
@@ -134,7 +135,8 @@ async def test_after_an_unclear_answer_the_other_waiting_pictures_stay(make) -> 
         patch.object(app, "forget_image", second_reply_lost),
         lists_fail_once(env, lambda: len(env.frame.forgotten) == 2),
     ):
-        assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+        done = await send_one(env)
+    not_shown(done, "waiting")
     assert album_ids(env) == [3, 4, 5, 6, 7, 8, 9]
 
 
@@ -180,7 +182,7 @@ async def test_gen1_offline_keeps_the_number_for_the_sweep(
     env = await make(1)
     await report(env, 1, online=False)
     second = index_of(env, 2)
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert album_ids(env) == [1, *range(3, 12)]
     assert (env.frame.released, second in env.frame.stored()) == ([], True)
     assert env.queue.sync.map.holders(second) == [2]
@@ -245,7 +247,7 @@ async def test_a_recent_reading_protects_besides_the_reported_picture(make) -> N
     env.queue.sync.map.see_storage(FrameStorage(index_of(env, 2), stored))
     env.frame.storage_error = LOST
     await report(env, 1)
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert album_ids(env) == [1, 2, *range(4, 12)]
 
 
@@ -273,7 +275,7 @@ async def test_a_dropped_number_never_stands_for_a_picture_nobody_saw(
     env.frame.stranded = {number}
     env.frame.storage_error = LOST
     await report(env, 1, online=False)
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert album_ids(env) == [1, *range(3, 12)]
     env.frame.storage_error = None
     env.frame.online = True

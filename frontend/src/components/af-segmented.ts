@@ -163,6 +163,39 @@ export class AfSegmented extends AfElement {
         color: var(--af-text-2);
         font: var(--af-type-meta);
       }
+      /* pairs: too narrow for one row, two rows of two, each option with its own rail and mark */
+      :host([pairs]) {
+        container-type: inline-size;
+      }
+      @container (width < 480px) {
+        :host([pairs]) .group {
+          display: block;
+          border-bottom: 0;
+        }
+        :host([pairs]) .track {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: var(--af-space-1) var(--af-space-3);
+          height: auto;
+        }
+        :host([pairs]) .mark {
+          display: none;
+        }
+        :host([pairs]) .track button {
+          --_mark-l: 0;
+          justify-content: flex-start;
+          height: var(--af-control-h-lg);
+          padding: 0;
+          border-bottom: var(--af-line-w) solid var(--af-mark-rail);
+        }
+        :host([pairs]) .track button::after {
+          right: 0;
+        }
+        :host([pairs]) .track button[aria-checked="true"]::after {
+          background: var(--af-choice-mark);
+          opacity: 1;
+        }
+      }
       /* multiple: separate toggles, the pressed ones filled */
       .toggles {
         display: flex;
@@ -243,6 +276,8 @@ export class AfSegmented extends AfElement {
   @property() value = "";
   @property() label = "";
   @property({ reflect: true }) variant: "segmented" | "cards" = "segmented";
+  /** Four options with long names: in a narrow place they stand two by two, never cut. */
+  @property({ type: Boolean, reflect: true }) pairs = false;
   /** Several options at once: `values` holds the pressed ids. */
   @property({ type: Boolean, reflect: true }) multiple = false;
   @property({ attribute: false }) values: string[] = [];
@@ -311,7 +346,9 @@ export class AfSegmented extends AfElement {
     if (this.variant === "cards" || this.multiple) return this.renderPlain();
     const idx = this.options.findIndex((o) => o.id === this.value);
     const focusable = idx >= 0 ? idx : this.options.findIndex((o) => !o.disabled);
-    const reasons = this.options.filter((o) => o.disabled && o.disabledReason);
+    // options that are off for the same reason share its one line
+    const reasonOf = (o: SegmentOption): SegmentOption | undefined => (o.disabled && o.disabledReason ? this.options.find((x) => x.disabled && x.disabledReason === o.disabledReason) : undefined);
+    const reasons = this.options.filter((o) => reasonOf(o) === o);
     return html`<div class="group" role="radiogroup" aria-label=${this.label}>
         <div class="track">
           ${this.options.map((o, i) => {
@@ -323,7 +360,7 @@ export class AfSegmented extends AfElement {
               data-tip=${o.tip ?? nothing}
               aria-checked=${String(chosen)}
               aria-disabled=${o.disabled ? "true" : nothing}
-              aria-describedby=${o.disabled && o.disabledReason ? `reason-${o.id}` : nothing}
+              aria-describedby=${reasonOf(o) ? `reason-${reasonOf(o)!.id}` : nothing}
               tabindex=${i === focusable ? 0 : -1}
               @click=${() => this.select(o.id)}
               @keydown=${(e: KeyboardEvent) => this.onKey(e, i)}

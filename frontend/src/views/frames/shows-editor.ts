@@ -198,8 +198,8 @@ export class AfShowsEditor extends AfShowsEditorSource {
     const rotates = d.mode === "rotate";
     return html`<af-sheet ?open=${this.open} focus-title heading=${t("shows.ed.title", { frame: store.frameName(this.draftDevice || this.deviceId) })} @af-close=${() => this.cancel()}>
         <div class="form">
-          ${this.renderLive()} ${this.renderMode()} ${rotates ? html`${this.renderSource()} ${this.renderPresets()} ${this.renderWhen()}` : this.renderPicture()} ${this.renderCost()}
-          ${this.renderBack()}
+          ${this.renderLive()} ${this.renderMode()} ${rotates ? html`${this.renderSource()} ${this.renderFits()} ${this.renderPresets()} ${this.renderWhen()}` : this.renderPicture()}
+          ${this.renderCost()} ${this.renderBack()}
         </div>
         ${this.renderFooter(blockedBy)}
       </af-sheet>

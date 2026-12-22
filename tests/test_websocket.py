@@ -57,7 +57,7 @@ BOOTSTRAP_KEYS = {
     "home",
     "sleep",
     "system",
-}
+} | {"insights"}
 FRAME_ENTRY_KEYS = {
     "info",
     "status",
@@ -98,7 +98,7 @@ async def test_bootstrap_has_everything(
     assert result["is_admin"] is True
     assert [f["info"]["device_id"] for f in result["frames"]] == ["F1", "F2"]
     frame = result["frames"][0]
-    assert set(frame) == FRAME_ENTRY_KEYS
+    assert set(frame) == FRAME_ENTRY_KEYS | {"shown_reason"}
     assert frame["status"]["battery"] == 80
     assert frame["info"]["capabilities"]["upload"] == "supported"
     assert frame["info"]["orientation"] == "portrait"

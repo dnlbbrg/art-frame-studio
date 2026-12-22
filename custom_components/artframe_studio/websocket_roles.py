@@ -44,6 +44,7 @@ ROLES: dict[str, str] = {
         ("rotation/enable", "admin"),
         ("rotation/preview_usage", "user"),
         ("rotation/preview_rules", "admin"),
+        ("rotation/preview_fitting", "admin"),
         ("conditions/candidates", "admin"),
         ("usage/set_share", "admin"),
         ("battery_runtime", "user"),
@@ -57,5 +58,8 @@ ROLES: dict[str, str] = {
         ("sleep/entity_ids", "user"),
         ("import_media", "admin"),
         ("library/tidy", "admin"),
+        ("insights/get", "user"),
+        ("insights/configure", "admin"),
+        ("insights/set_days", "admin"),
     )
 }

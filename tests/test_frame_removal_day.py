@@ -12,8 +12,9 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.artframe_studio.api.app_frame import AppFrameMixin
+from custom_components.artframe_studio.api.app_frame import APP_CALLS_KEPT, AppFrameMixin
 from custom_components.artframe_studio.api.limiter import RequestLimiter
+from custom_components.artframe_studio.api.limiter_budget import APP_DAILY_SOFT_CAP
 from custom_components.artframe_studio.library import Library
 from custom_components.artframe_studio.models import DeliveryPhase
 
@@ -27,9 +28,9 @@ from .delivery_combinations_fixtures import (
 from .delivery_combinations_support import Rig
 from .fakes import pattern
 
-MOST_APP_CALLS = 700
-# One wake for the eviction of each hour, and a few for a sweep that found something.
-MOST_WAKES = 30
+MOST_APP_CALLS = APP_DAILY_SOFT_CAP - APP_CALLS_KEPT
+# Each hour one wake to evict and one to fetch the upload, and a few for a sweep with work to do.
+MOST_WAKES = 54
 
 
 # The fourth frame: offline, or silent although nothing reports it offline.

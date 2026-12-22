@@ -58,6 +58,8 @@ class RunMixin:
 
         def _driving(self, rotation_id: str, device_id: str) -> Rotation | None: ...
 
+        def _note_sent(self, device_id: str, image_id: str) -> None: ...
+
     async def _due(
         self, rotation: Rotation, device_id: str, now: datetime, queue: DeliveryQueueLike
     ) -> bool:
@@ -164,6 +166,7 @@ class RunMixin:
                 err,
             )
             return False
+        self._note_sent(device_id, image_id)
         # Kept in the store: a restart must still be able to undo the change while it waits.
         self._pending[f"{rotation.id}:{device_id}"] = (delivery.id, previous)
         await self._save()

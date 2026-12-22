@@ -108,6 +108,7 @@ def delivery_fast_sleep(freezer: FrozenDateTimeFactory):
     with (
         patch("custom_components.artframe_studio.delivery_confirm._sleep", sleep),
         patch("custom_components.artframe_studio.frame_delete._pause", sleep),
+        patch("custom_components.artframe_studio.delivery_arrival._pause", sleep),
     ):
         yield
 

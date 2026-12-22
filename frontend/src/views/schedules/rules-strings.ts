@@ -54,6 +54,7 @@ const RULE_STRINGS: Record<string, [de: string, en: string]> = {
   "rule.nth.last": ["letzten", "last"],
   "when.always": ["Immer", "Always"],
   "sum.shuffle": ["Wechselt {every} zu einem zufälligen Bild aus {source}{when}{while}.", "Changes {every} to a random picture from {source}{when}{while}."],
+  "sum.fitting": ["Wechselt {every} zu einem Bild aus {source}, das zum Tag passt{when}{while}.", "Changes {every} to a picture from {source} that fits the day{when}{while}."],
   "sum.sequential": ["Wechselt {every} zum nächsten Bild aus {source}{when}{while}.", "Changes {every} to the next picture from {source}{when}{while}."],
   "sum.frame": ["Schaltet {every} zum nächsten Bild auf dem Rahmen weiter{when}{while}.", "Steps to the next picture on the frame {every}{when}{while}."],
   "sum.many": ["nach {n} Zeitplänen", "on {n} schedules"],

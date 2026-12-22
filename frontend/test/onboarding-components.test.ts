@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DeliveryEntry, DeliveryPhase, FrameEntry } from "../src/api/contract";
 import type { FixtureName } from "../src/data/fixtures";
 import type { Store } from "../src/data/store";
-import { setLanguage } from "../src/i18n";
+import { formatClock, setLanguage } from "../src/i18n";
 import { baseStyles } from "../src/styles/base";
 import { SHIFT } from "../src/styles/motion";
 import type { AfObFrameSetup } from "../src/views/onboarding/ob-frame-setup";
@@ -15,12 +15,12 @@ describe("first run: one state vocabulary", () => {
   it("calls an offline frame offline since a time, the way the wall does, never asleep", async () => {
     const { store, host } = await rig("default");
     const frame = structuredClone(store.state.frames[0]) as FrameEntry;
-    frame.status = { ...frame.status!, online: false, observed_at: "2026-12-10T16:59:00" };
+    frame.status = { ...frame.status!, online: false, observed_at: new Date().toISOString() };
     const card = document.createElement("af-ob-frame-setup") as AfObFrameSetup;
     card.entry = frame;
     host.append(card);
     await card.updateComplete;
-    expect(text(card)).toContain("Offline seit 16:59");
+    expect(text(card)).toContain(`Offline seit ${formatClock(frame.status.observed_at)}`);
     expect(text(card)).not.toContain("Schläft");
     // the notice closes the card: the field rows start at the same height as in an online card
     const kids = [...card.shadowRoot!.querySelector("article")!.children].map((c) => c.localName + "." + c.className);

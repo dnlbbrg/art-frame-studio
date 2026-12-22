@@ -246,7 +246,7 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
             loaded()
         if any(not d.phase.is_final for d in self._deliveries.values()):
             self._ensure_worker()
-        if not self.frame.fetches_on_wake and self._late_unsub is None:
+        if self._late_unsub is None:
             # Costs no request: it only looks at the regular refreshes that happen anyway.
             self._late_unsub = self._coordinator.async_add_listener(self._on_refresh)
 
@@ -494,7 +494,7 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
         delivery = replace(delivery, phase=phase, error=error, updated_at=dt_util.utcnow())
         self._deliveries[delivery.id] = delivery
         self._library.unpin(delivery.image_id, delivery.id)
-        if phase is DeliveryPhase.SHOWN:
+        if self._counts_as_reached(delivery):
             self._after_shown(delivery)
             self._shown_image_id, self._shown_fit = delivery.image_id, delivery.fit
             self._shown_mounting = self._ctx.get(delivery.id, {}).get("mounting")

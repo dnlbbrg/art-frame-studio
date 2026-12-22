@@ -21,6 +21,7 @@ import {
   type TidyStatus,
 } from "../api/contract";
 import { defaultBackground, slotPlacements } from "../views/onboarding/logic";
+import type { MockFitting } from "./mock-insights";
 import { type Art, demoSet, makeArt } from "./art";
 import { shapeOf } from "./frame-specs";
 import { times, window } from "./fixture-times";
@@ -414,12 +415,11 @@ export interface MockData {
   bootstrap: Bootstrap;
   images: ImageEntry[];
   albums: Album[];
-  /** Mock transport behaviour. */
   behaviour: "ok" | "never" | "fail";
-  /** The transport reports a lost connection to the shell. */
   connectionLost: boolean;
   /** `rotation/preview_usage` never answers (the editor's loading state). */
   previewPending?: boolean;
+  fitting?: MockFitting;
   /** Where the library tidy stands at the start; none means nothing to tidy and no run. */
   tidy?: TidyStatus;
 }

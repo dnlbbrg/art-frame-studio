@@ -51,8 +51,9 @@ import "./shows-editor";
 import { flipped, orientationOptions } from "./frame-settings";
 import { factsStyles, neverReported, statusFacts } from "./frame-facts";
 import { frameTokens } from "./frames-styles";
+import { renderShownSince } from "./shown-since";
 import { turnStage } from "./frame-turn";
-import { albumPosition, batteryLevel, deleteGate, historyFor, libraryCopyHref, namedPlacesOf, offers, placesOf, resolutionFor, shownImageId, showsBattery, SLOT_UNITS } from "./logic";
+import { albumPosition, batteryLevel, deleteGate, historyFor, libraryCopyHref, namedPlacesOf, offers, offlineTime, placesOf, resolutionFor, shownImageId, showsBattery, SLOT_UNITS } from "./logic";
 import { pausableRotation, pauseLabel } from "./pause-rotation";
 import { frameLook, geometryOf, homeLongest, scaleRaised, slotScale } from "../../data/frame-specs";
 import { colorLabel, physicalSummary, sizeLabel } from "./frame-physical";
@@ -189,8 +190,15 @@ export class AfFrameDetail extends AfElement {
         font: var(--af-type-meta);
         color: var(--af-text-2);
       }
-      .caption .meta {
-        margin-top: var(--af-space-1);
+      .caption .meta,
+      .caption .why {
+        margin: var(--af-space-1) 0 0;
+      }
+      .caption .why {
+        font: var(--af-type-ui);
+        font-weight: var(--af-weight-regular);
+        overflow-wrap: anywhere;
+        text-wrap: balance;
       }
       /* "Steht auf dem Kopf? Umdrehen": one tap next to the picture, tapped again it turns back */
       .flip {
@@ -973,9 +981,7 @@ export class AfFrameDetail extends AfElement {
     const rows: TemplateResult[] = [];
     if (status?.online === false) {
       rows.push(
-        html`<af-notice tone="danger" text=${t("frames.notice.offline", { time: formatClock(status.observed_at) })} help="help.frame.offline" detail=${this.recheckCost()}
-          >${this.renderRecheck()}</af-notice
-        >`,
+        html`<af-notice tone="danger" text=${t("frames.notice.offline", { time: offlineTime(status) })} help="help.frame.offline" detail=${this.recheckCost()}>${this.renderRecheck()}</af-notice>`,
       );
     } else if (showsBattery(entry) && typeof status?.battery === "number" && batteryLevel(status.battery) !== "ok") {
       rows.push(html`<af-notice class="low-battery" tone=${batteryLevel(status.battery) === "low" ? "danger" : "warning"} text=${t("frames.notice.lowBattery", { name: info.name })}></af-notice>`);
@@ -1045,15 +1051,7 @@ export class AfFrameDetail extends AfElement {
       ></af-frame>
       <div class="caption">
         ${picture ? html`<p class="picture">${picture}</p>` : neverReported(entry) && status?.online !== false ? nothing : html`<p class="source">${this.renderSource(entry)}</p>`}
-        ${
-          status?.reported && entry.reported_may_lag
-            ? nothing
-            : status?.reported?.shown_since
-              ? html`<div class="meta">${t("frame.showingSince", { time: formatClock(status.reported.shown_since) })}</div>`
-              : status?.reported
-                ? html`<div class="meta">${t("phase.shown.label")}</div>`
-                : nothing
-        }
+        ${renderShownSince(entry, store.state.timeZone)}
         ${
           store.state.isAdmin
             ? html`<div class="flip">

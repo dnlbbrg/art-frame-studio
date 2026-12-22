@@ -20,12 +20,11 @@ from homeassistant.util import dt as dt_util
 from .battery_model import Estimate
 from .battery_what_if import BASE_MIN_DWELL as MIN_DWELL, LOW_BATTERY, min_dwell
 from .const import DEFAULT_DAILY_SHARE, DOMAIN
-from .local_zone import local_zone
 from .models import Orientation
 from .models_schedule import Rotation
 from .scheduler_conditions import ConditionsMixin
+from .scheduler_fitting import FittingMixin, InsightsLike
 from .scheduler_manual import ManualMixin
-from .scheduler_picking import PickingMixin
 from .scheduler_planning import PlanningMixin
 from .scheduler_run import RunMixin
 from .scheduler_store import StoreMixin
@@ -54,7 +53,7 @@ class RotationScheduler(
     TimingMixin,
     PlanningMixin,
     WakeMixin,
-    PickingMixin,
+    FittingMixin,
     ManualMixin,
     ConditionsMixin,
 ):
@@ -80,6 +79,7 @@ class RotationScheduler(
         album_count: Callable[[str], int | None] | None = None,
         can_step: Callable[[str], bool] | None = None,
         conditions: ConditionEngine | None = None,
+        insights: InsightsLike | None = None,
     ) -> None:
         """Wire the scheduler; call load() to restore rotations, then start() to tick."""
         self._hass = hass
@@ -90,6 +90,9 @@ class RotationScheduler(
         self._places = places
         self._sleep = sleep
         self._conditions = conditions
+        self._insights = insights
+        self._reasons: dict[str, list[dict[str, Any]]] = {}
+        self._picked: dict[str, dict[str, Any]] = {}
         self._share = daily_share
         self._battery = battery or (lambda _device_id: None)
         # The forecast made without a plan: the battery dwell reads it.
@@ -284,30 +287,6 @@ class RotationScheduler(
         self._last_run = {k: v for k, v in self._last_run.items() if not k.startswith(prefix)}
         self._played = {k: v for k, v in self._played.items() if not k.startswith(prefix)}
         self._pending = {k: v for k, v in self._pending.items() if not k.startswith(prefix)}
-
-    def _projection(self, rotations: dict[str, Rotation]) -> dict[str, int]:
-        """Estimate a day with these rotations: idle polls of every frame plus each rotation.
-
-        The limit is the share minus the reserve kept for manual commands.
-        """
-        base = self._limiter.base_load(len(self._queues))
-        # A wall rotation skips the frames that have an own setting, in this very candidate.
-        own = self._own_frames(rotations)
-        today, zone = dt_util.now().date(), local_zone()
-        steps = sum(
-            self._limiter.rotation_load([r], len(self._targets(r, own)), today, zone)
-            for r in rotations.values()
-        )
-        return {
-            "projected": base + steps,
-            "base_load": base,
-            "limit": self._share - self._limiter.reserve,
-        }
-
-    async def preview(self, rotation: Rotation) -> dict[str, int]:
-        """Return the day estimate with ``rotation`` added or replaced, without storing it."""
-        await self._refresh_members()
-        return self._projection({**self._rotations, rotation.id: rotation})
 
     async def delete(self, rotation_id: str) -> None:
         """Remove a rotation and its run state."""

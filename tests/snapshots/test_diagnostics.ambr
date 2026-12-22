@@ -25,6 +25,8 @@
     'frames': list([
       dict({
         'area_id': '**REDACTED**',
+        'arrivals': list([
+        ]),
         'capabilities': dict({
           'album_list': 'supported',
           'battery': 'supported',
@@ -75,6 +77,10 @@
         ]),
         'label_ids': '**REDACTED**',
         'mat_percent': 0.0,
+        'memory': dict({
+          'on_frame': 0,
+          'storage': None,
+        }),
         'model': 'AI Art Frame 2',
         'mounting': 0,
         'name': '**REDACTED**',
@@ -99,6 +105,8 @@
       }),
       dict({
         'area_id': '**REDACTED**',
+        'arrivals': list([
+        ]),
         'capabilities': dict({
           'album_list': 'supported',
           'battery': 'supported',
@@ -131,6 +139,10 @@
         ]),
         'label_ids': '**REDACTED**',
         'mat_percent': 0.0,
+        'memory': dict({
+          'on_frame': 0,
+          'storage': None,
+        }),
         'model': 'AI Art Frame',
         'mounting': 0,
         'name': '**REDACTED**',
@@ -155,6 +167,8 @@
       }),
       dict({
         'area_id': '**REDACTED**',
+        'arrivals': list([
+        ]),
         'capabilities': dict({
           'album_list': 'supported',
           'battery': 'supported',
@@ -187,6 +201,10 @@
         ]),
         'label_ids': '**REDACTED**',
         'mat_percent': 0.0,
+        'memory': dict({
+          'on_frame': 0,
+          'storage': None,
+        }),
         'model': 'AI Art Frame',
         'mounting': 0,
         'name': '**REDACTED**',
@@ -211,6 +229,8 @@
       }),
       dict({
         'area_id': '**REDACTED**',
+        'arrivals': list([
+        ]),
         'capabilities': dict({
           'album_list': 'supported',
           'battery': 'supported',
@@ -243,6 +263,10 @@
         ]),
         'label_ids': '**REDACTED**',
         'mat_percent': 0.0,
+        'memory': dict({
+          'on_frame': 0,
+          'storage': None,
+        }),
         'model': 'AI Art Frame 2',
         'mounting': 0,
         'name': '**REDACTED**',
@@ -266,6 +290,13 @@
         }),
       }),
     ]),
+    'insights': dict({
+      'configured': False,
+      'left_alone': 0,
+      'own_days': 0,
+      'readings': 0,
+      'sent_today': 0,
+    }),
     'library': dict({
       'original': 0,
       'thumb': 0,

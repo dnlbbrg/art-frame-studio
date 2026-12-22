@@ -22,6 +22,7 @@ from .const import (
     UPLOAD_RETRY_PAUSES,
     WAKE_WAIT_CAP_SECONDS,
 )
+from .delivery_arrival import CLOUD_ONLY, ArrivalMixin
 from .delivery_judging import JudgeMixin
 from .imaging import InvalidImageError
 from .library_errors import LibraryError
@@ -74,7 +75,7 @@ def wake_wait_end(started: datetime, rhythm: tuple[datetime, int] | None) -> dat
     return min(cap, first + timedelta(seconds=every))
 
 
-class ConfirmMixin(JudgeMixin):
+class ConfirmMixin(ArrivalMixin, JudgeMixin):
     """Polls for the uploaded picture and ends the delivery as shown, replaced or unconfirmed."""
 
     _hass: HomeAssistant
@@ -157,9 +158,18 @@ class ConfirmMixin(JudgeMixin):
             await _sleep(min(wait, remaining))
             outcome = await self._confirm_poll(variant, baseline)
             if outcome is True:
-                delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
-                await self._finish(delivery, DeliveryPhase.SHOWN)
-                return
+                shown = await self._arrived(delivery)
+                if shown or self._why_unproven(delivery) == CLOUD_ONLY:
+                    # Without the app account more looks would tell nothing more.
+                    delivery = await self._set(
+                        delivery, timings=self._timing(delivery, "confirm", t0)
+                    )
+                    await self._finish(
+                        delivery,
+                        DeliveryPhase.SHOWN if shown else DeliveryPhase.UNCONFIRMED,
+                        None if shown else CLOUD_ONLY,
+                    )
+                    return
             others = others + 1 if outcome is False else 0
             if dt_util.utcnow() >= deadline:
                 break
@@ -177,6 +187,8 @@ class ConfirmMixin(JudgeMixin):
         if others >= REPLACED_POLLS:
             # Other content showed in the last polls: somebody else chose it.
             await self._finish(delivery, DeliveryPhase.REPLACED)
+        elif self._cloud_selected(delivery):
+            await self._finish(delivery, DeliveryPhase.UNCONFIRMED, self._why_unproven(delivery))
         else:
             # A Gen 1 upload joins the album without being shown: say so when it landed,
             # but never claim a display nobody saw.
@@ -222,18 +234,22 @@ class ConfirmMixin(JudgeMixin):
                     continue
                 counted = status if status is not None else counted
                 outcome = await self._compare_reported(status, variant, baseline)
-                if outcome is True:
-                    return True, others
+                if outcome is True and await self._settled(delivery):
+                    return self._why_unproven(delivery) != CLOUD_ONLY, 0
                 others = others + 1 if outcome is False else 0
         finally:
             unsub()
         if not newer_waits:
             # The regular refresh may not have fallen between the wake and the end: look once.
             outcome = await self._confirm_poll(variant, baseline)
-            if outcome is True:
-                return True, others
+            if outcome is True and await self._settled(delivery):
+                return self._why_unproven(delivery) != CLOUD_ONLY, 0
             others = others + 1 if outcome is False else 0
         return False, others
+
+    async def _settled(self, delivery: Delivery) -> bool:
+        """Return True when the frame holds the picture, or when nothing can ever tell."""
+        return await self._arrived(delivery) or self._why_unproven(delivery) == CLOUD_ONLY
 
     def _late_candidate(self) -> Delivery | None:
         """Return the newest delivery when it ended UNCONFIRMED recently and nothing runs."""
@@ -261,11 +277,16 @@ class ConfirmMixin(JudgeMixin):
         """Mark the newest UNCONFIRMED delivery SHOWN when a regular refresh shows its picture.
 
         A Gen 2 frame can be offline past the confirm deadline and show the picture when it
-        is back. The marker ``late`` keeps this wait out of the confirm statistics.
+        is back; a Gen 1 frame can fetch it at a later wake. The marker ``late`` keeps this wait
+        out of the confirm statistics.
         """
         status = self._coordinator.data if self._coordinator.last_update_success else None
         delivery = self._late_candidate()
         if delivery is None or status is None or status.reported is None:
+            return
+        if self.frame.fetches_on_wake:
+            if self._arrived_late(delivery):
+                await self._finish_late(delivery)
             return
         look = (delivery.id, status.reported.object_key)
         if look == self._late_seen:
@@ -284,5 +305,8 @@ class ConfirmMixin(JudgeMixin):
         # A newer delivery may have been queued while the variant was read.
         if shown is not True or self._late_candidate() is not self._deliveries[delivery.id]:
             return
+        await self._finish_late(delivery)
+
+    async def _finish_late(self, delivery: Delivery) -> None:
         delivery = await self._set(delivery, timings={**delivery.timings, "late": 1})
         await self._finish(delivery, DeliveryPhase.SHOWN)

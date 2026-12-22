@@ -89,6 +89,8 @@ async def async_get_config_entry_diagnostics(
                 "current_delivery": current.to_dict() if current is not None else None,
                 "history": [d.to_dict() for d in queue.history()] if queue else [],
                 "frame_sync": sync.status().to_dict() if sync else None,
+                "memory": sync.map.memory() if sync else None,
+                "arrivals": queue.arrivals() if queue else [],
             }
         )
     data = {
@@ -108,6 +110,7 @@ async def async_get_config_entry_diagnostics(
         "frames": frames,
         "library": await runtime.library.usage(),
         "places": len(await runtime.places.list()),
+        "insights": runtime.insights.counts(),
     }
     # The SwitchBot device id is the frame's serial (its MAC address): each frame gets a stable
     # alias instead, so the deliveries and statuses of one frame still read as one frame.

@@ -12,8 +12,9 @@ import pytest
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.artframe_studio.api.errors import ApiUnavailableError
+from custom_components.artframe_studio.capabilities import capabilities_for
 from custom_components.artframe_studio.coordinator import FrameCoordinator
-from custom_components.artframe_studio.models import Delivery
+from custom_components.artframe_studio.models import Delivery, DeliveryPhase
 
 from .delivery_support import Env
 from .fakes import FakeLimiter, frame_info, pattern
@@ -25,7 +26,15 @@ async def eviction_rig(
     hass: HomeAssistant, tmp_path: Path, mock: AiohttpClientMocker, generation: int, count: int = 10
 ) -> Env:
     env = Env(hass, tmp_path, mock)
-    env.info = frame_info(generation=generation)
+    env.info = (
+        frame_info(
+            generation=1,
+            model="AI Art Frame",
+            capabilities=capabilities_for("AI Art Frame", "V0.7-1.4", set(), True),
+        )
+        if generation == 1
+        else frame_info(generation=generation)
+    )
     env.frame.generation = generation
     env.coordinator = FrameCoordinator(hass, None, env.info, env.openapi, FakeLimiter())  # type: ignore[arg-type]
     await env.library.load()
@@ -41,13 +50,23 @@ def eviction_env(hass: HomeAssistant, tmp_path: Path, aioclient_mock: AiohttpCli
     async def make(generation: int, count: int = 10) -> Env:
         return await eviction_rig(hass, tmp_path, aioclient_mock, generation, count)
 
-    return make
+    async def no_refresh(_refreshed: object, _seconds: float) -> bool:
+        return False
+
+    # Nobody polls while a delivery waits for a wake, so the wait passes at once.
+    with patch("custom_components.artframe_studio.delivery_confirm._wait_refresh", no_refresh):
+        yield make
 
 
 async def send_one(env: Env) -> Delivery:
     delivery = await env.send(1)
     await env.settle()
     return env.get(delivery)
+
+
+def not_shown(done: Delivery, why: str | None) -> None:
+    """The upload went out, but the frame was never seen to hold it, and the delivery says why."""
+    assert (done.phase, done.error) == (DeliveryPhase.UNCONFIRMED, why)
 
 
 def album_ids(env: Env) -> list[int]:

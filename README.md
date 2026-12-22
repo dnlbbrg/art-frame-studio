@@ -27,7 +27,7 @@ Art Frame Studio is a Home Assistant integration for the SwitchBot AI Art Frame 
 - **One library for all frames.** Upload once, group pictures in albums, send them to any frame. Every picture is stored once on your server, in your Home Assistant backups.
 - **A wall instead of a list.** Pick a supplied background or a photo of your own wall, drag the frames to where they hang and see what each one shows right now.
 - **An image studio.** Crop, straighten, correct perspective, rotate and flip, adjust light and colour and add a mat. The original stays untouched; each frame gets a variant for its orientation.
-- **You choose what each frame shows.** One picture that stays, or a shuffled or ordered change through albums, the whole library or the pictures already on the frame.
+- **You choose what each frame shows.** One picture that stays, or a shuffled or ordered change through albums, the whole library or the pictures already on the frame. A slideshow can also pick what fits the season, the time of day and your anniversaries.
 - **Slideshows and sleep times.** Change pictures as often as you like, on repeating schedules such as every second weekend, let frames sleep at night or while you are away, and keep inside your daily share of SwitchBot requests.
 - **Built for automations.** Entities for every frame, thirteen actions, five events and a device trigger for a battery that runs out soon.
 - **German and English.** The panel and the setup follow the language of Home Assistant.
@@ -50,7 +50,7 @@ All screenshots show the English interface. They are rendered from the panel's l
 <td align="center" valign="top"><img width="440" alt="The detail page of one frame: its picture in a frame, state, battery, the Slideshow section and the pictures on the frame" src="https://raw.githubusercontent.com/dnlbbrg/art-frame-studio/main/docs/images/frame-detail.png"><br><sub>A frame in detail</sub></td>
 </tr></table>
 
-**What a frame shows.** The Slideshow section says in one sentence what a frame displays and why. Change opens the editor: the mode (Off, Shuffled, In order) and the source (Albums, Whole library or Pictures on the frame).
+**What a frame shows.** The Slideshow section says in one sentence what a frame displays and why. Change opens the editor: the mode (Off, Shuffled, In order, Fitting) and the source (Albums, Whole library or Pictures on the frame).
 
 <p align="center"><img width="720" alt="The detail page of a frame with the Slideshow on Sofa panel open on the right: the modes Off, Shuffled and In order, and the source Albums with a list of albums" src="https://raw.githubusercontent.com/dnlbbrg/art-frame-studio/main/docs/images/frame-shows.png"><br><sub>The slideshow editor on a frame</sub></p>
 
@@ -131,11 +131,11 @@ The sign-in worked but the cloud reports no AI Art Frame. Check in the SwitchBot
 
 ### Step 4: What the app account unlocks
 
-The cloud API has no album access. With your SwitchBot app account (email and password) Art Frame Studio can show the album on each frame with thumbnails, save a copy of a picture before it makes room on a full frame, and copy the pictures that are already on your frames into the library. The password is used only to sign in and is not stored.
+The cloud API has no album access. With your SwitchBot app account (email and password) Art Frame Studio can show the album on each frame with thumbnails, save a copy of a picture before it makes room on a full frame, and copy the pictures that are already on your frames into the library. It is also the only way to wake a first generation AI Art Frame, which fetches a new picture only when it is woken. The password is used only to sign in and is not stored.
 
 ### Without an app account
 
-Everything else works without it: library, sending, slideshows, sleep times, wall and battery forecast. Without an app account the album on the frame stays hidden, nothing is ever deleted on a frame, and a full frame refuses new pictures until you make room in the SwitchBot app.
+Everything else works without it: library, sending, slideshows, sleep times, wall and battery forecast. One exception: a first generation AI Art Frame then shows a new picture only when it wakes by itself, which can take hours. Without an app account the album on the frame stays hidden, nothing is ever deleted on a frame, and a full frame refuses new pictures until you make room in the SwitchBot app.
 
 ### Two-factor sign-in
 
@@ -222,6 +222,12 @@ A job ends as failed when the frame never got or never showed the picture. The a
 ### Not confirmed
 
 After the upload Art Frame Studio asks the frame what it shows at 10, 20, 30, 45, 60, 90, 120 and 180 seconds. If the reported picture never matches, the job ends as not confirmed. The picture may still have arrived; check the frame.
+
+A first generation AI Art Frame (13.3 inch and others) needs one more step: SwitchBot reports a picture as selected before the frame has fetched it. Art Frame Studio therefore wakes the frame after the upload, looks into its memory and says shown only when the picture is there. The activity row names what is missing:
+
+- The frame has not fetched it: it was offline or slept through the wake calls. The picture appears at its next wake. Bring the frame closer to the router or charge it when this happens often.
+- The memory is full: delete a picture from the frame.
+- No app account: without it nothing can wake the frame or look into its memory. Connect the account in the options of the integration.
 
 ### Replaced by another image
 
@@ -550,7 +556,7 @@ Queued, preparing, backing up, making room, uploading, confirming, then shown, r
 
 ### How confirmation works
 
-After the upload the frame is asked what it shows. A picture counts as shown when its image hash differs by at most 6.
+After the upload the frame is asked what it shows. A picture counts as shown when its image hash differs by at most 6. A first generation frame is also woken, up to four times in about 80 minutes, and must hold the picture in its own memory; that takes the app account.
 
 ### Showing, replaced, not confirmed
 
@@ -660,6 +666,21 @@ A picture that an automation sends to such a frame in the meantime is kept: the 
 ### Shuffled or in order
 
 Shuffled picks at random without repeats; in order follows the album.
+
+### Pictures that fit the day
+
+With "Fitting" a slideshow picks from its albums or the library what fits now: snow in winter, evening light in the evening, Christmas trees in December, a picture taken on this day some years ago. Pictures still take turns, so none comes back before the others that fit had theirs. When fewer than two pictures fit, chance decides among the others too; a picture of another occasion, such as a Christmas tree in July, stays out as long as two others are left. The pictures on a frame cannot be used for it, they only go in order.
+
+The editor shows what would run now. A picture that was picked for a reason says so below it. You can also look ahead to this evening, Christmas Eve and midsummer. The page of a frame says why its picture was picked.
+
+**Understand the pictures.** Without any AI, the date and time a picture was taken count. If Home Assistant has an AI Task entity that can look at pictures (for example from Google Gemini, OpenAI or a local Ollama), you can let it look at your pictures. It notes season, time of day and occasion, nothing else.
+
+- It is off until you agree. The panel names the AI that receives the pictures.
+- Only pictures of fitting slideshows are sent, as a reduced copy, one at a time and at most 300 a day.
+- A picture the AI has understood is not sent again unless it changes. After an unusable answer it is tried a second time, then its date and time count. A change of picture never waits for the AI: if it does not answer, the slideshow keeps running with what is known.
+- Your provider may charge for the requests.
+
+**Your days.** Under "Your days" you enter dates of your household, for example a wedding anniversary, each with an album. On that day every fitting slideshow shows only pictures from that album. With a year the frame counts along: "Wedding anniversary, 12 years". 29 February counts on 28 February in other years.
 
 ### Shortest interval
 
@@ -896,7 +917,7 @@ Every action takes a target: pick frames or devices as the action's target, or g
 | `start_rotation` | `place_id` | no | As above. |
 | | `album_id` | yes | The album the slideshow draws from. |
 | | `interval_minutes` | no | Minutes between changes, 15 to 10080, 60 by default. |
-| | `order` | no | `shuffle` (without repeats) or `sequential`, `shuffle` by default. |
+| | `order` | no | `shuffle` (without repeats), `sequential` or `fitting` (what fits the day, not with the pictures on the frame), `shuffle` by default. |
 | | `quiet_hours_start`, `quiet_hours_end` | no | Deprecated: use sleep times. Both or none. |
 | `stop_rotation` | `place_id` | no | Pauses the slideshow, its settings are kept. |
 | `delete_from_frame` | `place_id` | no | As above. |
@@ -940,6 +961,8 @@ What goes to SwitchBot:
 - **The public OpenAPI** (`api.switch-bot.com`), signed with your token and secret: the list of your devices, status reads, commands (next, previous, delete) and the pictures you send. A picture leaves your server as a JPEG of 1200 by 1600 or 1600 by 1200 pixels, at most 650 KB, rendered for that frame.
 - **The app account API** (`api.switchbot.net`), only if you connect the app account: reads the frames' albums and device data, and downloads pictures to save them. It is read only.
 - Nothing else. The panel's own code loads no fonts or scripts from the internet. A web address you give to `show_image` or `import_media` is fetched by Home Assistant itself.
+
+If you agreed to it under "Understand the pictures", a reduced copy of every picture in a fitting slideshow goes to the AI Task entity you chose. Whether it leaves your home depends on that AI: a cloud service receives the pictures, a local model does not pass them on. See [Pictures that fit the day](#pictures-that-fit-the-day).
 
 The app account API is the private API of the SwitchBot phone app. SwitchBot does not document it and can change or close it at any time. Art Frame Studio keeps it optional for that reason: without it, library, sending, slideshows, sleep times, the wall and the battery forecast work as before.
 

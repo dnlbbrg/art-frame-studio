@@ -112,6 +112,12 @@ class LibraryFiles(LibraryIndex):
             (self._dir(image_id) / "thumb.webp").read_bytes
         )
 
+    async def thumb_path(self, image_id: str) -> Path:
+        """Return the path of the current WebP thumbnail, for an attachment."""
+        self._require(image_id)
+        await self._ensure_renders(image_id)
+        return self._dir(image_id) / "thumb.webp"
+
     def _cached_display(self, image_id: str) -> bytes | None:
         try:
             return (self._dir(image_id) / "display.webp").read_bytes()

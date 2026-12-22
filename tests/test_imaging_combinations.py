@@ -438,13 +438,13 @@ def _photo(grid: list[tuple[int, int, int]], size: tuple[int, int]) -> Image.Ima
     return small.resize(size, Image.Resampling.BICUBIC)
 
 
+# Sampled, not st.integers: that one mixes in number constants of all loaded modules, so any new
+# code in the integration would draw other pictures here. Some smooth ones are missed, see
+# test_imaging_gaps.py.
+_channels = st.sampled_from(range(256))
 _photos = st.builds(
     _photo,
-    st.lists(
-        st.tuples(st.integers(0, 255), st.integers(0, 255), st.integers(0, 255)),
-        min_size=9,
-        max_size=9,
-    ),
+    st.lists(st.tuples(_channels, _channels, _channels), min_size=9, max_size=9),
     st.tuples(st.integers(32, 160), st.integers(32, 160)),
 )
 

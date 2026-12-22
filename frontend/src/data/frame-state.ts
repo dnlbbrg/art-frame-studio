@@ -1,6 +1,6 @@
 /** What a frame honestly shows about itself: one state line from the store's facts. */
 import { FINAL_PHASES, type DeliveryEntry, type FrameEntry } from "../api/contract";
-import { formatAge, formatClock, t } from "../i18n";
+import { formatAge, formatClock, formatSince, t } from "../i18n";
 import { deliveryLabel, isStuck, phaseSwatch } from "./delivery";
 
 type FrameStateKind = "offline" | "delivering" | "temporary" | "external" | "stale" | "shown" | "reported" | "unreported" | "unknown";
@@ -26,6 +26,11 @@ export function offlineSince(status: NonNullable<FrameEntry["status"]>): string 
   return status.offline_since ?? status.observed_at;
 }
 
+/** Since when none of these offline frames has answered: the start of the latest outage. */
+export function allOfflineSince(frames: readonly FrameEntry[]): number {
+  return Math.max(...frames.map((f) => (f.status ? Date.parse(offlineSince(f.status)) : 0)));
+}
+
 export function isStale(entry: FrameEntry, nowMs: number): boolean {
   const observed = entry.status ? Date.parse(entry.status.observed_at) : NaN;
   if (Number.isNaN(observed)) return false;
@@ -48,7 +53,7 @@ export function frameState({ entry, delivery, externalAt, nowMs }: FrameStateInp
       kind: "offline",
       swatch: "var(--af-danger)",
       color: "var(--af-danger-text)",
-      text: t("frame.offlineSince", { time: formatClock(offlineSince(status)) }),
+      text: t("frame.offlineSince", { time: formatSince(offlineSince(status), nowMs, true) }),
     };
   }
   if (delivery && !FINAL_PHASES.has(delivery.phase)) {

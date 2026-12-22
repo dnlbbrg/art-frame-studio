@@ -21,7 +21,9 @@ import "./conditions-section";
 import { conditionProblem } from "./conditions-section";
 import { everyWords, intervalWords } from "./describe";
 import { type EditorDeps, sleepFirstNote } from "./editor-deps";
+import { sourceItems, sourceName, sourcePick } from "./editor-source";
 import { renderBattery } from "./editor-battery";
+import { renderFittingFor, renderOrder } from "./editor-order";
 import { renderTargets } from "./editor-targets";
 import { costOf, costRefusal, renderCost } from "./editor-cost";
 import { EditorLeave } from "./editor-leave";
@@ -72,7 +74,7 @@ export class AfScheduleEditor extends AfElement {
   private readonly pv = new EditorPreview(
     this,
     () => this.deps,
-    () => ({ ...this.effective(), ...(this.rotation ? { id: this.rotation.id } : {}) }),
+    () => this.identified(),
   );
   private readonly leave = new EditorLeave(this, () => this.effective());
   /** Narrow: the budget block is one line until tapped. */
@@ -126,6 +128,11 @@ export class AfScheduleEditor extends AfElement {
     return { ...d, rules, outside: d.source !== "frame" && rules.some((r) => r.album_id !== "") ? d.outside : "hold" };
   }
 
+  /** The same with the id of the slideshow it edits: the backend finds the pictures that had their turn by it. */
+  private identified(): Omit<Rotation, "id"> & { id?: string } {
+    return { ...this.effective(), ...(this.rotation ? { id: this.rotation.id } : {}) };
+  }
+
   private patch(change: Partial<Omit<Rotation, "id">>, immediate = false): void {
     // the album of an albums source is the first of its list: a changed album keeps both in step
     const albums = "album_id" in change && !("album_ids" in change) && this.draft.source === "albums" ? { album_ids: change.album_id ? [change.album_id] : [] } : {};
@@ -169,15 +176,11 @@ export class AfScheduleEditor extends AfElement {
 
   /* ---------------------------------------------------------------- pieces */
 
-  private renderAlbumPicker(albumId: string, onPick: (id: string) => void): TemplateResult {
-    const album = this.album(albumId);
-    return html`<af-menu
-      label=${t("sched.ed.album")}
-      .items=${this.albums.map((a) => ({ id: a.id, label: `${a.name} (${a.image_ids.length})`, checked: a.id === albumId }))}
-      @af-select=${(e: CustomEvent<{ id: string }>) => onPick(e.detail.id)}
-    >
+  private renderAlbumPicker(): TemplateResult {
+    const album = this.draft.source === "library" ? undefined : this.album(this.draft.album_id);
+    return html`<af-menu label=${t("sched.ed.album")} .items=${sourceItems(this.draft, this.albums)} @af-select=${(e: CustomEvent<{ id: string }>) => this.patch(sourcePick(e.detail.id))}>
       <af-list-item slot="trigger" class="albumbtn">
-        ${this.renderCover(album)} ${album ? album.name : t("sched.ed.albumNone")} ${album ? html`<span slot="meta">${t("count.images", { n: album.image_ids.length })}</span>` : nothing}
+        ${this.renderCover(album)} ${sourceName(this.draft, album)} ${album ? html`<span slot="meta">${t("count.images", { n: album.image_ids.length })}</span>` : nothing}
         <af-icon slot="trailing" name="chevron-down"></af-icon>
       </af-list-item>
     </af-menu>`;
@@ -316,15 +319,6 @@ export class AfScheduleEditor extends AfElement {
     this.leave.request(() => requestAnimationFrame(() => (this.getRootNode() as ShadowRoot).querySelector("af-sleep-section")?.scrollIntoView({ block: "start" })));
   }
 
-  private renderOrder(): TemplateResult {
-    const d = this.draft;
-    const row = (order: Rotation["order"], label: string, meta: string): TemplateResult =>
-      html`<af-list-item radio density="compact" data-key=${order} ?selected=${d.order === order} @af-activate=${() => this.patch({ order })}>${label}<span slot="meta">${meta}</span></af-list-item>`;
-    return html`<div class="order" role="radiogroup" aria-label=${t("sched.ed.order")}>
-      ${row("shuffle", t("sched.ed.shuffle"), t("sched.ed.shuffleHelper"))} ${row("sequential", t("sched.ed.sequential"), t("sched.ed.sequentialHelper"))}
-    </div>`;
-  }
-
   override render(): TemplateResult {
     const d = this.draft;
     const reason = this.blocked();
@@ -352,8 +346,9 @@ export class AfScheduleEditor extends AfElement {
           ${renderTargets({ draft: d, places: this.places, frames: this.frames, home: this.home, rotations: this.rotations, albums: this.albums, editingId: this.rotation?.id ?? null, pick: (type, id) => this.patch({ target_type: type, target_id: id }) })}
           <fieldset>
             <legend>${t("sched.ed.pictures")} <af-help topic="help.schedules.order" about=${t("sched.ed.order")}></af-help></legend>
-            ${this.albums.length === 0 ? this.renderNoAlbum() : this.renderAlbumPicker(d.album_id, (id) => this.patch({ album_id: id }))} ${this.renderOrder()}
+            ${this.albums.length === 0 ? this.renderNoAlbum() : this.renderAlbumPicker()} ${renderOrder(d, (order) => this.patch({ order }))}
           </fieldset>
+          ${renderFittingFor(this.identified(), frames, this.frames)}
           <af-schedule-often
             .minutes=${d.interval_minutes}
             .frames=${this.frameCount()}

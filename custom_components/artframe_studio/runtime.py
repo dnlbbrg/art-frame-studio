@@ -38,6 +38,8 @@ if TYPE_CHECKING:
     from .delivery import DeliveryQueue
     from .frame_sync import FrameSync
     from .house import HouseWatcher, Resolved
+    from .insight_reader import InsightReader
+    from .insights import Insights
     from .library import Library
     from .library_tidy import LibraryTidy
     from .places import Places
@@ -80,6 +82,7 @@ ChangeKind = Literal[
     "frame_sync",
     "home",
     "tidy",
+    "insights",
 ]
 LibraryChange = Literal["upsert", "trashed", "restored", "deleted"]
 
@@ -127,6 +130,9 @@ class ArtFrameRuntime:
     scheduler: RotationScheduler
     settings_store: Store[dict[str, dict[str, Any]]]
     app_store: Store[dict[str, Any]]
+    # What fitting slideshows know, and the task that asks the AI about their pictures.
+    insights: Insights
+    reader: InsightReader | None = None
     app_tokens: dict[str, Any] = field(default_factory=dict)
     # Key of the app account in the token store (a hash of the email), "" without an account.
     app_key: str = ""
@@ -320,6 +326,8 @@ class ArtFrameRuntime:
     async def async_shutdown(self) -> None:
         """Stop every worker, scheduler first so nothing new is queued, then flush."""
         stops: list[tuple[Any, Callable[[], Any]]] = [(self.scheduler, self.scheduler.async_unload)]
+        if self.reader is not None:
+            stops.append((self.reader, self.reader.stop))
         stops += [(queue, queue.async_unload) for queue in self.queues.values()]
         # After the queues (a strict backup needs the sync), before the coordinators and the flush.
         stops += [(sync, sync.async_stop) for sync in self.syncs.values()]

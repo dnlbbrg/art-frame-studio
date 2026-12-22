@@ -1,5 +1,5 @@
 /** Pure helpers of the mock transport, split from mock.ts. */
-import type { ImageEntry, Place, Rotation, SleepState } from "../api/contract";
+import type { FrameEntry, ImageEntry, Place, Rotation, SleepEntityIds, SleepState } from "../api/contract";
 import { isRunning, plannedChanges, targetFrameIds, WEEK } from "../views/schedules/logic";
 import { planSpansOn, reaches, rotationRuns } from "../views/schedules/sleep-logic";
 
@@ -57,5 +57,19 @@ export function imageEntryFromFile(file: File, index: number, createdAt: string)
     image_url: "",
     avg_color: "#8a8a8a",
     edge_light: false,
+  };
+}
+
+/** A server in English: Home Assistant names the ids in its own language, the registry is what the panel reads. */
+export function sleepEntityIds(sleep: SleepState, frames: FrameEntry[]): SleepEntityIds {
+  return {
+    home: "switch.art_frame_studio_sleep_mode",
+    plans: Object.fromEntries(sleep.plans.map((p) => [p.id, `switch.art_frame_studio_sleep_time_${p.id.replace(/\W+/g, "_")}`])),
+    frames: Object.fromEntries(
+      frames.map((f) => {
+        const base = f.info.device_id.toLowerCase();
+        return [f.info.device_id, { sleep: `switch.${base}_sleep_mode`, asleep: `binary_sensor.${base}_asleep` }];
+      }),
+    ),
   };
 }

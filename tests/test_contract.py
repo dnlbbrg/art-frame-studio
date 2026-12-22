@@ -9,6 +9,7 @@ from custom_components.artframe_studio import websocket, websocket_subscribe
 from custom_components.artframe_studio.const import DOMAIN
 
 CONTRACT = Path(__file__).parents[1] / "frontend" / "src" / "api" / "contract.ts"
+INSIGHTS = CONTRACT.with_name("contract-insights.ts")
 SUBSCRIBE = Path(websocket_subscribe.__file__)
 
 
@@ -23,12 +24,14 @@ def _contract() -> str:
 
 def test_every_contract_command_has_a_handler() -> None:
     source = _contract()
-    listed = set(re.findall(r'"(artframe_studio/[\w/]+)"', _block(source, "COMMANDS = [", "]")))
-    mapped = set(
-        re.findall(
-            r'^\s*"(artframe_studio/[\w/]+)":', _block(source, "interface CommandMap", "\n}"), re.M
-        )
-    )
+    # The fitting slideshow keeps its part of the contract in a file of its own.
+    insights = INSIGHTS.read_text(encoding="utf-8")
+    assert "...INSIGHTS_COMMANDS," in source
+    lists = _block(source, "COMMANDS = [", "]") + _block(insights, "INSIGHTS_COMMANDS = [", "]")
+    maps = _block(source, "interface CommandMap", "\n}")
+    maps += _block(insights, "interface InsightsCommands", "\n}")
+    listed = set(re.findall(r'"(artframe_studio/[\w/]+)"', lists))
+    mapped = set(re.findall(r'^\s*"(artframe_studio/[\w/]+)":', maps, re.M))
     subscribe = re.search(r'SUBSCRIBE_COMMAND = "([^"]+)"', source)
     assert subscribe is not None
     registered = set(websocket.command_names())

@@ -8,6 +8,7 @@
  */
 import type { RecipeV2 } from "../editor/recipe";
 import type { EditReply } from "./contract-edit";
+import { INSIGHTS_COMMANDS, type FitReason, type InsightsCommands, type InsightsState } from "./contract-insights";
 import type { ConditionCandidates, NobodyHome, RotationStatus } from "./contract-conditions";
 import type { Rotation, RotationDraft, RotationPreview, RotationSource } from "./contract-rotation";
 import type { Outside, RulesPreview, TimeRule } from "./contract-rules";
@@ -21,6 +22,8 @@ export type * from "./contract-sleep";
 export type * from "./contract-walls";
 import type { BackgroundBox, BackgroundEntry, BackgroundMeasure, Place, Placement } from "./contract-walls";
 export type * from "./contract-tidy";
+export type * from "./contract-insights";
+export type * from "./contract-hass";
 
 type Iso = string;
 
@@ -299,6 +302,8 @@ export interface FrameEntry {
   poll_interval_s: number;
   /** The frame's own slideshow may show something else than the cloud reports (Gen 1, or displayMode 1). */
   reported_may_lag: boolean;
+  /** Why a fitting slideshow sent its last picture; it speaks for the frame only while `image_id` is the picture shown. Optional for fixtures and an older backend. */
+  shown_reason?: { image_id: string; reason: FitReason } | null;
 }
 
 export interface Usage {
@@ -375,6 +380,8 @@ export interface Bootstrap {
   time_zone?: string;
   /** How each rotation's conditions stand, by rotation id; optional for fixtures and an older backend. */
   rotation_status?: Record<string, RotationStatus>;
+  /** What is known about the pictures and the household's own days; optional for fixtures and an older backend. */
+  insights?: InsightsState;
 }
 
 interface LibraryPage {
@@ -408,6 +415,7 @@ export type LiveEvent =
   /** Plans, holds or a frame's sleep figures changed. */
   | { type: "sleep"; sleep: SleepState }
   | { type: "usage"; usage: Usage }
+  | { type: "insights"; insights: InsightsState }
   /** The one-time library tidy changed state or moved on (administrators only). */
   | { type: "tidy"; status: TidyStatus }
   | { type: "app_auth"; failed: boolean }
@@ -427,7 +435,7 @@ export interface SendRequest {
   temporary_seconds?: number | null;
 }
 
-export interface CommandMap {
+export interface CommandMap extends InsightsCommands {
   "artframe_studio/bootstrap": { req: Record<string, never>; res: Bootstrap };
   "artframe_studio/library/list": {
     req: { cursor?: string | null; limit?: number; album?: string | null; query?: string | null; view?: "all" | "imports" | "trash"; frame?: string | null };
@@ -584,6 +592,7 @@ export const COMMANDS = [
   "artframe_studio/sleep/entity_ids",
   "artframe_studio/sleep/nobody_home",
   "artframe_studio/import_media",
+  ...INSIGHTS_COMMANDS,
   "call_service",
   "frontend/get_user_data",
   "frontend/set_user_data",
@@ -594,24 +603,6 @@ export const SUBSCRIBE_COMMAND = "artframe_studio/subscribe";
 export const UPLOAD_URL = "/api/artframe_studio/upload";
 /** Own wall photo upload (multipart: `name` or `background_id` to replace, then `file`; admin only). Answers `{ background }`. */
 export const BACKGROUND_UPLOAD_URL = "/api/artframe_studio/background";
-
-/** Minimal slice of Home Assistant's `hass` object the panel uses. */
-export interface HassLike {
-  language?: string;
-  locale?: { language: string; time_format?: string; number_format?: string; first_weekday?: string };
-  /** `theme` is the instance default, `themes` the loaded theme names (public frontend state). */
-  themes?: { darkMode?: boolean; theme?: string; themes?: Record<string, unknown> };
-  /** The theme the user picked in their profile, if any. */
-  selectedTheme?: { theme?: string } | null;
-  user?: { is_admin: boolean; name?: string };
-  connected?: boolean;
-  connection?: {
-    subscribeMessage<T>(cb: (msg: T) => void, msg: Record<string, unknown>): Promise<() => Promise<void> | void>;
-    sendMessagePromise<T>(msg: Record<string, unknown>): Promise<T>;
-  };
-  callWS?<T>(msg: Record<string, unknown>): Promise<T>;
-  auth?: { data?: { access_token?: string }; accessToken?: string; refreshAccessToken?(): Promise<void> };
-}
 
 /* ---------------------------------------------------------------- runtime key lists */
 /* Used by tests to keep the mock fixtures honest: every key of the wire type, no more, no fewer. */
@@ -631,6 +622,7 @@ export const FRAME_ENTRY_KEYS = [
   "schedule_paused",
   "poll_interval_s",
   "reported_may_lag",
+  "shown_reason",
 ] as const satisfies readonly (keyof FrameEntry)[];
 export const IMAGE_ENTRY_KEYS = [
   "id",
@@ -693,6 +685,7 @@ export const BOOTSTRAP_KEYS = [
   "sleep",
   "time_zone",
   "rotation_status",
+  "insights",
 ] as const satisfies readonly (keyof Bootstrap)[];
 
 // Compile-time exhaustiveness: adding a field to a wire type without listing it above fails the type check.

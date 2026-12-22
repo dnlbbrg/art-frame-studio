@@ -6,7 +6,7 @@ import { frameState, offlineSince } from "../../data/frame-state";
 import { SizeController } from "../../data/layout";
 import { StoreController, errorMessage } from "../../data/store";
 import { TickController } from "../../data/ticker";
-import { formatClock, formatPercent, t } from "../../i18n";
+import { formatClock, formatPercent, formatSince, t } from "../../i18n";
 import { withFrom } from "../../return-path";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { batteryIcon } from "../../components/af-icon";
@@ -199,7 +199,7 @@ export class AfWallFrameDetail extends AfElement {
       </div>
       <af-frame-label class="state" device-id=${info.device_id}></af-frame-label>
       ${delivery ? html`<af-ticket narrow static no-status .delivery=${delivery}></af-ticket>` : nothing}
-      ${online === false && entry.status ? html`<af-notice tone="danger" text=${t("wall.offlineNote", { frame: info.name, time: formatClock(offlineSince(entry.status)) })}></af-notice>` : nothing}
+      ${online === false && entry.status ? html`<af-notice tone="danger" text=${t("wall.offlineNote", { frame: info.name, time: formatSince(offlineSince(entry.status)) })}></af-notice>` : nothing}
       <dl class="rows">
         ${
           entry.current_url

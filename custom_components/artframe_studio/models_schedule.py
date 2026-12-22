@@ -10,6 +10,8 @@ from .models_rules import Outside, TimeRule
 from .serializable import Serializable
 
 type RotationSource = Literal["albums", "library", "frame"]
+# "fitting" picks what fits the day (season, hour, occasions, own days).
+ORDERS = ("shuffle", "sequential", "fitting")
 type RotationMode = Literal["rotate", "static"]
 type ConditionKind = Literal["presence", "entity"]
 type ConditionState = Literal["on", "off", "home", "away"]
@@ -34,7 +36,7 @@ class Rotation(Serializable):
     target_id: str
     album_id: str
     interval_minutes: int
-    order: Literal["shuffle", "sequential"]
+    order: Literal["shuffle", "sequential", "fitting"]
     enabled: bool
     # Optional own name; the panel falls back to the album name.
     name: str | None = None

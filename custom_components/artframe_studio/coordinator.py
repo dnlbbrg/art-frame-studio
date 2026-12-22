@@ -251,6 +251,17 @@ class FrameCoordinator(DataUpdateCoordinator[FrameStatus]):
         self._album_at = time.monotonic()
         self.async_update_listeners()
 
+    def note_on_frame(self, album_id: int) -> None:
+        """Mark an entry the frame was just seen to hold, so nobody has to list the album again.
+
+        In place: the frame sync takes a new list for a new listing and counts what it lacks.
+        """
+        if self.album is not None:
+            self.album[:] = [
+                replace(e, on_frame=True) if e.album_id == album_id else e for e in self.album
+            ]
+            self.async_update_listeners()
+
     async def _refresh_album(self) -> None:
         """Read the frame's own album now and then; a failure keeps the last value."""
         if self._app is None or not self.frame.offers(Capability.ALBUM_LIST):

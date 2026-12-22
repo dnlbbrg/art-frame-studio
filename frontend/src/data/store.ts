@@ -47,7 +47,8 @@ import {
   sortDeliveries,
 } from "./store-helpers";
 import { wallActions } from "./store-walls";
-import { sleepPlanActions } from "./store-sleep";
+import { EMPTY_SLEEP, sleepPlanActions } from "./store-sleep";
+import { insightsActions, NO_INSIGHTS } from "./store-insights";
 import { haToday, rulesActions } from "./store-rules";
 import { changeCache, emptyCache, fetchLoaded, goneOf, libraryKey, listRequest, queryOfKey, RecentImages, type LibraryCache, type LibraryQuery } from "./store-library";
 import { tidyActions } from "./store-tidy";
@@ -101,6 +102,7 @@ export interface StoreState {
   rotationStatus: Record<string, RotationStatus>;
   /** Sleep plans, holds and every frame's sleep figures; empty until the bootstrap arrived. */
   sleep: SleepState;
+  insights: typeof NO_INSIGHTS;
   usage: Usage;
   /** Per frame: copying its pictures into the library; empty until the bootstrap arrived. */
   frameSync: Record<string, FrameSyncStatus>;
@@ -122,7 +124,6 @@ export interface StoreState {
 }
 
 const EMPTY_USAGE: Usage = { used_today: 0, share: 5000, reserve: 500, projected: null };
-const EMPTY_SLEEP: SleepState = { plans: [], holds: [], frames: [] };
 
 export const BUDGET_WARN_FRACTION = 0.85;
 const DELIVERY_KEEP = 50;
@@ -195,6 +196,7 @@ export class Store {
       timeZone: undefined,
       rotationStatus: {},
       sleep: EMPTY_SLEEP,
+      insights: NO_INSIGHTS,
       usage: EMPTY_USAGE,
       frameSync: {},
       tidy: null,
@@ -461,6 +463,7 @@ export class Store {
       timeZone: data.time_zone,
       rotationStatus: data.rotation_status ?? {},
       sleep: data.sleep ?? EMPTY_SLEEP,
+      insights: data.insights ?? NO_INSIGHTS,
       usage: data.usage,
       frameSync: data.frame_sync ?? {},
       system: data.system ?? null,
@@ -505,6 +508,9 @@ export class Store {
         break;
       case "usage":
         this.set({ usage: event.usage });
+        break;
+      case "insights":
+        this.set({ insights: event.insights });
         break;
       case "tidy":
         this.set({ tidy: event.status });
@@ -896,6 +902,7 @@ export class Store {
 
     ...wallActions({ api: () => this.api, state: () => this.state, set: (patch) => this.set(patch), replacePlace: (place) => this.replacePlace(place) }),
     ...sleepPlanActions({ api: () => this.api, state: () => this.state, set: (patch) => this.set(patch) }),
+    ...insightsActions({ api: () => this.api, state: () => this.state, set: (patch) => this.set(patch) }),
     ...rulesActions({ api: () => this.api, state: () => this.state, set: (patch) => this.set(patch) }),
 
     upsertRotation: async (rotation: RotationDraft) => {
@@ -938,19 +945,12 @@ export class Store {
       this.set({ rotations: this.state.rotations.map((r) => (r.id === saved.id ? saved : r)) });
       return saved;
     },
-    /** The whole home away until `until` (an ISO time), or null to end it; the live event brings the new figures. */
-    setAway: (until: string | null) => this.api.call("artframe_studio/sleep/away", { until }),
-    /** End every hold that reaches the frame or place, the whole home with neither; plans stay. */
-    wake: (target: { device_id?: string; place_id?: string } = {}) => this.api.call("artframe_studio/sleep/wake", target),
-    /** The entity ids Home Assistant registered for the sleep switches and sensors. */
-    sleepEntityIds: () => this.api.call("artframe_studio/sleep/entity_ids", {}),
     /** The integration's daily share (admin); the panel shows the answer at once, the live event follows. */
     setShare: async (share: number) => {
       const usage = await this.api.call("artframe_studio/usage/set_share", { share });
       this.set({ usage });
       return usage;
     },
-    previewRotationUsage: (rotation: RotationDraft) => this.api.call("artframe_studio/rotation/preview_usage", { rotation }),
     ...tidyActions(
       () => this.api,
       (tidy) => this.set({ tidy }),

@@ -37,7 +37,7 @@ STORAGE_SLOTS = 10
 # A woken Gen 1 frame takes the release after this many seconds.
 WAKE_SECONDS = 5
 # App calls of a day kept for listings and people: below it, background work leaves them alone.
-APP_CALLS_KEPT = 300
+APP_CALLS_KEPT = 200
 
 
 async def _pause(seconds: float) -> None:
@@ -62,6 +62,11 @@ class FrameStorage:
     def full(self) -> bool:
         """Return True when the frame reports its slots and every one is taken."""
         return self.stored is not None and len(self.stored) + len(self.twice) >= STORAGE_SLOTS
+
+    @property
+    def open_selection(self) -> bool:
+        """Return True when a Gen 1 frame has yet to fetch the selected picture."""
+        return self.stored is not None and self.selected not in {0, *self.stored}
 
 
 def _index(value: Any, *, least: int = 0) -> int:
@@ -137,7 +142,7 @@ class AppFrameMixin:
         )
 
     async def wake_frame(self, device_id: str) -> None:
-        """Wake a Gen 1 frame for one release. It can show another picture after that."""
+        """Wake a Gen 1 frame: it takes one release and fetches the selected picture, no other."""
         try:
             await self._invoke(device_id, FUNC_WAKE, None)
         except ApiUnavailableError as err:

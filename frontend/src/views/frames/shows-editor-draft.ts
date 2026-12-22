@@ -16,7 +16,7 @@ const SWITCHED_MS = 4000;
 /** The library is read in full for the picture count of the pool, up to this many pictures. */
 const POOL_MAX = 2000;
 
-export type ModeId = "static" | "shuffle" | "sequential";
+export type ModeId = "static" | "shuffle" | "sequential" | "fitting";
 
 /** What this editor works on: the draft fields, in the shape the backend stores. */
 export type Draft = Omit<Rotation, "id"> & { id?: string };
@@ -177,7 +177,7 @@ export class AfShowsEditorDraft extends AfElement {
   }
 
   protected modeId(): ModeId {
-    return this.draft.mode === "static" ? "static" : this.draft.order === "shuffle" ? "shuffle" : "sequential";
+    return this.draft.mode === "static" ? "static" : this.draft.order;
   }
 
   protected setMode(id: ModeId): void {
@@ -187,7 +187,7 @@ export class AfShowsEditorDraft extends AfElement {
 
   protected setSource(source: Draft["source"]): void {
     if (source === "frame") {
-      const was = this.draft.mode === "rotate" && this.draft.order === "shuffle";
+      const was = this.draft.mode === "rotate" && this.draft.order !== "sequential";
       this.patch({ source, order: "sequential" });
       if (was) this.flagSwitched();
       return;

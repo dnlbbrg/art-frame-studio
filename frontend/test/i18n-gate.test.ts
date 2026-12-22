@@ -40,6 +40,7 @@ beforeAll(async () => {
     import("../src/views/schedules/strings"),
     import("../src/views/schedules/rules-strings"),
     import("../src/views/schedules/conditions-strings"),
+    import("../src/views/fitting/fitting-strings"),
     import("../src/views/wall/strings"),
     import("../src/editor/strings"),
     import("../src/editor/load-strings"),

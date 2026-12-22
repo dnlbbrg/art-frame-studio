@@ -28,6 +28,7 @@ from .websocket_frames import (
     ws_frame_sync_retry,
     ws_frame_update,
 )
+from .websocket_insights import ws_insights_configure, ws_insights_get, ws_insights_set_days
 from .websocket_library import (
     ws_album_create,
     ws_album_delete,
@@ -54,6 +55,7 @@ from .websocket_roles import ROLES
 from .websocket_rotations import (
     ws_rotation_delete,
     ws_rotation_enable,
+    ws_rotation_preview_fitting,
     ws_rotation_preview_usage,
     ws_rotation_upsert,
 )
@@ -113,6 +115,7 @@ COMMANDS: tuple[_Handler, ...] = (
     ws_rotation_enable,
     ws_rotation_preview_usage,
     ws_rotation_preview_rules,
+    ws_rotation_preview_fitting,
     ws_conditions_candidates,
     ws_usage_set_share,
     ws_battery_runtime,
@@ -126,6 +129,9 @@ COMMANDS: tuple[_Handler, ...] = (
     ws_sleep_entity_ids,
     ws_import_media,
     ws_library_tidy,
+    ws_insights_get,
+    ws_insights_configure,
+    ws_insights_set_days,
 )
 
 

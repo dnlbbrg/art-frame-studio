@@ -19,6 +19,7 @@ from .eviction_support import (
     album_ids,
     eviction_env,  # noqa: F401
     index_of,
+    not_shown,
     send_one,
 )
 from .fakes import pattern
@@ -68,6 +69,8 @@ async def test_while_the_selected_picture_waits_the_one_still_shown_is_passed_ov
     shown = index_of(env, 1)
     if known:
         env.queue.sync.map.shown = shown
+    env.frame.deaf_wakes = 2  # it answers the release but fetches nothing before the upload
+    env.queue._fetch_open_selection = AsyncMock(return_value=False)  # type: ignore[method-assign]
     assert (await send_one(env)).phase is DeliveryPhase.SHOWN
     assert env.frame.public_deletes == 0
     gone = {1, 2, 3} - set(album_ids(env))
@@ -78,7 +81,7 @@ async def test_a_frame_that_does_not_let_go_falls_back_to_the_public_delete(make
     env = await make(1)
     env.frame.asleep = True
     oldest = index_of(env, 1)
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "waiting")
     assert (env.frame.public_deletes, env.frame.forgotten) == (1, [])
     assert env.frame.stranded == {oldest}  # the sweep frees this slot later
     assert env.queue.sync.map.pending == set()
@@ -205,7 +208,7 @@ async def test_a_second_slot_is_freed_when_the_selected_picture_takes_the_first(
 async def test_a_memory_full_of_unknown_pictures_does_not_stop_the_upload(make) -> None:
     env = await make(1, 0)
     env.frame.stranded = set(range(11, 21))
-    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    not_shown(await send_one(env), "memory_full")
     assert (env.frame.released, env.frame.delete_calls) == ([], 0)
 
 

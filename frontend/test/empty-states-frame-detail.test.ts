@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { ContextProvider } from "@lit/context";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BatteryReply, BatteryWhatIf } from "../src/api/contract";
 import { sizeContext } from "../src/data/layout";
 import { createMockTransport } from "../src/data/mock";
@@ -19,6 +19,7 @@ beforeAll(() => {
 
 afterEach(() => {
   setLanguage("de", "24");
+  vi.useRealTimers();
   document.body.innerHTML = "";
 });
 
@@ -54,23 +55,30 @@ async function mount(fixture: string, id: string, opts: { whatIf?: BatteryWhatIf
   await settle(el);
   const navigated: string[] = [];
   el.addEventListener("af-navigate", (e) => navigated.push((e as CustomEvent<string>).detail));
-  return { el, root: el.shadowRoot!, navigated };
+  return { el, store, root: el.shadowRoot!, navigated };
 }
 
 const buttonOf = (scope: ParentNode, label: string): HTMLElement | undefined => [...scope.querySelectorAll<HTMLElement>("af-button")].find((b) => b.textContent?.trim() === label);
 
 describe("empty-states-frame-detail", () => {
   it("B3: frame is offline", async () => {
-    const { root } = await mount("detailOffline", "AA0000000003");
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    const { el, store, root } = await mount("detailOffline", "AA0000000003");
     const notice = root.querySelector('af-notice[tone="danger"]')!;
     expect(notice.getAttribute("text")).toMatch(/^Seit \d{1,2}:\d{2} offline\. Neue Bilder gehen trotzdem raus und erscheinen, sobald sich der Rahmen meldet\.$/);
     const recheck = buttonOf(notice, "Erneut prüfen")!;
     expect(recheck.getAttribute("variant")).toBe("secondary");
     expect(recheck.getAttribute("icon")).toBe("rotate");
     expect(root.querySelector(".notice.danger")).toBeNull();
+    // the start of the outage with its day, not the latest poll
+    store.frame("AA0000000003")!.status!.offline_since = new Date(2026, 11, 8, 3, 29).toISOString();
+    el.requestUpdate();
+    await settle(el);
+    expect(root.querySelector('af-notice[tone="danger"]')!.getAttribute("text")).toMatch(/^Seit Dienstag, 3:29 offline\./);
   });
 
   it("B3: offline notice in English", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const { root } = await mount("detailOffline", "AA0000000003", { lang: "en" });
     expect(root.querySelector('af-notice[tone="danger"]')!.getAttribute("text")).toMatch(/^Offline since \d{1,2}:\d{2}\. New images still go out and appear as soon as the frame checks in\.$/);
     expect(buttonOf(root.querySelector('af-notice[tone="danger"]')!, "Check again")).toBeTruthy();

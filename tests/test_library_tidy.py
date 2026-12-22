@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, is_callback
 import pytest
 
 from custom_components.artframe_studio import library_rewrite, library_tidy, library_tidy_steps
@@ -200,6 +200,23 @@ async def test_running_tidy_resumes_after_a_restart(hass: HomeAssistant, lib: Li
     await asyncio.wait({second._task})
     assert (_status(second)["state"], _status(second)["pending"]) == ("done", 0)
     release.set()
+
+
+async def test_the_start_is_noticed_inside_the_event_loop(
+    hass: HomeAssistant, lib: Library
+) -> None:
+    """Set from a worker thread, the event may never wake the loop and the run never goes on."""
+    seen: list[bool] = []
+    with (
+        patch.object(library_tidy, "RESUME_DELAY", 0),
+        patch.object(
+            library_tidy,
+            "async_at_started",
+            lambda _h, job: seen.append(is_callback(job)) or job(hass),
+        ),
+    ):
+        await tidy_of(hass, lib).resume_if_needed()
+    assert seen == [True]
 
 
 async def test_an_unfinished_merge_counts_as_cut_short(hass: HomeAssistant, lib: Library) -> None:

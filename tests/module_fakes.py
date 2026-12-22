@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import sys
 import types
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -147,6 +148,9 @@ class FakeQueue:
     def history(self) -> list[Delivery]:
         return []
 
+    def arrivals(self) -> list[dict[str, Any]]:
+        return []
+
     async def async_unload(self) -> None:
         self.spy.stopped += 1
 
@@ -167,6 +171,7 @@ class FakeSync:
         self, hass: Any, coordinator: Any, lib: Any, app: Any, pacer: Any, **_: Any
     ) -> None:
         self.coordinator = coordinator
+        self.map = SimpleNamespace(memory=lambda: {"storage": None, "on_frame": 0})
         self.started = False
         self.merge_copies: Any = None
         self.spy.syncs_started += 1
@@ -214,7 +219,9 @@ class FakeScheduler:
         album_count: Any = None,
         can_step: Any = None,
         conditions: Any = None,
+        insights: Any = None,
     ):
+        self.insights = insights
         self.sleep = sleep
         self.conditions = conditions
         self.step = step
@@ -229,6 +236,9 @@ class FakeScheduler:
         self.enabled: dict[str, bool] = {}
         self.spy.scheduler = self
         self.spy.started += 1
+
+    async def fitting_images(self) -> list[Any]:
+        return []
 
     async def load(self) -> None:
         return None

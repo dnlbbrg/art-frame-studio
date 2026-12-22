@@ -63,7 +63,7 @@ function whileClause(r: Sentenced, ctx: SentenceContext): string {
  * 18:00 ab 19. Dezember 2026 und jeden Mittwoch von 14:00 bis 18:00, solange jemand zu Hause ist."
  */
 export function slideshowSentence(r: Sentenced, ctx: SentenceContext): string {
-  const key = r.source === "frame" ? "sum.frame" : r.order === "shuffle" ? "sum.shuffle" : "sum.sequential";
+  const key = r.source === "frame" ? "sum.frame" : `sum.${r.order}`;
   const first = t(key, { every: everyPhrase(r.interval_minutes), source: ctx.source, when: when(r, ctx), while: whileClause(r, ctx) });
   const own = r.outside === "source" ? r.rules.filter((x) => x.album_id !== "") : [];
   if (own.length === 0) return first;

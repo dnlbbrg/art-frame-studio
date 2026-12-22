@@ -26,6 +26,8 @@ from .const import DOMAIN
 from .runtime import async_notify_changed
 
 if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+
     from .runtime import ArtFrameRuntime
 
 _LOGGER = logging.getLogger(__name__)
@@ -269,3 +271,20 @@ class HouseWatcher:
             return None
         runtime.home = home
         return changed
+
+
+def area_name_of(hass: HomeAssistant, entry: ConfigEntry, device_id: str) -> str | None:
+    """Return the name of the room a frame is in."""
+    area_id = resolve_frame(hass, entry.entry_id, device_id, device_id).area_id
+    area = ar.async_get(hass).async_get_area(area_id) if area_id else None
+    return area.name if area else None
+
+
+def name_fallbacks(
+    devices: list[dict[str, Any]], settings: dict[str, dict[str, Any]]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Return the SwitchBot names and the legacy panel names by device id."""
+    ids = {str(d["deviceId"]) for d in devices}
+    device_names = {str(d["deviceId"]): str(d.get("deviceName") or d["deviceId"]) for d in devices}
+    panel_names = {i: str(v["name"]) for i, v in settings.items() if i in ids and v.get("name")}
+    return device_names, panel_names

@@ -175,8 +175,8 @@ class FrameSync(StatusMixin, CopiesMixin):
     async def _follow_album(self, album: list[AlbumEntry]) -> None:
         """Keep copies of a new album listing, then finish what is left to remove."""
         await self.album_pass(album)
-        if self._app is not None:
-            await async_sweep(self._app, self, self._coordinator.frame, album)
+        if self._app is not None and (latest := self._coordinator.album or album):
+            await async_sweep(self._app, self, self._coordinator.frame, latest)
 
     def schedule_follow_mounting(self) -> None:
         """Run ``follow_mounting`` in the background, so a slow or failing pass blocks nothing."""

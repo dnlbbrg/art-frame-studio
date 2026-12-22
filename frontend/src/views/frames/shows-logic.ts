@@ -172,10 +172,10 @@ export function showsPhrase(deviceId: string, state: { places: readonly Place[];
 }
 
 /** The icon of the section row: still, shuffle, ordered or the frame mark of the frame's own pictures (never a chevron, the row's trailing chevron is the only one). */
-export function showsIcon(r: Pick<RotationDraft, "mode" | "source" | "order"> | null): "still" | "shuffle" | "ordered" | "frames" {
+export function showsIcon(r: Pick<RotationDraft, "mode" | "source" | "order"> | null): "still" | "shuffle" | "ordered" | "fitting" | "frames" {
   if (!r || r.mode === "static") return "still";
   if (r.source === "frame") return "frames";
-  return r.order === "shuffle" ? "shuffle" : "ordered";
+  return r.order === "sequential" ? "ordered" : r.order;
 }
 
 /** "Etwa 18 Bilder am Tag" from the week's planned changes, or null. */
@@ -230,7 +230,7 @@ export function showsFact(r: Pick<Rotation, "mode" | "source" | "order" | "album
     if (names.length === 0) return null;
     source = names.length === 1 ? quote(names[0]!) : t("shows.fact.albums", { n: names.length });
   }
-  return t(r.order === "shuffle" ? "shows.fact.shuffle" : "shows.fact.sequential", { source });
+  return t(`shows.fact.${r.order}`, { source });
 }
 
 /* ---------------------------------------------------------------- cost */

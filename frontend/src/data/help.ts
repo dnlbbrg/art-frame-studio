@@ -119,6 +119,7 @@ export const HELP = {
   "help.schedules": ["diashows", "was-eine-diashow-macht", "what-a-slideshow-does"],
   "help.schedules.new": ["diashows", "diashow-anlegen", "create-a-slideshow"],
   "help.schedules.order": ["diashows", "zufaellig-oder-der-reihe-nach", "shuffled-or-in-order"],
+  "help.schedules.fitting": ["diashows", "passend-zum-tag", "pictures-that-fit-the-day"],
   "help.schedules.often": ["diashows", "wie-oft-das-bild-wechselt", "how-often-the-picture-changes"],
   "help.schedules.when": ["diashows", "wann-eine-diashow-laeuft", "when-a-slideshow-runs"],
   "help.schedules.minInterval": ["diashows", "wie-kurz-darf-der-abstand-sein-kuerzestes-intervall", "shortest-interval"],

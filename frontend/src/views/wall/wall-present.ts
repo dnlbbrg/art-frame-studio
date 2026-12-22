@@ -3,7 +3,8 @@ import { property, query, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import type { BackgroundEntry, FrameEntry, Place } from "../../api/contract";
 import { StoreController } from "../../data/store";
-import { formatClock, t } from "../../i18n";
+import { offlineSince } from "../../data/frame-state";
+import { formatSince, t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { animate, DUR, EASE, prefersReducedMotion } from "../../styles/motion";
 import { wallScale } from "./geometry";
@@ -255,7 +256,7 @@ export class AfWallPresent extends AfElement {
     const entries = place.placements.map((p) => store.frame(p.device_id)).filter((e): e is FrameEntry => !!e);
     if (entries.length === 0 || entries.some((e) => e.status?.online !== false && e.current_url)) return null;
     return entries.map((e) =>
-      e.status?.online === false ? t("wall.presentNoneOffline", { frame: e.info.name, time: formatClock(e.status.observed_at) }) : t("wall.presentNoneYet", { frame: e.info.name }),
+      e.status?.online === false ? t("wall.presentNoneOffline", { frame: e.info.name, time: formatSince(offlineSince(e.status)) }) : t("wall.presentNoneYet", { frame: e.info.name }),
     );
   }
 

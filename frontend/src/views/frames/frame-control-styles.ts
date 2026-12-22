@@ -64,6 +64,11 @@ export const frameControlStyles = css`
     height: var(--af-dock-h, 0px);
     background: inherit;
   }
+  /* scrolled past, the bar lies in the page and what follows it lies on that ground, never under it */
+  .one .control-dock ~ * {
+    position: relative;
+    z-index: var(--af-z-sticky);
+  }
   /* sticky makes a stacking context: while the menu sheet is open the bar rises above the dock */
   .one .control-dock:focus-within {
     z-index: var(--af-z-sheet);

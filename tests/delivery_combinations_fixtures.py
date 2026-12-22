@@ -17,6 +17,7 @@ from custom_components.artframe_studio.models import (
     LibraryImage,
 )
 
+from .delivery_combinations_support import MatrixFrame
 from .fakes import pattern
 
 PKG = "custom_components.artframe_studio"
@@ -37,6 +38,7 @@ def matrix_fast_sleep(freezer: FrozenDateTimeFactory) -> Iterator[list[float]]:
     with (
         patch(f"{PKG}.delivery_confirm._sleep", sleep),
         patch(f"{PKG}.frame_delete._pause", let_go),
+        patch(f"{PKG}.delivery_arrival._pause", let_go),
     ):
         yield waits
 
@@ -62,3 +64,13 @@ async def add_images(library: Library, count: int, base: int) -> list[LibraryIma
         await library.add(pattern(base + i, (90, 120)), title=f"m{base + i}", source="test")
         for i in range(count)
     ]
+
+
+def only_the_queue_counts(frame: MatrixFrame) -> None:
+    """Keep room for every upload and sleep through, so the cloud selects each one.
+
+    A Gen 1 frame that fetches an older picture around an upload keeps the new one from being
+    selected; test_delivery_open_selection covers that.
+    """
+    frame.keep_room = True
+    frame.deaf_wakes = 10**6

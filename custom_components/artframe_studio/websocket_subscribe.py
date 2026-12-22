@@ -18,6 +18,7 @@ from .local_zone import local_zone
 from .models import Delivery
 from .runtime import SIGNAL_CHANGED, SIGNAL_RUNTIME, ArtFrameRuntime
 from .websocket_common import Connection, _is_admin, _rt, _sign
+from .websocket_insights import async_insights_state
 from .wire_rotation import rotation_status, rotation_wire
 
 
@@ -38,6 +39,7 @@ def _images(rt: ArtFrameRuntime, detail: dict[str, Any], sign: wire.Signer) -> l
 # PLR0917: private helper of ws_subscribe; it gets the subscription's closures in one fixed order.
 # PLR0912: one case per collection a change can name.
 async def _push_collection(  # noqa: PLR0912, PLR0917
+    hass: HomeAssistant,
     rt: ArtFrameRuntime,
     send: Callable[[dict[str, Any]], None],
     send_frame: Callable[[str], None],
@@ -84,6 +86,8 @@ async def _push_collection(  # noqa: PLR0912, PLR0917
             send({"type": "home", "home": rt.home})
             for device_id in (detail or {}).get("changed", []):
                 send_frame(device_id)
+        case "insights":
+            send({"type": "insights", "insights": await async_insights_state(hass, rt, admin)})
         case "tidy" if admin and rt.tidy:
             send({"type": "tidy", "status": rt.tidy.status(sign)})
         case "app_auth" if admin:
@@ -163,7 +167,8 @@ def ws_subscribe(  # noqa: PLR0915
     @callback
     def changed(kind: str, detail: dict[str, Any] | None = None) -> None:
         hass.async_create_task(
-            _push_collection(rt, send, send_frame, sign, admin, kind, detail), eager_start=True
+            _push_collection(hass, rt, send, send_frame, sign, admin, kind, detail),
+            eager_start=True,
         )
 
     def listen(runtime: ArtFrameRuntime) -> list[Callable[[], None]]:

@@ -142,6 +142,7 @@ start_rotation:
           options:
             - shuffle
             - sequential
+            - fitting
     quiet_hours_start:
       selector:
         time:

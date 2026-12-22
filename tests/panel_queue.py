@@ -93,3 +93,6 @@ class FakeQueue:
 
     def history(self) -> list[Delivery]:
         return list(self.deliveries)
+
+    def arrivals(self) -> list[dict[str, Any]]:
+        return []

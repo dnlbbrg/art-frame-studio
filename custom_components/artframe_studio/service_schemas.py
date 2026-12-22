@@ -9,6 +9,7 @@ from homeassistant.helpers import config_validation as cv, selector
 import probatio
 
 from .const import MAX_TEMPORARY_SECONDS, ROTATION_MAX_MINUTES, ROTATION_MIN_MINUTES, TITLE_MAX
+from .models_schedule import ORDERS
 
 MAX_TEMPORARY = timedelta(seconds=MAX_TEMPORARY_SECONDS)
 
@@ -82,7 +83,7 @@ START_ROTATION_SCHEMA = probatio.Schema(
         probatio.Optional("interval_minutes", default=60): probatio.All(
             _whole_minutes, probatio.Range(min=ROTATION_MIN_MINUTES, max=ROTATION_MAX_MINUTES)
         ),
-        probatio.Optional("order", default="shuffle"): probatio.In(["shuffle", "sequential"]),
+        probatio.Optional("order", default="shuffle"): probatio.In(ORDERS),
         probatio.Inclusive("quiet_hours_start", "quiet_hours"): TIME,
         probatio.Inclusive("quiet_hours_end", "quiet_hours"): TIME,
     }
