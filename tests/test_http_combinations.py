@@ -851,8 +851,8 @@ def test_translation_use_table_size() -> None:
     # moved to translation keys (delivery, media import, websocket, places) and the
     # store_too_new repair; 103: the websocket rotation, sleep plan and time errors, the four
     # source errors, rotation mode and source; 104 frame album; 113 import, tidy, wall order;
-    # 128 time rules, nobody home; 131 setup retry; 126 one frame delete raise; 131 AI and own days
-    assert len(USES) == 131
+    # 128 time rules, nobody home; 131 setup retry; 126 one delete raise; 131 AI; 132 offline
+    assert len(USES) == 132
     assert {p.values[0] for p in USES} == {"exceptions", "issues"}
 
 

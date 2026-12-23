@@ -9,12 +9,13 @@ touched.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
-from .api.app_frame import FrameStorage
+from .api.app_frame import STORAGE_SLOTS, FrameStorage
 
 if TYPE_CHECKING:
     from .models import AlbumEntry
@@ -31,6 +32,9 @@ UNKNOWN_AFTER = timedelta(hours=1)
 # Less than an hour, so one silence does not cost the next change of an hourly slideshow.
 QUIET_FIRST = timedelta(minutes=50)
 QUIET_MOST = timedelta(days=1)
+# A frame can stop taking pictures although it reports free slots. Measured on 2026-12-23: one
+# with three pictures ignored every wake until a release made room. Asked anew after this long.
+SLOTS_LAST = timedelta(days=7)
 
 
 def _read_time(value: str | None) -> datetime | None:
@@ -68,6 +72,11 @@ class StoredMixin:
         # The index of the last release without an answer: once the frame drops it, it answered.
         self.quiet_index: int | None = None
         self.was_offline = False
+        # How many pictures the frame takes when that is fewer than it reports, and since when.
+        self.slots: int | None = None
+        self.slots_at: datetime | None = None
+        # When this run last saw a picture leave the frame, so a slot was free then.
+        self.freed_at: datetime | None = None
         self.swept_at: datetime | None = None
 
     def _load_stored(self, data: dict[str, Any]) -> None:
@@ -87,6 +96,7 @@ class StoredMixin:
         self.quiet_until = _read_time(data.get("quiet_until"))
         self.quiet_index = data.get("quiet_index")
         self.was_offline = bool(data.get("was_offline"))
+        self.slots, self.slots_at = data.get("slots"), _read_time(data.get("slots_at"))
 
     def memory(self) -> dict[str, Any]:
         """Return what the frame held when last read, for the diagnostics. Numbers, no serials."""
@@ -113,6 +123,8 @@ class StoredMixin:
             "quiet_until": self.quiet_until and self.quiet_until.isoformat(),
             "quiet_index": self.quiet_index,
             "was_offline": self.was_offline,
+            "slots": self.slots,
+            "slots_at": self.slots_at and self.slots_at.isoformat(),
         }
 
     def left(self, album_id: int) -> bool:
@@ -140,12 +152,32 @@ class StoredMixin:
             elif gap or record.get("image_index") in taken:
                 record["image_index"] = None
 
+    def limited(self, storage: FrameStorage) -> FrameStorage:
+        """Return the reading with the number of pictures this frame really takes.
+
+        A frame that holds more than that, or was not asked for long, counts as sound again.
+        """
+        if self.slots is None or self.slots_at is None:
+            return storage
+        if storage.taken > self.slots or dt_util.utcnow() - self.slots_at > SLOTS_LAST:
+            self.slots = self.slots_at = None
+            return storage
+        return replace(storage, slots=min(self.slots, STORAGE_SLOTS))
+
+    async def note_full(self, storage: FrameStorage) -> None:
+        """Note that the frame takes no more pictures than it holds now."""
+        self.slots, self.slots_at = storage.taken, dt_util.utcnow()
+        self.storage = self.limited(storage)
+        await self.save()
+
     def see_storage(self, storage: FrameStorage) -> bool:
         """Take over a storage reading. Returns True when something to save changed.
 
         A picture that left both the album and the frame gives its number back, so a later picture
         with the same number is never taken for it. That also ends a delete waiting for it.
         """
+        if self.storage and (self.storage.stored or frozenset()) - (storage.stored or frozenset()):
+            self.freed_at = dt_util.utcnow()
         changed = storage != self.storage
         self.storage, self.storage_at = storage, dt_util.utcnow()
         if storage.stored is None:
@@ -236,6 +268,7 @@ class StoredMixin:
         self.was_offline = not online
         if online:
             self.unanswered, self.quiet_until, self.quiet_index = 0, None, None
+            self.slots = self.slots_at = None  # it may have been restarted
         await self.save()
 
     @property

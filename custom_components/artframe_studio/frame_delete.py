@@ -87,7 +87,7 @@ class FrameRemoval:
 
     async def storage(self) -> FrameStorage:
         """Read what the frame holds now and remember it."""
-        storage = await self._app.frame_storage(self._id)
+        storage = self._map.limited(await self._app.frame_storage(self._id))
         if self._frame.generation == 1 and storage.stored is None:
             raise ApiError("the frame reports no storage list")
         self.seen = storage

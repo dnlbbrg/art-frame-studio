@@ -46,16 +46,24 @@ async def eviction_rig(
 
 
 @pytest.fixture(name="make")
-def eviction_env(hass: HomeAssistant, tmp_path: Path, aioclient_mock: AiohttpClientMocker) -> Any:
+def eviction_env(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Any:
     async def make(generation: int, count: int = 10) -> Env:
         return await eviction_rig(hass, tmp_path, aioclient_mock, generation, count)
 
     async def no_refresh(_refreshed: object, _seconds: float) -> bool:
         return False
 
-    # Nobody polls while a delivery waits for a wake, so the wait passes at once.
-    with patch("custom_components.artframe_studio.delivery_confirm._wait_refresh", no_refresh):
-        yield make
+    # Nobody polls while a delivery waits for a wake, so the wait passes at once. Through the same
+    # monkeypatch as the tests that replace it again: undone apart, one would outlive its test.
+    monkeypatch.setattr(
+        "custom_components.artframe_studio.delivery_confirm._wait_refresh", no_refresh
+    )
+    return make
 
 
 async def send_one(env: Env) -> Delivery:

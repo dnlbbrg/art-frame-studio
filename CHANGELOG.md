@@ -4,6 +4,18 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+## [0.4.1] · 2026-12-23
+
+### Fixed
+
+- Frames: a first generation frame that stops taking pictures although it reports free places gets room made before the next one.
+- Frames: a picture the SwitchBot cloud stores for a first generation frame without selecting it is sent once more. Needs the app account.
+- Frames: a first generation frame is woken up to twice per picture also while it is reported offline ([#11](https://github.com/dnlbbrg/art-frame-studio/issues/11)). Needs the app account.
+
+### Added
+
+- Frames: a frame that is offline for more than a day gets a notice under Repairs in Home Assistant. It goes away once the frame is back.
+
 ## [0.4.0] · 2026-12-22
 
 ### Fixed

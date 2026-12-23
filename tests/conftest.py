@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 import hashlib
 import json
 from pathlib import Path
@@ -11,7 +11,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from custom_components.artframe_studio import frame_dedupe, imaging_compare
+from custom_components.artframe_studio import (
+    delivery_arrival,
+    delivery_confirm,
+    frame_dedupe,
+    frame_delete,
+    imaging_compare,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -37,6 +43,27 @@ def no_starter_pictures(request: pytest.FixtureRequest) -> Iterator[None]:
         return
     with patch("custom_components.artframe_studio.async_seed_starter", AsyncMock()):
         yield
+
+
+_WAITS = {
+    (module, name): getattr(module, name)
+    for module, name in (
+        (delivery_confirm, "_sleep"),
+        (delivery_confirm, "_wait_refresh"),
+        (delivery_arrival, "_pause"),
+        (frame_delete, "_pause"),
+    )
+}
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown() -> Generator[None]:
+    """Fail the test that leaves a wait replaced: later tests would break in its place."""
+    yield
+    left = [k for k, real in _WAITS.items() if getattr(*k) is not real]
+    for module, name in left:
+        setattr(module, name, _WAITS[module, name])
+    assert not left, f"still replaced after the test: {[name for _module, name in left]}"
 
 
 @pytest.fixture(autouse=True)

@@ -24,6 +24,7 @@ from .const import (
 )
 from .delivery_arrival import CLOUD_ONLY, ArrivalMixin
 from .delivery_judging import JudgeMixin
+from .delivery_resend import ResendMixin
 from .imaging import InvalidImageError
 from .library_errors import LibraryError
 from .models import Delivery, DeliveryPhase, FrameInfo
@@ -75,7 +76,7 @@ def wake_wait_end(started: datetime, rhythm: tuple[datetime, int] | None) -> dat
     return min(cap, first + timedelta(seconds=every))
 
 
-class ConfirmMixin(ArrivalMixin, JudgeMixin):
+class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
     """Polls for the uploaded picture and ends the delivery as shown, replaced or unconfirmed."""
 
     _hass: HomeAssistant
@@ -173,6 +174,11 @@ class ConfirmMixin(ArrivalMixin, JudgeMixin):
             others = others + 1 if outcome is False else 0
             if dt_util.utcnow() >= deadline:
                 break
+        if again := await self._resend(delivery, variant, started_at):
+            await self._confirm_and_finish(again, variant)
+            return
+        # The try notes itself on the stored delivery: keep that through the next _set.
+        delivery = self._deliveries[delivery.id]
         if self.frame.fetches_on_wake:
             shown, others = await self._park_until_wake(
                 delivery, variant, baseline, started_at, others

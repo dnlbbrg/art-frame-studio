@@ -178,6 +178,7 @@ Each repair links here (`learn_more_url` points to `MANUAL.md#repair-<id>`).
 | Repair id | Cause | Action |
 |---|---|---|
 | <a id="repair-frame_full"></a>`frame_full` | The frame's album holds ten pictures and no app account is connected, so nothing can be removed safely. | Connect the app account in the integration options, or remove a picture in the SwitchBot app. |
+| <a id="repair-frame_offline"></a>`frame_offline` | The cloud reports the frame offline for more than a day: an empty battery or no Wi-Fi. A sleeping frame is not offline. Pictures still go to the cloud, the frame keeps the old one. | Charge and restart the frame, then check its Wi-Fi in the SwitchBot app. The repair clears itself. |
 | <a id="repair-app_auth_failed"></a>`app_auth_failed` | SwitchBot no longer accepts the saved app account sign-in. Albums and the backup before making room stop. | Use the repair's fix flow and sign in again. |
 | <a id="repair-clock_skew"></a>`clock_skew` | SwitchBot rejects signed requests because the Home Assistant host clock is off. | Fix the system time (on Home Assistant OS a host restart usually helps). The repair clears itself. |
 | <a id="repair-budget_exhausted"></a>`budget_exhausted` | Our share of the daily request budget is used up; updates pause until local midnight. | Wait, or raise the daily share in the integration options (see section 11). |

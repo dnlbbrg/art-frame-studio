@@ -760,6 +760,10 @@
       "title": "{frame} is full",
       "description": "The album on {frame} is full with ten images. Nothing is deleted there without a saved copy. Connect the app account in the integration's options or remove an image in the SwitchBot app.\n\n[Frame full]({help_frame_full_or_error_402_and_7301})"
     },
+    "frame_offline": {
+      "title": "{frame} is offline",
+      "description": "{frame} has had no connection since {since}. New pictures still go to the SwitchBot cloud, but the frame keeps showing the old one until it is back. Charge the frame, restart it and check in the SwitchBot app that it is connected to your Wi-Fi. This notice goes away once the frame is back.\n\n[Frame is offline]({help_frame_is_offline})"
+    },
     "app_auth_failed": {
       "title": "App account sign in failed",
       "fix_flow": {

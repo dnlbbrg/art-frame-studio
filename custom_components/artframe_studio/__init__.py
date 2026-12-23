@@ -41,7 +41,7 @@ from .battery_history import async_backfill
 from .battery_model import Estimate
 from .battery_store import BatteryReadings
 from .capabilities import capabilities_for, generation_for, status_keys
-from .condition_repairs import _start_condition_repairs
+from .condition_repairs import async_start_repairs
 from .const import (
     CONF_APP_EMAIL,
     CONF_DAILY_SHARE,
@@ -84,7 +84,6 @@ from .runtime import (
 from .services import async_setup_services
 from .setup_conditions import make_sleep_and_conditions
 from .shown import ShownSinceStore
-from .sleep_repairs import _start_sleep
 from .starter import async_seed_starter
 from .storage import VersionedStore
 from .store_removal import _async_remove_stores
@@ -362,7 +361,7 @@ def _finish_setup(
 async def _load_scheduler(
     hass: HomeAssistant, entry: ArtFrameConfigEntry, runtime: ArtFrameRuntime
 ) -> None:
-    """Load sleep, then the rotations, and start the sleep repairs.
+    """Load sleep, then the rotations, and start the repairs that follow them.
 
     The service device is created here, before the platforms load: every frame already names
     it as `via_device`, so frames now read "connected via Art Frame Studio" (release note).
@@ -376,8 +375,7 @@ async def _load_scheduler(
     )
     await runtime.scheduler.sleep.async_load()
     await runtime.scheduler.load()
-    await _start_sleep(hass, entry, runtime)
-    await _start_condition_repairs(hass, entry, runtime)
+    await async_start_repairs(hass, entry, runtime)
 
 
 async def _build_queues(

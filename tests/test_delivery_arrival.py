@@ -79,15 +79,6 @@ async def test_a_temporary_show_nobody_saw_is_restored_all_the_same(make: Any) -
     env.queue._clear_restore()
 
 
-async def test_an_offline_frame_costs_no_look_and_no_wake(make: Any) -> None:
-    env = await make(1, 3)
-    env.frame.online = False
-    await env.coordinator.async_refresh()
-    not_shown(await send_one(env), "waiting")
-    # The one listing is the one before the upload.
-    assert env.frame.calls == ["list"]
-
-
 async def test_a_listing_that_fails_does_not_keep_the_frame_asleep(make: Any) -> None:
     env = await make(1, 3)
     with lists_fail_once(env, lambda: env.frame.upload_calls > 0):
@@ -206,6 +197,9 @@ async def test_the_diagnostics_say_what_the_frame_holds_and_how_often_it_was_wok
     assert arrival == {
         "id": done.id,
         "selected": True,
+        "resent": False,
+        "offline_wakes": 0,
+        "offline_woken_at": None,
         "wakes": env.frame.wakes,
         "unproven": "waiting",
     }

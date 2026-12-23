@@ -111,6 +111,8 @@ class RoomMixin:
             _LOGGER.debug("Album listing failed on %s: %s", log_id(self.frame.device_id), err)
             return delivery
         ctx = self._ctx[delivery.id]
+        # Whatever is newer than this after the upload came with it or later.
+        ctx["newest_before"] = max((e.album_id for e in entries), default=0)
         before = ctx.get("album_before")
         if before is not None and not ctx.get("evicted") and len(entries) < before:
             # A delete before the restart (or with a lost reply) already took effect.

@@ -4,9 +4,19 @@ from __future__ import annotations
 
 from homeassistant.core import HomeAssistant, callback
 
+from .offline_repairs import async_start_offline_repairs
 from .repairs import async_clear_condition_missing, async_raise_condition_missing
 from .runtime import ArtFrameConfigEntry, ArtFrameRuntime
-from .sleep_repairs import _rotation_label
+from .sleep_repairs import _rotation_label, _start_sleep
+
+
+async def async_start_repairs(
+    hass: HomeAssistant, entry: ArtFrameConfigEntry, runtime: ArtFrameRuntime
+) -> None:
+    """Start every repair that follows a state: sleep, conditions and offline frames."""
+    await _start_sleep(hass, entry, runtime)
+    await _start_condition_repairs(hass, entry, runtime)
+    async_start_offline_repairs(hass, entry, runtime)
 
 
 async def _start_condition_repairs(

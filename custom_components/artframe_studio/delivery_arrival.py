@@ -13,12 +13,13 @@ files the upload in the album and never selects it. So the frame fetches the old
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime
 import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
+from .api.app_frame import STORAGE_SLOTS
 from .api.errors import ApiError
 from .api.openapi import object_key
 from .const import CONFIRM_STEP_TIMEOUT_SECONDS
@@ -37,6 +38,14 @@ _LOGGER = logging.getLogger(__name__)
 # wake costs battery and app calls, so they get rarer and end after the last.
 WAKE_AGAIN_AFTER = (120, 900, 3600)
 
+# The cloud may call a frame offline that only sleeps (issue #11), so a picture gets a few wakes
+# then too. They count apart: a frame that comes back is woken at once, with all of its wakes left.
+OFFLINE_WAKES = 2
+OFFLINE_WAKE_AGAIN_AFTER = 900
+
+# After this many wakes for one picture a frame that answers but takes nothing counts as full.
+FULL_AFTER_WAKES = 3
+
 # Seconds a woken frame gets to fetch the picture before the one look at it. Measured: 7 and 18.
 FETCH_SECONDS = 30
 
@@ -52,6 +61,11 @@ MEMORY_FULL = "memory_full"  # the frame has no free slot to fetch it into
 async def _pause(seconds: float) -> None:
     """Wait for the frame (a module level hook so tests can skip it)."""
     await asyncio.sleep(seconds)
+
+
+def _since(iso: str) -> float:
+    """Return the seconds since a stored time."""
+    return (dt_util.utcnow() - datetime.fromisoformat(iso)).total_seconds()
 
 
 class ArrivalMixin:
@@ -92,8 +106,11 @@ class ArrivalMixin:
             {
                 "id": delivery_id,
                 "selected": bool(ctx.get("selected_key")),
+                "resent": bool(ctx.get("resent")),
                 "wakes": ctx.get("wakes", 0),
                 "woken_at": ctx.get("woken_at"),
+                "offline_wakes": ctx.get("offline_wakes", 0),
+                "offline_woken_at": ctx.get("offline_woken_at"),
                 "unproven": ctx.get("unproven"),
             }
             for delivery_id, ctx in self._ctx.items()
@@ -160,11 +177,8 @@ class ArrivalMixin:
         if (entry := self._listed(key)) is not None and entry.on_frame:
             await self._note(delivery, unproven=None)
             return True
-        if self._why_unproven(delivery) in (None, CLOUD_ONLY):
+        if self._why_unproven(delivery) in (None, CLOUD_ONLY) or not self.sync.online:
             await self._note(delivery, unproven=WAITING)
-        if not self.sync.online:
-            await self._note(delivery, unproven=WAITING)
-            return False
         try:
             arrived = await self._look(delivery, key)
         except (ApiError, TimeoutError) as err:
@@ -181,43 +195,82 @@ class ArrivalMixin:
         an album that never lists it would eat the app calls of the day.
         """
         # A delete or the sweep may be talking to the frame: the next poll comes soon enough.
-        if not self._wake_due(delivery) or self.sync.frame_lock.locked():
+        # Read once: a frame that comes back during the look may not have heard this wake.
+        offline = not self.sync.online
+        if not self._wake_due(delivery, offline=offline) or self.sync.frame_lock.locked():
             return False
         async with asyncio.timeout(CONFIRM_STEP_TIMEOUT_SECONDS):
             entry = self._listed(key) or await self._list(key)
             if entry is not None and entry.on_frame:
                 return True
-            before = self.sync.map.storage
-            await self._wake(delivery)
+            # Nobody looks into an offline frame before an upload, so the last reading may be old.
+            before = await self._read() if offline else self.sync.map.storage
+            await self._wake(delivery, offline=offline)
         await _pause(FETCH_SECONDS)
         async with asyncio.timeout(CONFIRM_STEP_TIMEOUT_SECONDS):
-            return await self._fetched(delivery, entry, key, before)
+            return await self._fetched(delivery, entry, key, before, offline=offline)
 
-    async def _wake(self, delivery: Delivery) -> None:
+    async def _wake(self, delivery: Delivery, *, offline: bool) -> None:
         """Wake the frame, counting the wake first: a lost reply may have woken it."""
         assert self._app is not None
         async with self.sync.frame_lock:
-            wakes = self._ctx[delivery.id].get("wakes", 0) + 1
-            await self._note(delivery, wakes=wakes, woken_at=dt_util.utcnow().isoformat())
+            kind = "offline_" if offline else ""
+            wakes = self._ctx[delivery.id].get(f"{kind}wakes", 0) + 1
+            noted = {f"{kind}wakes": wakes, f"{kind}woken_at": dt_util.utcnow().isoformat()}
+            await self._note(delivery, **noted)
             await self._app.wake_frame(self.frame.device_id)
 
     async def _fetched(
-        self, delivery: Delivery, entry: AlbumEntry | None, key: str, before: FrameStorage | None
+        self,
+        delivery: Delivery,
+        entry: AlbumEntry | None,
+        key: str,
+        before: FrameStorage | None,
+        *,
+        offline: bool,
     ) -> bool:
         """Return True when the woken frame holds the entry, by its storage or by its album."""
         storage = await self._read() if entry is not None else None
         if entry is not None and storage is not None:
             if entry.image_index not in (storage.stored or ()):
+                if not offline and await self._takes_nothing(delivery, storage, before):
+                    # For the next upload. It may also only sleep, so this one still waits.
+                    await self.sync.map.note_full(storage)
                 # A silent frame may still owe a release that frees a slot: it only has to wake.
-                full = storage.full and not self.sync.map.quiet
+                reachable = not offline and not self.sync.map.quiet
+                full = storage.taken >= STORAGE_SLOTS and reachable
                 await self._note(delivery, unproven=MEMORY_FULL if full else WAITING)
                 return False
-            if self._only_ours(storage, entry, before):
+            # Without a reading from before the wake the index may be an older picture's.
+            known = before is not None or not offline
+            if known and self._only_ours(storage, entry, before):
                 self._coordinator.note_on_frame(entry.album_id)
                 return True
         listed = await self._list(key)
         await self._note(delivery, unproven=WAITING)
         return listed is not None and listed.on_frame
+
+    async def _takes_nothing(
+        self, delivery: Delivery, storage: FrameStorage, before: FrameStorage | None
+    ) -> bool:
+        """Return True when wake after wake left the frame's memory as it was.
+
+        Only a wake with a reading after it counts, and none of an offline frame: it may not have
+        heard it. A frame that owes a release or did not use a
+        slot freed for this picture only sleeps. With a single picture there is nothing to
+        release: that one is on display.
+        """
+        same = before is not None and before.stored == storage.stored
+        unmoved = self._ctx[delivery.id].get("unmoved", 0) + 1 if same else 0
+        await self._note(delivery, unmoved=unmoved)
+        known, freed_at = self.sync.map, self.sync.map.freed_at
+        return (
+            unmoved >= FULL_AFTER_WAKES
+            and storage.taken > 1
+            and known.slots is None
+            and not known.unanswered
+            and (freed_at is None or freed_at < delivery.created_at)
+        )
 
     def _listed(self, key: str) -> AlbumEntry | None:
         """Return the entry of the reported picture in the album as last listed."""
@@ -263,21 +316,25 @@ class ArrivalMixin:
             and set(sync_map.holders(index)) <= {entry.album_id}
         )
 
-    def _wake_due(self, delivery: Delivery) -> bool:
+    def _wake_due(self, delivery: Delivery, *, offline: bool) -> bool:
         """Return True when it is time for a wake: the first one is due at once.
 
         No picture arrives without it, so only the repeats need calls to spare and a frame that is
-        not known to be silent.
+        not known to be silent. A wake of an offline frame is a mere try, so it always needs them.
         """
         assert self._app is not None
         ctx = self._ctx[delivery.id]
+        if offline:
+            tries = ctx.get("offline_wakes", 0)
+            if tries >= OFFLINE_WAKES or not self._app.calls_to_spare:
+                return False
+            return not tries or _since(ctx["offline_woken_at"]) >= OFFLINE_WAKE_AGAIN_AFTER
         wakes = ctx.get("wakes", 0)
         if not wakes:
             return True
         if wakes > len(WAKE_AGAIN_AFTER) or not self._app.calls_to_spare or self.sync.map.quiet:
             return False
-        since = dt_util.utcnow() - datetime.fromisoformat(ctx["woken_at"])
-        return since >= timedelta(seconds=WAKE_AGAIN_AFTER[wakes - 1])
+        return _since(ctx["woken_at"]) >= WAKE_AGAIN_AFTER[wakes - 1]
 
     async def _note(self, delivery: Delivery, **ctx: Any) -> None:
         """Keep facts with the stored delivery, so a restart goes on where this stopped.

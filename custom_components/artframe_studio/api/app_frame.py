@@ -51,17 +51,24 @@ class FrameStorage:
 
     ``selected`` is the index of the selected picture (0: none). ``stored`` holds the indexes of a
     Gen 1 frame's taken slots; None on a frame that reports no list (Gen 2). ``twice`` are those in
-    more than one slot: such a number stands for more than one picture.
+    more than one slot: such a number stands for more than one picture. ``slots`` is how many
+    pictures the frame takes, which can be fewer than it reports.
     """
 
     selected: int
     stored: frozenset[int] | None
     twice: frozenset[int] = frozenset()
+    slots: int = STORAGE_SLOTS
+
+    @property
+    def taken(self) -> int:
+        """Return how many slots are taken."""
+        return len(self.stored or ()) + len(self.twice)
 
     @property
     def full(self) -> bool:
-        """Return True when the frame reports its slots and every one is taken."""
-        return self.stored is not None and len(self.stored) + len(self.twice) >= STORAGE_SLOTS
+        """Return True when the frame reports its slots and takes no further picture."""
+        return self.stored is not None and self.taken >= self.slots
 
     @property
     def open_selection(self) -> bool:

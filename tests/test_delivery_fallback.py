@@ -200,7 +200,8 @@ async def test_an_offline_frame_goes_the_public_way_at_once(make, generation: in
         assert done.phase is DeliveryPhase.SHOWN
     assert (env.frame.released, env.frame.forgotten) == ([], [])
     assert album_ids(env) == list(range(2, 12))
-    assert env.frame.calls.count("list") == 1
+    # A first generation frame may only sleep: one more look, with the wake after the upload.
+    assert env.frame.calls.count("list") == (2 if generation == 1 else 1)
 
 
 async def test_offline_with_the_oldest_on_display_the_oldest_waiting_one_goes(make) -> None:
@@ -214,7 +215,7 @@ async def test_offline_with_the_oldest_on_display_the_oldest_waiting_one_goes(ma
     env.queue.sync.map.shown = index_of(env, 1)
     not_shown(await send_one(env), "waiting")
     assert album_ids(env) == [1, 2, 3, 4, 5, 6, 8, 9, 10, 11]
-    assert (env.frame.released, env.frame.public_deletes, env.frame.wakes) == ([], 0, 0)
+    assert (env.frame.released, env.frame.public_deletes, env.frame.wakes) == ([], 0, 1)
 
 
 async def test_a_silent_frame_goes_the_public_way_for_a_while(make, freezer) -> None:

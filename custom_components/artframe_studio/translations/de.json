@@ -760,6 +760,10 @@
       "title": "{frame} ist voll",
       "description": "Das Album auf {frame} ist mit zehn Bildern voll. Ohne gesicherte Kopie wird dort nichts gelöscht. Verbinde das App-Konto in den Optionen der Integration oder entferne ein Bild in der SwitchBot-App.\n\n[Rahmen voll]({help_frame_full_or_error_402_and_7301})"
     },
+    "frame_offline": {
+      "title": "{frame} ist offline",
+      "description": "{frame} hat seit dem {since} keine Verbindung. Neue Bilder gehen weiter an die SwitchBot-Cloud, aber der Rahmen zeigt das alte, bis er wieder da ist. Lade den Rahmen, starte ihn neu und prüfe in der SwitchBot-App, ob er mit deinem WLAN verbunden ist. Dieser Hinweis verschwindet, sobald der Rahmen wieder da ist.\n\n[Rahmen ist offline]({help_frame_is_offline})"
+    },
     "app_auth_failed": {
       "title": "Anmeldung beim App-Konto fehlgeschlagen",
       "fix_flow": {

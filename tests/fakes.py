@@ -101,6 +101,7 @@ class FakeFrame:
         self.album: list[dict[str, Any]] = []  # newest first
         self.displayed: str | None = None
         self.online: bool | None = True
+        self.hears_offline = False  # the cloud calls it offline, but it only sleeps
         self.next_id = 1
         self.pending: list[list[Any]] = []  # [polls_left, key]
         self.upload_delay_polls = 0
@@ -115,6 +116,7 @@ class FakeFrame:
         self.generation = 2
         self.stranded: set[int] = set()
         self.asleep = False  # it takes no release
+        self.takes = 10  # pictures its memory takes, whatever it reports
         self.deaf_wakes = 0  # this many wakes go unheard before one works
         self.selected: int | None = None  # overrides the index of the displayed picture
         self.released: list[int] = []
@@ -165,9 +167,10 @@ class FakeFrame:
     def fetch_selected(self) -> None:
         """Take the selected picture, and no other one, when it waits and a slot is free."""
         entry = self.entry(self.selected_index())
-        if self.online is False or self.asleep or entry is None or not entry.get("waiting"):
+        lost = self.online is False and not self.hears_offline
+        if lost or self.asleep or entry is None or not entry.get("waiting"):
             return
-        if len(self.stored()) < 10:
+        if len(self.stored()) < self.takes:
             entry["waiting"] = False
 
     def add(self, data: bytes, title: str | None = None) -> str:

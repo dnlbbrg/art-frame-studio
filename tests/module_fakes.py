@@ -78,7 +78,11 @@ class FakeCoordinator:
         self.shown = shown
         self.readings = readings
         self.data = None
+        self.last_update_success = True
         self.spy.started += 1
+
+    def async_add_listener(self, listener: Any) -> Any:
+        return lambda: None
 
     async def async_refresh(self) -> None:
         return None

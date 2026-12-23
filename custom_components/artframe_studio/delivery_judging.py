@@ -188,10 +188,14 @@ class JudgeMixin:
             async with asyncio.timeout(CONFIRM_STEP_TIMEOUT_SECONDS):
                 entries = await self._list_album()
                 self._coordinator.set_album(entries)  # it need not list the album again soon
-                newest = next((e for e in entries if e.created_by_api), None)
-                if newest is None:
-                    return False
-                raw = await fetch_bytes(self._hass, newest.main_url)
-                return await self._same(variant, raw)
+                return await self._our_upload(entries, variant) is not None
         except ApiError, InvalidImageError, TimeoutError:
             return False
+
+    async def _our_upload(self, entries: list[AlbumEntry], variant: bytes) -> AlbumEntry | None:
+        """Return the newest picture the API put in the album when it looks like the variant."""
+        newest = next((e for e in entries if e.created_by_api), None)
+        if newest is None:
+            return None
+        raw = await fetch_bytes(self._hass, newest.main_url)
+        return newest if await self._same(variant, raw) else None

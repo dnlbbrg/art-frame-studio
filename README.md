@@ -241,6 +241,8 @@ A job that waited more than 30 minutes behind another job for the same frame exp
 
 A frame holds ten pictures. To make room, Art Frame Studio deletes the oldest one that is not on display, but only with a connected app account and only after saving a copy. On a first generation frame, pictures still waiting for a place can go too. Without that, the job fails and a repair asks you to connect the app account or delete a picture in the SwitchBot app.
 
+A first generation frame can stop taking pictures before it holds ten. When three wakes in a row bring nothing in, Art Frame Studio makes room before the next picture, as if the frame were full.
+
 ### Picture too large for the frame
 
 Each picture is sent as a variant of 1200×1600 or 1600×1200 pixels of at most 650 KB. If it cannot be compressed below that, the job fails. Simplify the picture or crop it differently.
@@ -255,7 +257,7 @@ Tell the frame how it hangs: in the frame settings turn on Mounted upside down, 
 
 ### Frame is offline
 
-The cloud reports the frame offline. Check the power or battery and the Wi-Fi, then use Check again. A picture you send meanwhile still goes to the cloud. The frame shows it as soon as it checks in.
+The cloud reports the frame offline. Check the power or battery and the Wi-Fi, then use Check again. After a day offline a repair in Home Assistant names the frame. A picture you send meanwhile still goes to the cloud. The frame shows it as soon as it checks in. A first generation frame may only be asleep, so with the app account Art Frame Studio tries to wake it up to twice per picture.
 
 ### HEIC is refused
 
@@ -303,7 +305,7 @@ The sleep times of its frames cover every time of the slideshow. Shorten a sleep
 
 ### A slideshow is paused
 
-A slideshow pauses while its frames are offline, asleep or the request budget is used up, and continues on its own afterwards.
+A slideshow pauses while its frames are asleep or the request budget is used up, and continues on its own afterwards. For an offline frame it keeps sending: the frame shows the latest picture once it is back.
 
 ### Quiet hours now apply to several slideshows
 
@@ -328,6 +330,7 @@ Art Frame Studio raises these repairs in Home Assistant under Settings, System, 
 | Repair | Severity | When it appears | Goes away |
 |---|---|---|---|
 | A frame is full | Warning | A frame refused an upload because its album holds ten pictures. | After the next picture was shown on that frame. |
+| A frame is offline | Warning | The cloud reports the frame offline for more than a day. | When the frame is online again. |
 | App account sign in failed | Warning, fixable | SwitchBot no longer accepts the saved app sign-in. The repair asks for the password once. | After a successful sign in. |
 | Home Assistant's clock is off | Error | SwitchBot rejects the signed requests. | After a signed request went through again. |
 | Today's request budget is used up | Warning | The day's share is used. | After local midnight. |
@@ -556,7 +559,7 @@ Queued, preparing, backing up, making room, uploading, confirming, then shown, r
 
 ### How confirmation works
 
-After the upload the frame is asked what it shows. A picture counts as shown when its image hash differs by at most 6. A first generation frame is also woken, up to four times in about 80 minutes, and must hold the picture in its own memory; that takes the app account.
+After the upload the frame is asked what it shows. A picture counts as shown when its image hash differs by at most 6. A first generation frame is also woken, up to four times in about 80 minutes, and must hold the picture in its own memory; that takes the app account. When the cloud does not select the picture within about three minutes, it only waits in the album: Art Frame Studio then takes it out and sends it once more.
 
 ### Showing, replaced, not confirmed
 
@@ -696,7 +699,7 @@ Every 180 minutes, quiet from 22:00 to 7:00.
 
 ### What moves a change
 
-Sleep times, offline frames and a used up budget pause or shift changes.
+Sleep times and a used up budget pause or shift changes.
 
 ### Sleep times
 
