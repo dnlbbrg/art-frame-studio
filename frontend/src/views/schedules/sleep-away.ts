@@ -6,13 +6,12 @@ import "../../components/af-button";
 import "../../components/af-fields";
 import "../../components/af-help";
 import "../../components/af-sheet";
-import { dateFormat, dateLocale, t } from "../../i18n";
+import { dateFormat, dateLocale, dayOfIso, homeDate, homeDay, homeInstant, isoOfDay, t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { plannedBetween, type Names } from "./sleep-logic";
+import { footStyles, renderFoot } from "./sleep-foot";
+import { clockOf } from "./sleep-time";
 import "./strings";
-
-const iso = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const dayMs = 86_400_000;
 
 /**
  * The away sheet (ruhezeiten v2 4.2): a return date from tomorrow to one year, what the chosen day skips, one
@@ -23,6 +22,7 @@ const dayMs = 86_400_000;
 export class AfSleepAway extends AfElement {
   static override styles = [
     baseStyles,
+    footStyles,
     css`
       .form {
         display: flex;
@@ -60,11 +60,6 @@ export class AfSleepAway extends AfElement {
       .skips .n {
         color: var(--af-text-2);
       }
-      .error {
-        margin: 0;
-        font: var(--af-type-meta);
-        color: var(--af-accent-text);
-      }
     `,
   ];
 
@@ -82,23 +77,27 @@ export class AfSleepAway extends AfElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("open") && this.open && !this.opened) {
-      this.back = iso(new Date(this.now.getTime() + 7 * dayMs));
+      this.back = isoOfDay(homeDay(this.now) + 7);
       this.error = "";
     }
     if (changed.has("open")) this.opened = this.open;
   }
 
-  /** Midnight of the chosen day in local time, as the moment the frames wake. */
+  /** Home Assistant's midnight of the chosen day, the moment the frames wake; null for a day outside tomorrow to one year. */
   private until(): Date | null {
-    const [y, m, d] = this.back.split("-").map(Number);
-    return y && m && d ? new Date(y, m - 1, d) : null;
+    const day = dayOfIso(this.back);
+    const today = homeDate(this.now);
+    // the same date next year; after 29 February the 28th, where the backend's limit stands too
+    const leapDay = today.month === 2 && today.day === 29;
+    const last = Date.UTC(today.year + 1, today.month - 1, leapDay ? 28 : today.day) / 86_400_000;
+    return day > homeDay(this.now) && day <= last ? homeInstant(day) : null;
   }
 
   private skipped(until: Date): number {
-    return this.frames.reduce((n, f) => n + plannedBetween(f.info.device_id, this.rotations, this.places, this.now, until), 0);
+    return this.frames.reduce((n, f) => n + plannedBetween(f.info.device_id, this.rotations, this.places, this.now, until, f.status?.battery), 0);
   }
 
-  private async turnOn(): Promise<void> {
+  private async turnOn(): Promise<boolean | void> {
     const until = this.until();
     if (!until) return;
     this.busy = true;
@@ -108,6 +107,7 @@ export class AfSleepAway extends AfElement {
       emit(this, "af-close");
     } catch {
       this.error = t("sched.sleep.awayFailed");
+      return false;
     } finally {
       this.busy = false;
     }
@@ -115,31 +115,38 @@ export class AfSleepAway extends AfElement {
 
   override render(): TemplateResult {
     const until = this.until();
-    const tomorrow = new Date(this.now.getFullYear(), this.now.getMonth(), this.now.getDate() + 1);
-    const last = new Date(this.now.getFullYear() + 1, this.now.getMonth(), this.now.getDate());
     const long = until
-      ? dateFormat(dateLocale(), { weekday: "long", day: "numeric", month: "long", ...(until.getFullYear() !== this.now.getFullYear() ? { year: "numeric" } : {}) }).format(until)
+      ? dateFormat(dateLocale(), { weekday: "long", day: "numeric", month: "long", ...(homeDate(until).year !== homeDate(this.now).year ? { year: "numeric" } : {}) }).format(until)
       : "";
     const short = until ? dateFormat(dateLocale(), { day: "numeric", month: "long" }).format(until) : "";
-    const ok = until !== null && until >= tomorrow && until <= last;
+    const ok = until !== null;
     return html`<af-sheet ?open=${this.open} heading=${t("sched.sleep.away")} @af-close=${() => emit(this, "af-close")}>
       <af-help slot="header-actions" topic="help.sleep.away" about=${t("sched.sleep.away")}></af-help>
       <div class="form">
-        <af-field label=${t("sched.sleep.awayBack")} type="date" helper=${long} .value=${this.back} ?error=${!ok} @af-input=${(e: CustomEvent<string>) => (this.back = e.detail)}></af-field>
-        <p class="help">${t("sched.sleep.awayHelp")}</p>
+        <af-field
+          label=${t("sched.sleep.awayBack")}
+          type="date"
+          helper=${ok ? long : t("sched.sleep.awayRange")}
+          .value=${this.back}
+          ?error=${!ok}
+          @af-input=${(e: CustomEvent<string>) => (this.back = e.detail)}
+        ></af-field>
+        <p class="help">${t("sched.sleep.awayHelp", { time: clockOf("00:00") })}</p>
         ${ok ? html`<p class="result">${t("sched.sleep.totalAway", { date: short, n: this.skipped(until) })}</p>` : nothing}
         ${
           ok
             ? html`<h3 class="skips-head">${t("sched.sleep.awayPerFrame")}</h3>
                 <ul class="skips">
-                  ${this.frames.map((f) => html`<li><span>${this.names.frame(f.info.device_id)}</span><span class="n">${t("sched.sleep.awayFrameN", { n: plannedBetween(f.info.device_id, this.rotations, this.places, this.now, until) })}</span></li>`)}
+                  ${this.frames.map((f) => html`<li><span>${this.names.frame(f.info.device_id)}</span><span class="n">${t("sched.sleep.awayFrameN", { n: plannedBetween(f.info.device_id, this.rotations, this.places, this.now, until, f.status?.battery) })}</span></li>`)}
                 </ul>`
             : nothing
         }
-        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       </div>
-      <af-button slot="footer" @click=${() => emit(this, "af-close")}>${t("action.cancel")}</af-button>
-      <af-button slot="footer" variant="primary" ?disabled=${!ok} ?loading=${this.busy} @click=${() => void this.turnOn()}>${t("sched.sleep.awayOn")}</af-button>
+      ${renderFoot(
+        this.error,
+        html`<af-button @click=${() => emit(this, "af-close")}>${t("action.cancel")}</af-button>
+          <af-button variant="primary" ?disabled=${!ok} ?loading=${this.busy} .action=${() => this.turnOn()}>${t("sched.sleep.awayOn")}</af-button>`,
+      )}
     </af-sheet>`;
   }
 }

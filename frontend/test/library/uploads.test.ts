@@ -5,6 +5,7 @@ import type { LibGrid } from "../../src/views/library/lib-grid";
 import { canRetry, canSendToLibrary, UploadQueue, type JobContext, type JobProblem, type JobState, type UploadJob } from "../../src/views/library/uploads";
 import { setLanguage } from "../../src/i18n";
 import "../../src/views/library/strings";
+import { PanelError } from "../../src/data/transport";
 
 const file = (name: string, size = 10, type = "image/jpeg"): File => ({ name, size, type }) as File;
 const image = (id: string, created = Date.now()): ImageEntry => ({ id, created_at: new Date(created).toISOString() }) as ImageEntry;
@@ -151,7 +152,7 @@ describe("upload queue", () => {
     const q = new UploadQueue({
       upload: async () => {
         calls += 1;
-        if (calls === 1) throw Object.assign(new Error("offline"), { code: "network" });
+        if (calls === 1) throw new PanelError("offline", "network");
         return image("ok");
       },
     });

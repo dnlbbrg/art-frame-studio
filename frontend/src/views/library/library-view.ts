@@ -3,7 +3,7 @@ import { property, query, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import { repeat } from "lit/directives/repeat.js";
 import type { FrameInfo, HassLike, ImageEntry } from "../../api/contract";
-import { StoreController, errorMessage, type LibraryQuery } from "../../data/store";
+import { StoreController, errorReason, type LibraryQuery } from "../../data/store";
 import { ActivityController } from "../../data/activity";
 import { SizeController, MODAL_EVENT } from "../../data/layout";
 import { budgetExhaustedText, formatNumber, t } from "../../i18n";
@@ -14,10 +14,9 @@ import type { ParsedRoute } from "../../nav";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { DUR, SHIFT } from "../../styles/motion";
 import { SIZE } from "../../styles/sizes";
-import { arrivalFor, orientationFor } from "../../data/delivery";
-import { frameLook, homeLongest, slotScale } from "../../data/frame-specs";
 import { problemText } from "../../data/upload-errors";
 import type { MenuItem } from "../../components/af-menu";
+import { PendingController } from "../../components/pending";
 import "../../components/af-button";
 import "../../components/af-confirm";
 import "../../components/af-empty";
@@ -45,9 +44,9 @@ import { confirmCopyOf, type Confirm } from "./confirm-copy";
 import { alsoOnFrames, deleteBehind, frameJobs } from "./trash-copy-frames";
 import { guideAction } from "./guide-help";
 import { downloadAlbum, downloadImage } from "./downloads";
-import { keepEntries } from "./selection-entries";
+import { keepEntries, stillHere } from "./selection-entries";
 import { fadeInParts, fadeOutParts } from "./scope-fade";
-import { clampScopeScroll } from "./scope-scroll";
+import { clampScopeScroll, findScroller } from "./scope-scroll";
 import { trashNote } from "./strings";
 import { reportTrashed } from "./trash-outcome";
 
@@ -57,12 +56,13 @@ import type { LibRail } from "./lib-rail";
 import type { AfStudio, StudioCloseReason } from "../../editor/af-studio";
 import type { Recipe } from "../../editor/recipe";
 import type { ImportPick } from "./lib-import";
+import { followRename, renderRenameAlbum, type AlbumRename } from "./rename-album";
 import { TOOLBAR_EVENT, toolbarSignature, type ToolbarSpec } from "../mobile/chrome";
 import { createBrowse, type Browse } from "./media-browse";
 import "./lib-tidy";
 import { isTidyScope, nearPairs, type NearPair } from "./tidy-logic";
 import { UploadQueue, finalRejection, type UploadJob } from "./uploads";
-import { addButton, FileDrag, hiddenByFilter, knownNotice, rejectedNotice, runToasts, scaledToast, uploadLabel, type AddChoice } from "./album-upload";
+import { addButton, FileDrag, hiddenByFilter, knownNotice, rejectedNotice, RunTally, runToasts, scaledToast, uploadLabel, type AddChoice } from "./album-upload";
 import {
   ALL_SCOPE,
   DISK_LOW_BYTES,
@@ -98,7 +98,8 @@ import {
   type Source,
 } from "./logic";
 import { pageTitle, scopeName } from "./scope-name";
-import { findScroller } from "./lib-grid";
+import { framesRow, picturesRow } from "./library-objects";
+import { ViewerFocus } from "./viewer-focus";
 import { libraryViewStyles } from "./library-view-styles";
 import { fillNext, isFilling, needsEveryPage, retryRow } from "./load-pages";
 import { PictureLookup } from "./picture-lookup";
@@ -107,9 +108,8 @@ const SORTS: SortId[] = ["newest", "oldest", "title", "shown"];
 const FORMATS: Format[] = ["portrait", "landscape", "square", "pano"];
 const RAIL_MIN_WIDTH = 1000;
 const SEARCH_DELAY_MS = 150;
-/** How many of the library's own pictures stand in the object slot of an empty state (wide, narrow). */
-const PICTURES_WIDE = 5;
-const PICTURES_NARROW = 3;
+/** Below this width the phone's toolbar has no room for its title beside three actions (320 px: "Bibliot…"). */
+const TOOLBAR_ROOMY = 360;
 
 /** One scope's page in the list: its header and list region, keyed so a switch keeps the old DOM while it fades. */
 interface ScopePage {
@@ -141,14 +141,14 @@ export class AfViewLibrary extends AfElement {
   @state() private selected: ReadonlySet<string> = new Set();
   @state() private narrowCols: 3 | 5 = 3;
   @state() private jobs: readonly UploadJob[] = [];
-  /** The last upload run that had rejected files, for the notice above the grid: its files and how many arrived (a retry adds to it, it is no new file). */
-  @state() private rejected: { total: number; arrived: number } | null = null;
+  @state() private rejected = false;
+  private readonly tally = new RunTally();
   /** New pictures of the last uploads that look like a library picture, until each pair is decided or the page changes. */
   @state() private near: readonly NearPair[] = [];
   /** An upload of the last run failed for lack of space; the next upload clears it. */
   @state() private diskFullRun = false;
   @state() private highlight = "";
-  @state() private sendFor: { ids: string[]; preselect: string[]; fit: "cover" | "contain" } | null = null;
+  @state() private sendFor: { images: ImageEntry[]; preselect: string[]; fit: "cover" | "contain" } | null = null;
   @state() private importOpen = false;
   @state() private pickAlbum: string[] | null = null;
   /** The album that "Aus der Bibliothek hinzufügen" fills: selection mode in Alle Bilder adds straight to it. */
@@ -159,7 +159,7 @@ export class AfViewLibrary extends AfElement {
   @state() private newAlbumAdd = true;
   @state() private newAlbumBusy = false;
   /** The album renamed in the dialog where no rail shows (the rail renames inline), or null. */
-  @state() private renameFor: string | null = null;
+  @state() private renaming: AlbumRename | null = null;
   @state() private confirm: Confirm = null;
   @state() private busy = false;
   @state() private addOpen = false;
@@ -186,6 +186,7 @@ export class AfViewLibrary extends AfElement {
   /** The new pictures of the run in progress, to tell whether a filter hides them. */
   private arrived: ImageEntry[] = [];
   private savedScroll = 0;
+  private readonly viewerFocus = new ViewerFocus();
   private layerOpen = false;
   private chromeHidden = false;
   private ro?: ResizeObserver;
@@ -395,15 +396,19 @@ export class AfViewLibrary extends AfElement {
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
+    // while its own save is on the way, the store's optimistic name and its roll back are not renames made elsewhere
+    if (this.renaming && !this.newAlbumBusy) this.followAlbum(this.renaming);
     this.size = this.sizeController.value;
     const touched = changed as Map<PropertyKey, unknown>;
     if (touched.has("hostW")) this.selbarCompact = false;
+    this.selected = stillHere(this.selected, this.store.value.state.fates, (id) => this.store.value.image(id), this.scope.view === "trash");
     if (touched.has("selected")) {
       const shown = new Map(this.images().map((i) => [i.id, i]));
       this.entries = keepEntries(this.entries, this.selected, (id) => this.store.value.image(id) ?? shown.get(id));
     }
     if (changed.has("route")) {
       const parsed = this.parsed;
+      if (parsed.kind !== "list" && !this.layerOpen) this.savedScroll = findScroller(this)?.scrollTop ?? 0; // before the render hides the list
       // the restored editor has taken its draft by the time it is left again, whichever way it was left
       if (parsed.kind !== "studio") this.studioDraft = null;
       if (parsed.kind === "list" && scopeId(parsed.scope) !== scopeId(this.lastScope)) {
@@ -422,8 +427,18 @@ export class AfViewLibrary extends AfElement {
     }
   }
 
+  /** A bookmark or the browser's history can name an album that is gone: its address becomes the library's. */
+  private leaveUnknownAlbum(): boolean {
+    const store = this.store.value;
+    const parsed = this.parsed;
+    if (parsed.kind !== "list" || !parsed.scope.album || store.state.status !== "ready" || store.album(parsed.scope.album) || !this.activity.interactive) return false;
+    this.navigate(scopeHref(this.basePath, ALL_SCOPE), "replace");
+    return true;
+  }
+
   protected override updated(): void {
     this.underUrl = globalThis.location?.pathname.startsWith(`${this.basePath}/`) ?? false;
+    if (this.leaveUnknownAlbum()) return;
     if (this.parsed.kind === "list") {
       this.shownScope = scopeId(this.parsed.scope);
       if (this.fade && !this.fade.entered) this.enterPage();
@@ -434,14 +449,19 @@ export class AfViewLibrary extends AfElement {
     const bar = this.renderRoot.querySelector<HTMLElement>(".selbar:not(.fill)");
     if (bar && !this.narrow && !this.selbarCompact && bar.scrollWidth > bar.clientWidth) this.selbarCompact = true;
     const layer = this.parsed.kind !== "list";
+    const shown = this.parsed.kind === "list" ? "" : this.parsed.id;
+    if (shown) this.viewerFocus.note(shown, this.images());
     if (layer !== this.layerOpen) {
       const scroller = findScroller(this);
       if (layer) {
-        this.savedScroll = scroller?.scrollTop ?? 0;
         scroller?.scrollTo({ top: 0 });
       } else {
         const top = this.savedScroll;
-        requestAnimationFrame(() => scroller?.scrollTo({ top }));
+        requestAnimationFrame(() => {
+          scroller?.scrollTo({ top });
+          // a frame later: the grid was hidden and lays its rows out anew, which would take the focused tile with it
+          requestAnimationFrame(() => this.activity.interactive && this.viewerFocus.restore(this.grid, this.images()));
+        });
       }
       this.layerOpen = layer;
     }
@@ -527,7 +547,7 @@ export class AfViewLibrary extends AfElement {
           ? []
           : [
               { id: "search", icon: "search", label: t("lib.search"), pressed: this.searchOpen, onSelect: () => this.toggleSearch() },
-              ...(this.canSelect ? [{ id: "select", icon: "select", label: t("lib.select"), onSelect: () => (this.selecting = true) }] : []),
+              ...(this.canSelect && !this.cramped ? [{ id: "select", icon: "select", label: t("lib.select"), onSelect: () => (this.selecting = true) }] : []),
             ]),
         ...(this.scope.view === "trash" || !this.admin ? [] : [{ id: "upload", icon: "upload", label: into ?? t("action.upload"), onSelect: () => (this.addOpen = true) }]),
       ],
@@ -603,6 +623,10 @@ export class AfViewLibrary extends AfElement {
 
   private get narrow(): boolean {
     return this.size === "narrow";
+  }
+
+  private get cramped(): boolean {
+    return this.narrow && this.hostW < TOOLBAR_ROOMY;
   }
 
   private get railVisible(): boolean {
@@ -717,7 +741,7 @@ export class AfViewLibrary extends AfElement {
     if (!this.activity.interactive || this.parsed.kind !== "list" || this.typing(e) || sheetHoldsKey(e)) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
       e.preventDefault();
-      this.selected = new Set(this.images().map((i) => i.id));
+      this.selectAll();
     } else if (e.key === "Escape" && (this.selected.size > 0 || this.selecting)) {
       if (this.fillAlbum) this.cancelFill();
       else this.clearSelection();
@@ -753,20 +777,25 @@ export class AfViewLibrary extends AfElement {
   /** Files go into `album`, else into the open album, else into the library. */
   private addFiles(files: File[], album: string | null = this.scope.album): void {
     if (!this.admin || !files.length) return; // adding pictures is admin only
-    this.rejected = null;
-    this.diskFullRun = false;
-    // the last run's named rejections leave with its notice, so they never join the next one
-    for (const j of this.jobs) if (j.state === "error" && finalRejection(j)) this.queue.remove(j.id);
+    this.beginRun();
     // the tiles with progress and result sit in the library: the trash and "Von Rahmen" hold no uploads
     if (this.scope.view !== "all") this.goScope("all");
-    this.queue.addFiles(files, album);
+    this.tally.add(this.queue.addFiles(files, album));
     this.addOpen = false;
+  }
+
+  private beginRun(): void {
+    if (!this.tally.open()) return; // a new run takes the last one's notice and named rejections away
+    this.rejected = this.diskFullRun = false;
+    for (const j of this.jobs) if (j.state === "error" && finalRejection(j)) this.queue.remove(j.id);
   }
 
   private settled(job: UploadJob): void {
     const store = this.store.value;
     scaledToast(store, job);
+    this.tally.note(job);
     this.near = nearPairs([job], this.near);
+    this.grid?.handOn(job);
     if (job.state === "done") {
       this.queue.remove(job.id);
       if (job.image) this.arrived.push(job.image);
@@ -780,9 +809,7 @@ export class AfViewLibrary extends AfElement {
     if (job.problem?.code === "disk_full") this.diskFullRun = true;
     const run = this.queue.takeRun();
     if (!run) return;
-    // rejected files are named in the notice above the grid, not in a toast; a retry that follows adds to its count
-    if (this.rejected) this.rejected = { ...this.rejected, arrived: this.rejected.arrived + run.uploaded };
-    else if (run.failed) this.rejected = { total: run.uploaded + run.failed, arrived: run.uploaded };
+    if (run.failed) this.rejected = true; // named in the notice above the grid, not in a toast
     runToasts(store, run, this.arrived, {
       albumName: (id) => store.album(id)?.name,
       hidden: (i) => hiddenByFilter(i, this.q, this.format, store.state.albums, store.state.frames),
@@ -810,8 +837,8 @@ export class AfViewLibrary extends AfElement {
 
   private onImport(items: ImportPick[], albumId: string | null): void {
     this.importOpen = false;
-    const store = this.store.value;
-    for (const item of items) this.queue.addImport(item.title, item.thumb, albumId, () => store.actions.importMedia(item.id, albumId));
+    this.beginRun();
+    this.tally.add(items.map((item) => this.queue.addImport(item.title, item.thumb, albumId, () => this.store.value.actions.importMedia(item.id, albumId))));
   }
 
   /* ---------------------------------------------------------------- selection and actions */
@@ -843,7 +870,12 @@ export class AfViewLibrary extends AfElement {
 
   /** "Alle auswählen" selects what is shown, so with a format filter it selects that format. */
   private selectAll(): void {
-    this.selected = new Set(this.images().map((i) => i.id));
+    this.choose(new Set(this.images().map((i) => i.id)));
+  }
+
+  /** Every way into a selection (keys, the grid's clicks) ends here: without an action to take there is none. */
+  private choose(ids: ReadonlySet<string>): void {
+    if (this.canSelect) this.selected = ids;
   }
 
   private ids(): string[] {
@@ -861,8 +893,7 @@ export class AfViewLibrary extends AfElement {
   }
 
   private openSend(ids: string[], preselect: string[] = [], fit: "cover" | "contain" = "cover"): void {
-    if (!ids.length) return;
-    this.sendFor = { ids, preselect, fit };
+    if (ids.length) this.sendFor = { images: this.imagesOf(ids), preselect, fit };
   }
 
   /**
@@ -888,7 +919,7 @@ export class AfViewLibrary extends AfElement {
       if (frame.status?.online === false) store.toast(t("lib.send.sentToOffline", { frame: name }));
     } catch (err) {
       const code = (err as { code?: string }).code;
-      store.toast(code === "budget_exhausted" ? budgetExhaustedText() : t("lib.send.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(code === "budget_exhausted" ? budgetExhaustedText() : t("lib.send.failed", { reason: errorReason(err) }), { tone: "red" });
     } finally {
       this.sending = new Set([...this.sending].filter((x) => x !== id));
     }
@@ -919,9 +950,9 @@ export class AfViewLibrary extends AfElement {
       this.selected = new Set([...this.selected].filter((id) => !trashed.includes(id)));
       if (trashed.length) this.leaveViewer("leave");
       // "Rückgängig" in the toast: the user may be on any page by now, so it moves nobody and needs no page of the library
-      reportTrashed(store, asked, trashed, skipped, (ids) => void store.actions.restoreImages(ids).catch((err) => store.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" })));
+      reportTrashed(store, asked, trashed, skipped, (ids) => void store.actions.restoreImages(ids).catch((err) => store.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" })));
     } catch (err) {
-      store.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -933,7 +964,7 @@ export class AfViewLibrary extends AfElement {
       this.leaveViewer("back", { view: "trash", album: null, source: null });
       store.toast(t("lib.trash.restored", { n: ids.length }), { tone: "green" });
     } catch (err) {
-      store.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -967,7 +998,7 @@ export class AfViewLibrary extends AfElement {
       }
       this.confirm = null;
     } catch (err) {
-      store.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
     } finally {
       this.busy = false;
     }
@@ -987,7 +1018,7 @@ export class AfViewLibrary extends AfElement {
       if (fresh.length) store.toast(t("lib.album.added", { n: fresh.length, name }), { tone: "green" });
       else store.toast(t("lib.album.already", { n: ids.length, name }), { tone: "neutral" });
     } catch (err) {
-      store.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -998,7 +1029,7 @@ export class AfViewLibrary extends AfElement {
     this.newAlbumFor = [...ids];
   }
 
-  private async createAlbum(): Promise<void> {
+  private async createAlbum(): Promise<boolean | void> {
     const value = this.newAlbum.trim();
     const store = this.store.value;
     if (!value || this.newAlbumBusy || nameTaken(value, store.state.albums)) return;
@@ -1012,57 +1043,41 @@ export class AfViewLibrary extends AfElement {
       this.navigate(scopeHref(this.basePath, { view: "all", album: album.id, source: null }));
       store.toast(ids.length ? t("lib.album.createdWith", { n: ids.length, name: album.name }) : t("lib.album.created", { name: album.name }), { tone: "green" });
     } catch (err) {
-      store.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     } finally {
       this.newAlbumBusy = false;
     }
   }
 
+  private followAlbum(open: AlbumRename): void {
+    const next = followRename(open, this.newAlbum, this.store.value.state.albums);
+    this.newAlbum = next.typed;
+    this.renaming = next.open;
+    if (!next.open) this.store.value.toast(t("lib.album.gone", { name: open.from }));
+  }
+
   /** Rename in a dialog at every width, as a wall does: an in-place field in the rail went unnoticed (owner). */
   private openRename(id: string): void {
     this.newAlbum = this.store.value.album(id)?.name ?? "";
-    this.renameFor = id;
+    this.renaming = { id, from: this.newAlbum };
   }
 
-  private async renameAlbum(): Promise<void> {
-    const id = this.renameFor;
+  private async renameAlbum(): Promise<boolean | void> {
+    const id = this.renaming?.id;
     const value = this.newAlbum.trim();
     const store = this.store.value;
     if (!id || !value || this.newAlbumBusy || nameTaken(value, store.state.albums, id)) return;
     this.newAlbumBusy = true;
     try {
       if (value !== store.album(id)?.name) await store.actions.updateAlbum(id, { name: value });
-      this.renameFor = null;
+      this.renaming = null;
     } catch (err) {
-      store.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     } finally {
       this.newAlbumBusy = false;
     }
-  }
-
-  private renderRenameAlbum(): TemplateResult {
-    const id = this.renameFor;
-    const taken = !!id && nameTaken(this.newAlbum, this.store.value.state.albums, id);
-    const unchanged = !!id && this.newAlbum.trim() === this.store.value.album(id)?.name;
-    const ok = this.newAlbum.trim() !== "" && !taken && !unchanged;
-    return html`<af-dialog heading=${t("lib.album.renameTitle")} ?open=${!!id} @af-close=${() => (this.renameFor = null)}>
-      ${
-        id
-          ? html`<af-field
-              autofocus
-              label=${t("lib.album.newName")}
-              maxlength="60"
-              .value=${this.newAlbum}
-              ?error=${taken}
-              helper=${taken ? t("lib.album.nameTaken") : ""}
-              @af-input=${(e: CustomEvent<string>) => (this.newAlbum = e.detail)}
-              @keydown=${(e: KeyboardEvent) => e.key === "Enter" && void this.renameAlbum()}
-            ></af-field>`
-          : nothing
-      }
-      <af-button slot="footer" variant="quiet" @click=${() => (this.renameFor = null)}>${t("action.cancel")}</af-button>
-      <af-button slot="footer" variant="primary" data-action="rename-album" ?disabled=${!ok} ?loading=${this.newAlbumBusy} @click=${() => void this.renameAlbum()}>${t("action.save")}</af-button>
-    </af-dialog>`;
   }
 
   /** Where no rail shows, an album's actions sit next to its name in the toolbar (the rail's row menu on wide). */
@@ -1082,7 +1097,7 @@ export class AfViewLibrary extends AfElement {
       await this.store.value.actions.updateImage(imageId, { albums: image.albums.filter((a) => a !== albumId) });
       this.store.value.invalidateLibrary({ view: "all", album: albumId });
     } catch (err) {
-      this.store.value.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -1090,7 +1105,8 @@ export class AfViewLibrary extends AfElement {
     try {
       await this.store.value.actions.updateImage(id, { title });
     } catch (err) {
-      this.store.value.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      this.renderRoot.querySelector("lib-viewer")?.revertTitle(id);
+      this.store.value.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -1120,7 +1136,7 @@ export class AfViewLibrary extends AfElement {
       await store.actions.updateAlbum(albumId, { cover_image_id: imageId });
       store.toast(t("lib.album.coverSet"), { tone: "green" });
     } catch (err) {
-      store.toast(t("lib.trash.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("lib.trash.failed", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -1350,6 +1366,7 @@ export class AfViewLibrary extends AfElement {
   private onPick(id: string): void {
     if (id.startsWith("format:")) this.format = id.slice(7) as Format | "all";
     else if (id.startsWith("sort:")) this.sort = id.slice(5) as SortId;
+    else if (id === "select") this.selecting = true;
   }
 
   private formatMenu(): TemplateResult {
@@ -1361,7 +1378,13 @@ export class AfViewLibrary extends AfElement {
   private sortMenu(): TemplateResult {
     // the phone has one filter menu with a Format and a Sortierung part; a chosen format marks its icon with the rule
     const items: MenuItem[] = this.narrow
-      ? [{ id: "h-format", label: t("lib.format.heading"), heading: true }, ...this.formatItems(), { id: "h-sort", label: t("lib.sort.heading"), heading: true }, ...this.sortItems()]
+      ? [
+          ...(this.cramped && this.canSelect && !this.selecting && this.selected.size === 0 ? [{ id: "select", label: t("lib.select"), icon: "select" }] : []),
+          { id: "h-format", label: t("lib.format.heading"), heading: true },
+          ...this.formatItems(),
+          { id: "h-sort", label: t("lib.sort.heading"), heading: true },
+          ...this.sortItems(),
+        ]
       : this.sortItems();
     return html`<af-menu .items=${items} label=${t("lib.sort.label")} @af-select=${(e: CustomEvent<{ id: string }>) => this.onPick(e.detail.id)}>
       ${
@@ -1382,8 +1405,11 @@ export class AfViewLibrary extends AfElement {
     if (this.narrow) {
       return html`<div class="top" role="toolbar" aria-label=${t("lib.toolbar")}>
         <div class="row ${hidden ? "text-end" : ""}">
-          ${this.scopeMenu()}${this.albumActions()}<span class="grow"></span
-          ><span class="count" role="status">${unknown ? "" : factCount(this.format, count)}</span>${hidden ? nothing : this.sortMenu()}
+          <div class="lead">
+            <div class="who">${this.scopeMenu()}${this.albumActions()}</div>
+            <span class="count" role="status">${unknown ? "" : factCount(this.format, count)}</span>
+          </div>
+          ${hidden ? nothing : this.sortMenu()}
         </div>
         ${this.searchOpen ? this.searchNode() : nothing}
         ${this.scope.view === "trash" ? html`<div class="note"><span>${trashNote(this.store.value.library({ view: "trash" })?.images ?? [])}</span>${this.emptyTrashButton(count)}</div>` : nothing}
@@ -1400,43 +1426,6 @@ export class AfViewLibrary extends AfElement {
           ? nothing
           : html`<af-button variant="quiet" @click=${() => (selecting ? this.clearSelection() : (this.selecting = true))}>${selecting ? t("lib.done") : t("lib.select")}</af-button>`
       }
-    </div>`;
-  }
-
-  /** The library's own pictures in a row: real content for the object slot, never a drawing. */
-  private picturesRow(slot = "object"): TemplateResult | typeof nothing {
-    const list = (this.store.value.library({ view: "all" })?.images ?? []).slice(0, this.narrow ? PICTURES_NARROW : PICTURES_WIDE);
-    if (!list.length) return nothing;
-    return html`<div class="pics" slot=${slot || nothing} aria-hidden="true" inert>${list.map((image) => html`<af-thumb .image=${image} ratio="3/4"></af-thumb>`)}</div>`;
-  }
-
-  /** The household's frames with their last picture: real content for the object slot (a frame without one is not drawn). */
-  private framesRow(): TemplateResult | typeof nothing {
-    const frames = this.store.value.state.frames;
-    const shown = frames.filter((f) => f.current_url);
-    if (!shown.length) return nothing;
-    const slot = this.narrow ? SIZE.frameMini : SIZE.tileMin;
-    return html`<div class="household" slot="object" aria-hidden="true" inert>
-      ${shown.map((f) => {
-        const look = frameLook(f.info);
-        return html`<span class="frame-wrap"
-          ><af-frame
-            shadow
-            orientation=${orientationFor(f.info.mounting)}
-            .scale=${slotScale(look, slot, homeLongest(frames))}
-            gen=${look.gen}
-            size=${look.size}
-            color=${look.color}
-            src=${f.current_url ?? ""}
-            avg-color=${f.avg_color ?? ""}
-            alt=${f.current_title ?? ""}
-            .mat=${f.info.mat_percent}
-            state="idle"
-            .arrival=${arrivalFor(this.store.value.lastDelivery(f.info.device_id), f.confirm_stats, Date.now())}
-          ></af-frame
-          ><span class="name">${f.info.name}</span></span
-        >`;
-      })}
     </div>`;
   }
 
@@ -1495,7 +1484,7 @@ export class AfViewLibrary extends AfElement {
             this.requestUpdate();
           }}
         ></af-inline-error
-        >${this.framesRow()}
+        >${framesRow(this.store.value, this.narrow)}
       </div>`;
     }
     // only the plain library page: a search, filter, album, import list or error speaks for itself
@@ -1507,7 +1496,7 @@ export class AfViewLibrary extends AfElement {
     const s = this.scope;
     if (this.q) {
       return html`<af-empty class="state" headline=${t("lib.empty.search", { q: this.q })} text=${t("lib.empty.searchText")}>
-        ${this.picturesRow()}
+        ${picturesRow(this.store.value, this.narrow)}
         <af-button variant="secondary" icon="close" @click=${() => this.onSearch("")}>${t("lib.searchClear")}</af-button>
         <af-help slot="help" text topic="help.library.search"></af-help>
       </af-empty>`;
@@ -1533,7 +1522,8 @@ export class AfViewLibrary extends AfElement {
         text=${t("lib.empty.albumNamedText")}
         hint=${this.admin && !this.narrow ? t("lib.empty.albumNamedHint") : ""}
       >
-        ${this.picturesRow()} ${this.admin ? html`<af-button variant="primary" icon="upload" data-action="upload" @click=${() => this.pickFiles()}>${t("lib.addTo.upload")}</af-button>` : nothing}
+        ${picturesRow(this.store.value, this.narrow)}
+        ${this.admin ? html`<af-button variant="primary" icon="upload" data-action="upload" @click=${() => this.pickFiles()}>${t("lib.addTo.upload")}</af-button>` : nothing}
         <af-button variant=${this.admin ? "secondary" : "primary"} icon="library" data-action="fill" @click=${() => this.fillFromLibrary(album)}>${t("lib.empty.albumFill")}</af-button>
         <af-help slot="help" text topic="help.library.albums"></af-help>
       </af-empty>`;
@@ -1556,7 +1546,9 @@ export class AfViewLibrary extends AfElement {
             ? [t("lib.empty.allSyncing"), this.admin ? t("lib.empty.allSyncingText") : ""]
             : [t("lib.empty.all"), t("lib.empty.allText")];
     const guide: HelpKey = media ? "help.library.import" : copying ? "help.library.frameSync" : "help.library.upload";
-    return html`<af-empty class="state" headline=${headline} text=${text}>${this.framesRow()}${actions}<af-help slot="help" text topic=${guide}></af-help>${formats}</af-empty>`;
+    return html`<af-empty class="state" headline=${headline} text=${text}
+      >${framesRow(this.store.value, this.narrow)}${actions}<af-help slot="help" text topic=${guide}></af-help>${formats}</af-empty
+    >`;
   }
 
   /** A format filter (and the album it sits in) leaves nothing although the scope has pictures. */
@@ -1570,7 +1562,7 @@ export class AfViewLibrary extends AfElement {
     // the active filters stay visible, each one removable; the library's pictures sit under "Alle Bilder", not under the album
     const remove = (name: string, run: () => void): TemplateResult => html`<af-button variant="quiet" trailing-icon="close" @click=${run}>${name}</af-button>`;
     const filters = html`<div class="filters" slot="object">${remove(t(`lib.format.${format}`), () => (this.format = "all"))}${album ? remove(album, () => this.goScope("all")) : nothing}</div>`;
-    const pics = this.picturesRow("");
+    const pics = picturesRow(this.store.value, this.narrow, "");
     return html`<af-empty class="state" headline=${headline} text=${text}>
       ${filters}${
         pics === nothing
@@ -1596,7 +1588,7 @@ export class AfViewLibrary extends AfElement {
     if (action === "retry") {
       return html`<af-button
         variant="secondary"
-        @click=${() => void this.store.value.actions.retryFrameSync(this.scope.frame ?? undefined).catch((err) => this.store.value.toast(errorMessage(err), { tone: "red" }))}
+        @click=${() => void this.store.value.actions.retryFrameSync(this.scope.frame ?? undefined).catch((err) => this.store.value.toast(errorReason(err), { tone: "red" }))}
         >${t("lib.sync.retry")}</af-button
       >`;
     }
@@ -1617,7 +1609,7 @@ export class AfViewLibrary extends AfElement {
       ></af-empty>`;
     if (state.some((x) => x.state === "waiting" || x.state === "syncing")) return html`<af-empty class="state" headline=${t("lib.empty.importsSyncing")} text=${text}>${sync}</af-empty>`;
     return html`<af-empty class="state" headline=${t("lib.empty.imports")} text=${t("lib.empty.importsText")}>
-      ${this.framesRow()}
+      ${framesRow(this.store.value, this.narrow)}
       <af-button variant="secondary" @click=${() => this.goScope("all")}>${t("lib.empty.toAll")}</af-button>
       ${sync}
     </af-empty>`;
@@ -1728,7 +1720,7 @@ export class AfViewLibrary extends AfElement {
           : nothing
       }
       <af-button slot="footer" variant="quiet" @click=${() => (this.newAlbumFor = null)}>${t("action.cancel")}</af-button>
-      <af-button slot="footer" variant="primary" data-action="create-album" ?disabled=${!ok} ?loading=${this.newAlbumBusy} @click=${() => void this.createAlbum()}>${t("lib.album.create")}</af-button>
+      <af-button slot="footer" variant="primary" data-action="create-album" ?disabled=${!ok} ?loading=${this.newAlbumBusy} .action=${() => this.createAlbum()}>${t("lib.album.create")}</af-button>
     </af-dialog>`;
   }
 
@@ -1741,14 +1733,13 @@ export class AfViewLibrary extends AfElement {
     const confirmCopy = confirmCopyOf(this.store.value, confirm, imagesOf);
     return html` <lib-send
         ?open=${!!send}
-        .images=${send ? this.imagesOf(send.ids) : []}
+        .images=${send ? send.images.map((i) => store.image(i.id) ?? i) : []}
         .preselect=${send?.preselect ?? []}
         .defaultFit=${send?.fit ?? "cover"}
         @lib-close=${() => (this.sendFor = null)}
-        @lib-sent=${(e: CustomEvent<{ count: number }>) => {
+        @lib-sent=${() => {
           this.sendFor = null;
           this.clearSelection();
-          // no toast: the dock's ticket carries the delivery
         }}
         @lib-schedule=${() => this.navigate(`${this.basePath}/schedules`)}
       ></lib-send>
@@ -1780,12 +1771,22 @@ export class AfViewLibrary extends AfElement {
         }
         <af-button slot="footer" variant="quiet" @click=${() => (this.pickAlbum = null)}>${t("action.close")}</af-button>
       </af-dialog>
-      ${this.renderNewAlbum()} ${this.renderRenameAlbum()}
+      ${this.renderNewAlbum()}
+      ${renderRenameAlbum({
+        open: this.renaming,
+        typed: this.newAlbum,
+        albums: store.state.albums,
+        busy: this.newAlbumBusy,
+        type: (value) => (this.newAlbum = value),
+        close: () => (this.renaming = null),
+        save: () => this.renameAlbum(),
+      })}
       <af-confirm
         ?open=${!!confirm}
         heading=${confirmCopy.h}
         text=${confirmCopy.text}
         confirm-label=${confirmCopy.label}
+        ?irreversible=${confirm?.kind === "purge" || confirm?.kind === "empty" || (confirm?.kind === "trashCopy" && !!confirm.alsoFrames)}
         ?busy=${this.busy}
         @af-cancel=${() => (this.confirm = null)}
         @af-confirm=${() => void this.runConfirm()}
@@ -1904,20 +1905,20 @@ export class AfViewLibrary extends AfElement {
     const count = this.format === "all" ? this.scopeCount(total, images.length) : images.length;
     const empty = this.listEmpty(items);
     const selectMode = this.selecting || this.selected.size > 0;
-    // A scope change keeps the previous scope's tiles (dimmed after 150 ms) instead of flashing a
-    // skeleton; the skeleton only shows for a first load after 150 ms, then for at least 300 ms
+    // A scope change keeps the previous scope's tiles (dimmed after 300 ms) instead of flashing a
+    // skeleton; the skeleton only shows for a first load after 300 ms, then for at least 400 ms
     const waiting = loading && items.length === 0;
     const stale = waiting && this.lastItems.length > 0;
-    this.gateSkeleton(waiting && !stale);
+    const skeletonOn = this.firstLoad.sync(waiting && !stale);
     if (!waiting && items.length) this.lastItems = items;
-    const shown = this.skeletonOn ? [] : stale ? this.lastItems : items;
+    const shown = skeletonOn ? [] : stale ? this.lastItems : items;
     const key = `${scopeId(this.scope)}#${this.pageGen}`;
     const noCount = countUnknown(count, loading, !!cache?.error);
     const head = this.header(count, total, empty, noCount);
     const main = html`<div class="main ${stale ? "stale" : ""}" data-page=${key} aria-busy=${waiting ? "true" : "false"}>
       ${this.narrow ? html`<h1 class="sr-only">${pageTitle(this.scope, !!this.q, this.fillName(), this.store.value)}</h1>` : nothing}
       ${this.drag.over && !this.drag.invalid ? html`<div class="drop-line" role="status">${this.dropLine()}<small>${t("lib.drop.hint")}</small></div>` : nothing} ${this.toolbar(count, empty, noCount)}
-      ${rejectedNotice(this.jobs, this.rejected, this.narrow, () => this.pickFiles())}
+      ${rejectedNotice(this.jobs, this.rejected ? this.tally.counts() : null, this.narrow, () => this.pickFiles())}
       <lib-tidy-notices
         ?offer=${isTidyScope(this.scope) && !this.q && !loading && !empty}
         .near=${this.near}
@@ -1925,7 +1926,7 @@ export class AfViewLibrary extends AfElement {
         @lib-trash=${() => this.goScope("trash")}
       ></lib-tidy-notices>
       ${this.drag.over && this.drag.invalid ? html`<af-notice class="line" tone="danger" text=${t("lib.drop.invalid")} detail=${t("lib.drop.invalidText")}></af-notice>` : nothing}
-      ${this.skeletonOn ? html`<af-progress-line class="state" text=${t("load.library")}></af-progress-line>` : nothing} ${this.emptyState(items.length, loading, cache?.error ?? null)}
+      ${skeletonOn ? html`<af-progress-line class="state" text=${t("load.library")}></af-progress-line>` : nothing} ${this.emptyState(items.length, loading, cache?.error ?? null)}
       <lib-grid
         .items=${shown}
         .sending=${this.sending}
@@ -1949,7 +1950,7 @@ export class AfViewLibrary extends AfElement {
         .dropScrollers=${this.railScrollers}
         @lib-dragging=${(e: CustomEvent<boolean>) => !e.detail && this.rail?.endDrop()}
         @lib-open=${(e: CustomEvent<string>) => this.navigate(imageHref(this.basePath, e.detail))}
-        @lib-select=${(e: CustomEvent<Set<string>>) => (this.selected = e.detail)}
+        @lib-select=${(e: CustomEvent<Set<string>>) => this.choose(e.detail)}
         @lib-more=${() => void store.loadLibrary(this.query, true)}
         @lib-send=${(e: CustomEvent<string[]>) => void this.sendPicture(e.detail)}
         @lib-menu=${(e: CustomEvent<{ id: string; image: ImageEntry }>) => this.onMenu(e.detail.id, e.detail.image)}
@@ -1986,38 +1987,8 @@ export class AfViewLibrary extends AfElement {
   }
 
   private lastItems: GridItem[] = [];
-  @state() private skeletonOn = false;
-  private skeletonTimer = 0;
-  private skeletonSince = 0;
-
-  /** The one skeleton rule: appear after 150 ms of waiting, stay at least 300 ms once shown. */
-  private gateSkeleton(want: boolean): void {
-    if (want) {
-      if (!this.skeletonOn && !this.skeletonTimer) {
-        this.skeletonTimer = window.setTimeout(() => {
-          this.skeletonTimer = 0;
-          this.skeletonSince = Date.now();
-          this.skeletonOn = true;
-        }, 150);
-      }
-      return;
-    }
-    window.clearTimeout(this.skeletonTimer);
-    this.skeletonTimer = 0;
-    if (!this.skeletonOn) return;
-    const left = 300 - (Date.now() - this.skeletonSince);
-    if (left <= 0) {
-      queueMicrotask(() => (this.skeletonOn = false));
-      return;
-    }
-    if (!this.skeletonHold) {
-      this.skeletonHold = window.setTimeout(() => {
-        this.skeletonHold = 0;
-        this.skeletonOn = false;
-      }, left);
-    }
-  }
-  private skeletonHold = 0;
+  /** The first load of a scope: the line under the one rule of every wait (300 ms, then at least 400 ms). */
+  private readonly firstLoad = new PendingController(this);
 
   private renderLayer(parsed: Exclude<LibraryRoute, { kind: "list" }>): TemplateResult {
     const store = this.store.value;

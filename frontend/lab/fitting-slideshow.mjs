@@ -27,7 +27,7 @@ const DAYS = "af-own-days";
 
 /** `see`: a selector that proves the state; `at`: the block to scroll to; `act`: clicks before the picture; `now`: another time of day. */
 const STATES = [
-  { name: "editor", fixture: "fitting", at: PREVIEW, see: `${PREVIEW} li:nth-child(6)` },
+  { name: "editor", fixture: "fitting", at: PREVIEW, see: `${PREVIEW} ol[aria-label] li:nth-child(6)` },
   { name: "mode", fixture: "fitting", at: "af-shows-editor af-segmented.mode", see: `${PREVIEW} .why` },
   { name: "evening", fixture: "fitting", at: PREVIEW, act: look(1), see: `${PREVIEW} .why` },
   { name: "morning", fixture: "fitting", now: LATE, at: PREVIEW, act: look(1), see: `${PREVIEW} .why` },
@@ -35,7 +35,7 @@ const STATES = [
   { name: "midsummer", fixture: "fitting", at: PREVIEW, act: look(3), see: `${PREVIEW} .why` },
   { name: "own-day", fixture: "fittingDay", at: PREVIEW, see: `${PREVIEW} .why` },
   { name: "nothing-fits", fixture: "fittingNothing", at: PREVIEW, see: `${PREVIEW} .name, ${PREVIEW} li .why` },
-  { name: "empty", fixture: "fittingEmpty", at: PREVIEW, see: `${PREVIEW} .count` },
+  { name: "empty", fixture: "fittingEmpty", at: PREVIEW, see: `${PREVIEW} .count[aria-live]` },
   { name: "loading", fixture: "fittingLoading", at: PREVIEW, see: `${PREVIEW} af-skeleton` },
   { name: "fails", fixture: "fittingFails", at: PREVIEW, see: `${PREVIEW} af-inline-error` },
   { name: "wide", fixture: "fittingWide", route: "frames/AA0000000002?shows=edit", at: PREVIEW, see: `${PREVIEW}[landscape] .why` },

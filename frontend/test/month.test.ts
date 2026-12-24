@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeAll, describe, expect, it } from "vitest";
+import { DUR } from "../src/styles/motion";
 import { AfMonth, type MonthDay } from "../src/components/af-month";
 import "../src/components/af-month";
 import { setLanguage } from "../src/i18n";
@@ -275,6 +276,9 @@ describe("af-month", () => {
     const el = await mount({ loading: true, legend: { own: "Dieser Zeitplan" }, days: [entry("2026-12-18", { bars: [{ from: 0, to: 1440, tone: "own" }] })] });
     expect(buttons(el)).toHaveLength(42);
     expect(root(el).querySelectorAll(".track i")).toHaveLength(0);
+    expect(root(el).querySelectorAll(".track af-skeleton")).toHaveLength(0);
+    await new Promise((ok) => setTimeout(ok, DUR.wait + 20));
+    await el.updateComplete;
     expect(root(el).querySelectorAll(".track af-skeleton[line]")).toHaveLength(42);
     expect(root(el).querySelector("[role=grid]")!.getAttribute("aria-busy")).toBe("true");
     expect(root(el).querySelector(".legend")).toBeNull();

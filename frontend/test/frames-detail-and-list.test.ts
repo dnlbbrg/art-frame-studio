@@ -7,7 +7,7 @@ import { createMockTransport } from "../src/data/mock";
 import { frameState } from "../src/data/frame-state";
 import { sizeContext, type PanelSize } from "../src/data/layout";
 import { Store, storeContext } from "../src/data/store";
-import type { Transport } from "../src/data/transport";
+import { PanelError, type Transport } from "../src/data/transport";
 import { AfFrameDetail } from "../src/views/frames/frame-detail";
 import type { AfFrameAlbum } from "../src/views/frames/frame-album";
 import type { AfFrameUnit } from "../src/views/frames/frame-unit";
@@ -46,7 +46,7 @@ async function rig(options: RigOptions = {}): Promise<Rig> {
       calls.push({ type, payload });
       if (type === UPDATE) {
         if (options.updateGate) await options.updateGate;
-        if (options.updateError) throw new Error(options.updateError);
+        if (options.updateError) throw new PanelError(options.updateError, "x");
       }
       return mock.call(type as never, payload as never);
     }) as Transport["call"],

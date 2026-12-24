@@ -24,7 +24,15 @@ export const q = <T extends Element = HTMLElement>(el: Element, sel: string): T 
 export const qa = <T extends Element = HTMLElement>(el: Element, sel: string): T[] => [...(el.shadowRoot?.querySelectorAll<T>(sel) ?? [])];
 export async function mount(
   fixture: string,
-  opts: { path?: string; size?: PanelSize; lang?: "de" | "en"; fail?: string[]; failWhen?: (type: string, payload: SentPayload) => boolean; hold?: { type: string; until: Promise<void> } } = {},
+  opts: {
+    path?: string;
+    size?: PanelSize;
+    lang?: "de" | "en";
+    fail?: string[];
+    failWhen?: (type: string, payload: SentPayload) => boolean;
+    hold?: { type: string; until: Promise<void> };
+    refusal?: () => ApiError;
+  } = {},
 ) {
   setLanguage(opts.lang ?? "de", "24");
   const sent: { type: string; payload: SentPayload }[] = [];
@@ -32,9 +40,10 @@ export async function mount(
   const transport: Transport = {
     ...mock,
     call: (async (type: string, payload: unknown) => {
-      sent.push({ type, payload: payload as SentPayload });
+      // the store reads the next changes again by itself after a sleep event: no command of the person
+      if (type !== "artframe_studio/bootstrap") sent.push({ type, payload: payload as SentPayload });
       if (opts.hold?.type === type) await opts.hold.until;
-      if (opts.fail?.includes(type) || opts.failWhen?.(type, payload as SentPayload)) throw new ApiError("refused", "timeout");
+      if (opts.fail?.includes(type) || opts.failWhen?.(type, payload as SentPayload)) throw opts.refusal?.() ?? new ApiError("refused", "timeout");
       return mock.call(type as never, payload as never);
     }) as Transport["call"],
     subscribe: mock.subscribe,

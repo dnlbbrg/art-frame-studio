@@ -20,8 +20,8 @@ import {
 } from "../api/contract";
 import { mockConditions } from "./mock-conditions";
 import { mockInsights } from "./mock-insights";
-import { previewRules, wireRotation } from "./mock-rules-serve";
-import { previewUsage } from "./mock-usage";
+import { previewRules, storedRotation, wireRotation } from "./mock-rules-serve";
+import { planNextChanges, previewUsage } from "./mock-usage";
 import { refigureSleep, sleepEntityIds } from "./mock-sleep";
 import { newPlace, reorderPlaces, withoutPlaceTargets } from "./mock-walls";
 import { delay, mockTidy } from "./mock-tidy";
@@ -37,8 +37,8 @@ import { colorsFor, SIZE_CLASSES } from "./frame-specs";
 import { BATTERY } from "./fixtures/battery";
 import { SLEEP } from "./fixtures/sleep";
 import { buildFixture, type FixtureName, type MockData } from "./fixtures";
-import { normalizeRotation } from "../views/frames/shows-logic";
 import { ApiError, type Transport, type UploadOptions } from "./transport";
+import { setTimeZone } from "../i18n";
 
 type Handlers = { [K in CommandName]: (req: CommandMap[K]["req"]) => CommandMap[K]["res"] | Promise<CommandMap[K]["res"]> };
 
@@ -67,6 +67,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
   let albums: Album[] = structuredClone(data.albums);
   // like the backend: every rotation goes out with the spans its rules give from now on
   const wire = (r: Rotation): Rotation => wireRotation(r, now(), data.bootstrap.time_zone);
+  setTimeZone(data.bootstrap.time_zone); // the spans below are instants of its clock
   let rotations = structuredClone(data.bootstrap.rotations).map(wire);
   // A fixture without sleep has no plan and no frame asleep.
   let sleep: SleepState = structuredClone(data.bootstrap.sleep ?? SLEEP.empty(data.bootstrap.frames.map((f) => f.info.device_id)));
@@ -85,10 +86,16 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
   const emit = (e: LiveEvent): void => handlers.forEach((h) => h(e));
   const pushSleep = (next: SleepState): void => {
     sleep = next;
+    frames = plan(frames); // like the backend: a sleep event alone sends no frame, the next read has the new time
     emit({ type: "sleep", sleep: structuredClone(sleep) });
   };
   const insights = mockInsights({ data, now, images: () => images, albums: () => albums, frames: () => frames, push: (next) => emit({ type: "insights", insights: next }) });
-  const refigure = (): void => pushSleep(refigureSleep(sleep, rotations, places));
+  const plan = (all: FrameEntry[]): FrameEntry[] => planNextChanges(all, { rotations, places, sleep, rotationStatus: data.bootstrap.rotation_status ?? {} }, now());
+  frames = plan(frames).map((f, i) => (f.next_change ? f : frames[i]!)); // a scene may name a change no slideshow makes
+  const refigure = (): void => {
+    pushSleep(refigureSleep(sleep, rotations, places)); // like the backend: changed rotations push every frame
+    for (const entry of frames) emit({ type: "frame", entry: structuredClone(entry) });
+  };
   const iso = (): string => new Date(now()).toISOString();
 
   const setPhase = (id: string, phase: DeliveryPhase, patch: Partial<DeliveryEntry> = {}): void => {
@@ -425,14 +432,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
     "artframe_studio/rotation/upsert": ({ rotation }) => {
       const id = rotation.id ?? `rot-${nextId++}`;
       const stored = rotations.find((r) => r.id === id);
-      // like the backend: what the draft leaves out keeps its stored value
-      const saved = wire({
-        ...normalizeRotation(rotation),
-        id,
-        rules: rotation.rules ?? stored?.rules ?? [],
-        outside: rotation.outside ?? stored?.outside ?? "hold",
-        conditions: rotation.conditions ?? stored?.conditions ?? [],
-      });
+      const saved = wire(storedRotation(rotation, id, stored));
       rotations = rotations.some((r) => r.id === saved.id) ? rotations.map((r) => (r.id === saved.id ? saved : r)) : [...rotations, saved];
       refigure();
       return saved;
@@ -473,20 +473,20 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
     "artframe_studio/sleep/plan_upsert": ({ plan }) => {
       const saved = { ...plan, id: plan.id ?? `sleep-${nextId++}` };
       sleep = { ...sleep, plans: sleep.plans.some((p) => p.id === saved.id) ? sleep.plans.map((p) => (p.id === saved.id ? saved : p)) : [...sleep.plans, saved] };
-      refigure();
+      pushSleep(refigureSleep(sleep, rotations, places));
       return { plan: structuredClone(saved), never_runs: [] };
     },
     // The mock does not recompute the figures: a preview answers with the ones it holds.
     "artframe_studio/sleep/plan_preview": () => ({ frames: structuredClone(sleep.frames), never_runs: [] }),
     "artframe_studio/sleep/plan_delete": ({ plan_id }) => {
       sleep = { ...sleep, plans: sleep.plans.filter((p) => p.id !== plan_id) };
-      refigure();
+      pushSleep(refigureSleep(sleep, rotations, places));
       return {};
     },
     "artframe_studio/sleep/plan_enable": ({ plan_id, enabled }) => {
       if (!sleep.plans.some((p) => p.id === plan_id)) throw new ApiError("Unknown sleep plan", "not_found");
       sleep = { ...sleep, plans: sleep.plans.map((p) => (p.id === plan_id ? { ...p, enabled } : p)) };
-      refigure();
+      pushSleep(refigureSleep(sleep, rotations, places));
       return {};
     },
     "artframe_studio/sleep/away": ({ until }) => {

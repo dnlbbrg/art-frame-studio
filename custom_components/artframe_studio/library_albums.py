@@ -56,7 +56,9 @@ class LibraryAlbums(LibraryIndex):
             return clean
         others = (a for a in self._albums.values() if a.id != album_id)
         if any(a.name.strip().casefold() == wanted for a in others):
-            raise LibraryError(f"An album named {clean!r} already exists")
+            raise LibraryError(
+                f"An album named {clean!r} already exists", "album_name_taken", name=clean
+            )
         return clean
 
     async def create_album(self, name: str) -> Album:
@@ -111,7 +113,9 @@ class LibraryAlbums(LibraryIndex):
         async with self._lock:
             album = self._require_album(album_id)
             if image_id is not None and image_id not in album.image_ids:
-                raise LibraryError(f"Image {image_id} is not in album {album_id}")
+                raise LibraryError(
+                    f"Image {image_id} is not in album {album_id}", "image_not_in_album"
+                )
             async with self._rollback():
                 self._albums[album_id] = replace(album, cover_image_id=image_id)
                 self._refresh_covers()

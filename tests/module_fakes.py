@@ -146,6 +146,9 @@ class FakeQueue:
     def current(self) -> None:
         return None
 
+    def show_until(self) -> None:
+        return None
+
     def temporary(self) -> None:
         return None
 

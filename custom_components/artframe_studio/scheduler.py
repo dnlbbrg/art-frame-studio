@@ -301,7 +301,9 @@ class RotationScheduler(
         """Switch a rotation on or off; enabling re-checks budget and rules, off never fails."""
         rotation = self._rotations.get(rotation_id)
         if rotation is None:
-            raise ServiceValidationError(f"Rotation {rotation_id} not found")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="rotation_not_found"
+            )
         await self.upsert(replace(rotation, enabled=enabled), check_rules=enabled)
 
     # ---------------------------------------------------------------- helpers

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -14,8 +15,11 @@ import pytest
 from pytest_homeassistant.common import MockUser, async_capture_events
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.artframe_studio.api.limiter import RequestLimiter
 from custom_components.artframe_studio.const import EVENT_SEND_HELD, PRIORITY_MANUAL
 from custom_components.artframe_studio.library import Library
+from custom_components.artframe_studio.models import Delivery
+from custom_components.artframe_studio.scheduler import RotationScheduler
 from custom_components.artframe_studio.sleep import SleepManager
 
 from .fakes import pattern
@@ -27,6 +31,7 @@ from .frame_sync_support import (  # noqa: F401
     frame_pauses,
     imports,
 )
+from .scheduler_combinations_support import MatrixQueue
 from .services_support import (
     GEN2,
     _call,
@@ -177,3 +182,51 @@ async def test_restore_after_temporary_show_always_runs(
     result = await _show(hass, "restore", {})
     assert spy.queues[GEN2].restored == 1
     assert "held" not in result
+
+
+class _HistoryQueue(MatrixQueue):
+    """A queue whose sends stay in the history, as those of the real queue do."""
+
+    async def submit(self, image_id: str, **kw: Any) -> Delivery:
+        delivery = await super().submit(image_id, **kw)
+        if kw.get("temporary_seconds"):
+            delivery = replace(delivery, temporary_seconds=kw["temporary_seconds"])
+        self._history.append(delivery)
+        return delivery
+
+    async def async_unload(self) -> None:
+        """The entry unloads its queues at the end of the test."""
+
+
+async def test_hand_send_after_a_kept_picture_wins(
+    hass: HomeAssistant,
+    entry,
+    spy,
+    away: SleepManager,
+    hass_admin_user: MockUser,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    library = entry.runtime_data.library
+    queue = entry.runtime_data.queues[GEN2] = _HistoryQueue(GEN2)
+    scheduler = RotationScheduler(
+        hass,
+        Store(hass, 1, "artframe_studio.rotations_kept"),
+        {GEN2: queue},
+        library,
+        RequestLimiter(hass, 5000),
+        FakePlaces(),
+        sleep=away,
+    )
+    kept = await library.add(png(), title="a", source="upload")
+    hand = await library.add(png((10, 200, 10)), title="b", source="upload")
+    await scheduler.tick()  # the frame falls asleep: nobody is home
+    await _show(hass, "show_image", {"image_id": kept.id})
+    freezer.tick(timedelta(minutes=1))
+    context = Context(user_id=hass_admin_user.id)
+    await _show(hass, "show_image", {"image_id": hand.id}, context=context)
+    hass.states.async_set("person.kim", "home")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    freezer.tick(timedelta(minutes=1))
+    await scheduler.tick()
+    assert [s["image_id"] for s in queue.submitted] == [hand.id]
+    assert await away.take_kept(GEN2) is None

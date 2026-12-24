@@ -1,5 +1,5 @@
 /** How a live or own upsert changes one cached page set of the library (see `Store.applyLibrary`). */
-import type { CommandMap, ImageEntry } from "../api/contract";
+import type { Album, CommandMap, ImageEntry } from "../api/contract";
 import { frameOnly } from "./frame-copies";
 import type { Transport } from "./transport";
 
@@ -160,4 +160,14 @@ export async function fetchLoaded(api: Transport, cache: LibraryCache): Promise<
     return null;
   }
   return { images, cursor, total };
+}
+
+/**
+ * The albums after a refused rename: only that name goes back, and only while nobody else has renamed the album. `before`
+ * as a whole would undo what arrived from elsewhere meanwhile.
+ */
+export function renameUndone(albums: Album[], before: readonly Album[], id: string, tried: string | undefined): Album[] {
+  const old = before.find((a) => a.id === id)?.name;
+  if (tried === undefined || old === undefined) return albums;
+  return albums.map((a) => (a.id === id && a.name === tried ? { ...a, name: old } : a));
 }

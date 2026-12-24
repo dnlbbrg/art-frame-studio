@@ -66,6 +66,8 @@ describe("the studio inside the library says when its image is gone", () => {
     expect(studioOf(view)).not.toBeNull();
     await store.actions.trashImages([id]);
     await store.actions.purgeImages([id]);
+    // the backend pushes this after a purge, the mock does not; without it the store keeps the copy it fetched
+    store["applyLibrary"]("deleted", [], [{ id }]);
     await store.loadLibrary({ view: "trash" });
     await settle(view);
     const studio = studioOf(view)!;

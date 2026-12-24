@@ -179,7 +179,7 @@ const S = [
     ["light"],
     "de",
     async (p) => {
-      await p.locator("lib-viewer .bar af-menu af-button").click();
+      await p.locator("lib-viewer .bar af-menu af-icon-button").click();
       await sleep(p, 600);
     },
   ],
@@ -613,7 +613,7 @@ const S = [
     async (p) => {
       await p.getByText("Papierkorb leeren").first().click({ force: true });
       await sleep(p, 600);
-      await p.locator("af-confirm af-button[variant=destructive]").first().click({ force: true });
+      await p.locator("af-confirm af-hold-button").first().click({ force: true, delay: 1600 });
       await sleep(p, 900);
       if (await p.locator("lib-grid .cell").count()) throw new Error("trash still shows pictures after emptying");
     },

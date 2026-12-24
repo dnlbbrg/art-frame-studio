@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { dialScale } from "../../src/editor/controls";
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Dial, dialScale, type DialOptions, type Env } from "../../src/editor/controls";
 
 const signed = { min: -100, max: 100, ppu: () => 5, ticks: { minor: 5, mid: 10, major: 50 } };
 const floor = { min: 0, max: 100, ppu: () => 3, ticks: { minor: 5, mid: 25, major: 50 } };
@@ -41,5 +42,51 @@ describe("dial scale", () => {
     const s = dialScale(signed, 300, 0);
     expect(s.ppu).toBeCloseTo((150 - 56) / 50);
     expect(s.cx).toBe(150);
+  });
+});
+
+/** The figures a dial writes under its ruler, as [left, right, text], with 6 px per character. */
+function figures(width: number, o: Pick<DialOptions, "min" | "max" | "ticks">): [number, number, string][] {
+  const out: [number, number, string][] = [];
+  const ctx = new Proxy(
+    {
+      measureText: (s: string) => ({ width: s.length * 6 }),
+      fillText: (s: string, x: number) => out.push([x - s.length * 3, x + s.length * 3, s]),
+      createLinearGradient: () => ({ addColorStop: () => undefined }),
+    } as Record<string, unknown>,
+    { get: (t, k: string) => t[k] ?? (() => undefined), set: () => true },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  const el = document.createElement("div");
+  Object.defineProperties(el, { clientWidth: { value: width }, clientHeight: { value: 48 } });
+  new Dial(el, { ...o, label: "Zoom", step: 1, ppu: () => 2, fig: (u) => `${u} %`, get: () => o.min, set: () => undefined }, {} as Env);
+  return out;
+}
+
+describe("dial figures", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  const stub = (): void => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(): void {}
+      },
+    );
+  };
+
+  it.each([268, 304, 536])("never run into one another on a long zoom ruler %i px wide", (width) => {
+    stub();
+    const drawn = figures(width, { min: 100, max: 1000, ticks: zoom.ticks });
+    expect(drawn.length).toBeGreaterThan(2);
+    expect(drawn[0]![2]).toBe("100 %");
+    drawn.slice(1).forEach(([left], i) => expect(left - drawn[i]![1]).toBeGreaterThanOrEqual(6));
+  });
+
+  it("numbers every major tick where there is room", () => {
+    stub();
+    expect(figures(304, zoom).map((f) => f[2])).toEqual(["100 %", "200 %", "300 %", "400 %"]);
   });
 });

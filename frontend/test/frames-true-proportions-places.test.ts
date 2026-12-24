@@ -169,7 +169,7 @@ describe("the editor stage draws each target's frame in true proportions", () =>
   it("the stage frame is af-frame with its window masked open, never a fixed bezel", () => {
     const dir = join(__dirname, "../src/editor");
     const engine = readFileSync(join(dir, "engine.ts"), "utf8");
-    expect(engine).toMatch(/<af-frame class="bezel" id="bezel"/);
+    expect(readFileSync(join(dir, "markup.ts"), "utf8")).toMatch(/<af-frame class="bezel" id="bezel"/);
     expect(engine).not.toMatch(/BEZEL_CM/);
     const css = readFlatCss(dir, "studio.css");
     expect(css).toMatch(/\.bezel \{[^}]*mask: [^;]*var\(--_hole-w, 0\) var\(--_hole-h, 0\)[^;]*exclude/);

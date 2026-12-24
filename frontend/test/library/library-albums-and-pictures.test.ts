@@ -202,7 +202,7 @@ describe("album cover from the selection", () => {
     actions(view)!.dispatchEvent(new CustomEvent("af-select", { detail: { id: "cover" } }));
     await settle(view);
     expect(rename).toHaveBeenCalledWith("album-natur", { cover_image_id: first });
-    expect(toast.mock.calls.at(-1)).toEqual(["Das hat nicht geklappt: Netzwerkfehler", { tone: "red" }]);
+    expect(toast.mock.calls.at(-1)).toEqual(["Das hat nicht geklappt: Unerwarteter Fehler. Genaueres steht im Protokoll von Home Assistant.", { tone: "red" }]);
   });
 });
 
@@ -297,7 +297,7 @@ describe("picture viewer actions", () => {
     update.mockRejectedValueOnce(new Error("Netzwerkfehler"));
     fire("lib-rename", { id: viewer.image.id, title: "Am Seeufer" });
     await new Promise((r) => setTimeout(r, 10));
-    expect(toast.mock.calls.at(-1)).toEqual(["Das hat nicht geklappt: Netzwerkfehler", { tone: "red" }]);
+    expect(toast.mock.calls.at(-1)).toEqual(["Das hat nicht geklappt: Unerwarteter Fehler. Genaueres steht im Protokoll von Home Assistant.", { tone: "red" }]);
   });
 
   it("moves the picture to the trash from the more menu, closes the viewer and offers undo", async () => {
@@ -328,7 +328,7 @@ describe("picture viewer actions", () => {
     update.mockRejectedValueOnce(new Error("Netzwerkfehler"));
     fire("lib-album-remove", { id: viewer.image.id, album: "album-natur" });
     await new Promise((r) => setTimeout(r, 10));
-    expect(toast.mock.calls.at(-1)).toEqual(["Das hat nicht geklappt: Netzwerkfehler", { tone: "red" }]);
+    expect(toast.mock.calls.at(-1)).toEqual(["Das hat nicht geklappt: Unerwarteter Fehler. Genaueres steht im Protokoll von Home Assistant.", { tone: "red" }]);
   });
 });
 

@@ -36,6 +36,15 @@ export function ancestors(el: Element | null): ParentNode[] {
 }
 
 /**
+ * Sends `name` to whoever listens above `from`. A removed element reaches nobody any more: then it goes out
+ * from the nearest of its former ancestors (`path`, as they were) that is still in the document.
+ */
+export function report(from: Element, path: readonly ParentNode[], name: string, detail: number): void {
+  const at = from.isConnected ? from : (path.find((n) => (n as Node).isConnected) ?? from);
+  at.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+}
+
+/**
  * Resolves once the newest animation of `el` runs on screen: its start waits for the compositor
  * (`ready`, later than the next frame on a busy device), then one more frame is drawn with it.
  */

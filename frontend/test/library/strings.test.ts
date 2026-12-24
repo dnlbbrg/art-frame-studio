@@ -5,6 +5,7 @@ import { dictionaries } from "../../src/i18n";
 import "../../src/views/library/strings";
 import "../../src/views/library/album-upload";
 import "../../src/views/library/load-strings";
+import "../../src/views/library/note-strings";
 import "../../src/views/library/trash-outcome";
 
 const DIR = join(__dirname, "../../src/views/library");

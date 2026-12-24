@@ -1,5 +1,6 @@
-import type { Place, Rotation, RotationDraft, Usage } from "../../api/contract";
-import { budgetLevel, CALLS_PER_CHANGE, callsPerDay, DAY_MIN, isRunning, type BudgetLevel, minutesOf, MIN_INTERVAL, plannedChanges, targetFrameIds, weekdayOf } from "./logic";
+import type { Place, Rotation, RotationDraft, RotationPreview, Usage } from "../../api/contract";
+import { homeDay, homeInstant, untilMidnight } from "../../i18n";
+import { budgetLevel, callsPerChange, callsPerDay, DAY_MIN, isRunning, type BudgetLevel, minutesOf, MIN_INTERVAL, plannedChanges, targetFrameIds, WEEK, weekdayOf } from "./logic";
 
 /** Requests planned at a minute of today on top of the observed pace (negative when a change saves requests). */
 export interface PlannedLoad {
@@ -17,7 +18,7 @@ export function runOutTime(used: number, share: number, now: Date, extra: Planne
   if (used <= 0 || elapsed <= 0 || share <= 0) return null;
   if (used >= share) return now;
   const rate = used / elapsed;
-  const at = (minute: number): Date => new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, Math.round(minute));
+  const at = (minute: number): Date => homeInstant(homeDay(now), Math.round(minute));
   let level = used;
   let from = elapsed;
   const steps = extra.filter((e) => e.at > elapsed).sort((a, b) => a.at - b.at);
@@ -31,9 +32,9 @@ export function runOutTime(used: number, share: number, now: Date, extra: Planne
   return null;
 }
 
-/** Minutes left until local midnight. */
+/** Minutes left until Home Assistant's midnight. */
 export function minutesToMidnight(now: Date): number {
-  return DAY_MIN - minutesOf(now);
+  return Math.ceil(untilMidnight(now) / 60_000);
 }
 
 export interface Projection {
@@ -77,8 +78,8 @@ export interface EditorBudgetInput {
   draft: RotationDraft;
   /** The saved version of the draft, null for a new schedule. */
   editing: Rotation | null;
-  /** The backend's estimate of all schedules per day with the draft (`rotation/preview_usage`), if any. */
-  preview?: number | null;
+  /** What the backend says of the draft (`rotation/preview_usage`), if it has answered. */
+  preview?: (Pick<RotationPreview, "projected"> & Partial<Pick<RotationPreview, "limit" | "per_interval">>) | null;
 }
 
 export interface EditorBudget {
@@ -88,13 +89,33 @@ export interface EditorBudget {
   forecast: number;
   /** The meter's fills, summing to the forecast: used so far, the rest of the day, what this draft adds today. */
   fills: { used: number; others: number; mine: number };
-  /** This schedule's own cost on an average day. */
+  /** This schedule's own cost a day: the backend's figure, else the panel's estimate. */
   mine: number;
+  /** What the budget leaves for this schedule. */
+  free: number;
   level: BudgetLevel;
   /** When the share runs out today, when it does. */
   runOut: Date | null;
-  /** Saving is blocked: the draft itself pushes the day past the share. */
+  /** Saving is blocked: the draft itself pushes the day past the share, or the backend would refuse it. */
   blocked: boolean;
+}
+
+const framesOf = (input: EditorBudgetInput, r: Pick<Rotation, "target_type" | "target_id">): number => Math.max(1, targetFrameIds(r, input.places, input.rotations).length);
+
+/**
+ * What the backend's `upsert` leaves for the draft when it would refuse it: every slideshow at its busiest day passes the
+ * share minus the reserve, and the draft asks for more than what is saved. Null when it would take the draft, or has not answered.
+ */
+function refusedFree(input: EditorBudgetInput): number | null {
+  const { draft, editing, preview } = input;
+  const row = preview?.per_interval?.find((c) => c.minutes === draft.interval_minutes);
+  if (!row || preview?.limit === undefined || !isRunning(draft) || row.projected <= preview.limit) return null;
+  if (editing && isRunning(editing)) {
+    const plan = (r: RotationDraft): string => JSON.stringify([r.target_type, r.target_id, r.source, r.outside, r.rules]);
+    const saved = Math.max(...WEEK.map((d) => plannedChanges(editing, d).length)) * framesOf(input, editing) * callsPerChange(editing);
+    if (plan(draft) === plan(editing) ? draft.interval_minutes >= editing.interval_minutes : row.requests_per_day <= saved) return null;
+  }
+  return Math.max(0, preview.limit - (row.projected - row.requests_per_day));
 }
 
 /**
@@ -102,58 +123,69 @@ export interface EditorBudget {
  * system 5.10). With a pace (requests already counted and a backend projection) the forecast is
  * today's pace plus the changes this draft still adds today, the saved version's changes taken out.
  * Without a pace (no request yet today, or the backend sent no projection) it is the plan: what is
- * used plus every schedule's cost of a whole day.
+ * used plus every schedule's cost of a whole day. Whatever today looks like, a draft the backend refuses is blocked.
  */
 export function editorBudget(input: EditorBudgetInput, now: Date): EditorBudget {
-  const { usage, places, draft, editing } = input;
+  const { usage, draft, editing } = input;
   const used = usage.used_today;
   const share = usage.share;
-  const frames = (r: Pick<Rotation, "target_type" | "target_id">): number => Math.max(1, targetFrameIds(r, places, input.rotations).length);
-  const mine = callsPerDay(draft as Rotation, frames(draft));
+  const frames = (r: Pick<Rotation, "target_type" | "target_id">): number => framesOf(input, r);
+  const row = input.preview?.per_interval?.find((c) => c.minutes === draft.interval_minutes);
+  const mine = row?.requests_per_day ?? callsPerDay(draft as Rotation, frames(draft));
+  const refused = refusedFree(input);
+  const free = (others: number): number => Math.min(refused ?? Infinity, Math.max(0, share - used - others));
   const today = weekdayOf(now);
   const from = minutesOf(now);
   const restOfToday = (r: Rotation, sign: number): PlannedLoad[] =>
     plannedChanges(r, today)
       .filter((c) => c.at > from)
-      .map((c) => ({ at: c.at, calls: sign * frames(r) * CALLS_PER_CHANGE }));
+      .map((c) => ({ at: c.at, calls: sign * frames(r) * callsPerChange(r) }));
   const extra = [...(isRunning(draft) ? restOfToday(draft as Rotation, 1) : []), ...(editing && isRunning(editing) ? restOfToday(editing, -1) : [])];
   const delta = extra.reduce((sum, e) => sum + e.calls, 0);
   const pace = projection(used, share, usage.projected === null ? null : Math.max(used, usage.projected) + delta, now, extra);
   if (pace) {
     const raw = Math.max(used, Math.max(used, usage.projected ?? 0) + delta);
     const own = Math.max(0, delta);
-    const level = budgetLevel(raw, share);
+    const level = refused === null ? budgetLevel(raw, share) : "over";
+    const others = Math.max(0, raw - used - own);
     return {
       used,
       share,
       forecast: pace.value,
-      fills: { used, others: Math.max(0, raw - used - own), mine: own },
+      fills: { used, others, mine: own },
       mine,
+      free: free(others),
       level,
       runOut: pace.runOut,
-      blocked: level === "over" && delta > 0,
+      blocked: refused !== null || (level === "over" && delta > 0),
     };
   }
   const others = input.rotations.filter((r) => isRunning(r) && r.id !== editing?.id).reduce((sum, r) => sum + callsPerDay(r, frames(r)), 0);
   const own = isRunning(draft) ? mine : 0;
-  const raw = Math.max(used + others + own, used + (input.preview ?? 0));
-  const level = budgetLevel(raw, share);
+  const raw = Math.max(used + others + own, used + ((isRunning(draft) ? row?.projected : undefined) ?? input.preview?.projected ?? 0));
+  const level = refused === null ? budgetLevel(raw, share) : "over";
   return {
     used,
     share,
     forecast: roundForecast(raw, share),
     fills: { used, others: raw - used - own, mine: own },
     mine,
+    free: free(raw - used - own),
     level,
     runOut: null,
-    blocked: level === "over" && own > 0,
+    blocked: refused !== null || (level === "over" && own > 0),
   };
 }
 
-/** Smallest interval (steps of 5 min, at least `floor`) at which the draft no longer blocks saving, or null. */
+/**
+ * Smallest interval at which the draft no longer blocks saving, or null: in steps of 5 min from `floor`, or one of the
+ * intervals the backend priced when it is the one that refuses.
+ */
 export function fittingIntervalFor(input: EditorBudgetInput, now: Date, floor = MIN_INTERVAL): number | null {
-  for (let m = Math.max(floor, MIN_INTERVAL); m <= DAY_MIN; m += 5) {
-    if (!editorBudget({ ...input, preview: null, draft: { ...input.draft, interval_minutes: m } }, now).blocked) return m;
-  }
-  return null;
+  const from = Math.max(floor, MIN_INTERVAL);
+  const priced = refusedFree(input) === null ? null : input.preview!.per_interval!.map((c) => c.minutes).sort((a, b) => a - b);
+  const steps = priced?.filter((m) => m >= from && m <= DAY_MIN) ?? Array.from({ length: Math.floor((DAY_MIN - from) / 5) + 1 }, (_, i) => from + i * 5);
+  // the total was asked for the draft's own interval: another one is known only by its row
+  const preview = input.preview && { ...input.preview, projected: 0 };
+  return steps.find((m) => !editorBudget({ ...input, preview, draft: { ...input.draft, interval_minutes: m } }, now).blocked) ?? null;
 }

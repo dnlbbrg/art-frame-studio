@@ -15,6 +15,7 @@ import { Store, storeContext } from "../src/data/store";
 import { setLanguage } from "../src/i18n";
 import { atWallScale, wallScale } from "../src/views/wall/geometry";
 import type { AfViewWall } from "../src/views/wall/wall-view";
+import { PanelError } from "../src/data/transport";
 
 class FakeResizeObserver {
   observe(): void {}
@@ -98,7 +99,7 @@ function failPlaces(store: Store): (reason: string) => void {
   const transport = transportOf(store);
   const call = transport.call.bind(transport);
   let reason = "";
-  transport.call = (type, payload) => (reason && type.startsWith("artframe_studio/place/") ? Promise.reject(new Error(reason)) : call(type, payload));
+  transport.call = (type, payload) => (reason && type.startsWith("artframe_studio/place/") ? Promise.reject(new PanelError(reason, "x")) : call(type, payload));
   return (next) => void (reason = next);
 }
 const placeCalls = (store: Store): string[] => {
@@ -196,8 +197,6 @@ describe("a save that fails keeps the edits", () => {
     const before = await nudgeFirst(view);
     reason("offline");
     inner(view).onMore(new CustomEvent("af-select", { detail: { id: "delete" } }));
-    await settle(view);
-    root(view).querySelector("af-confirm")!.dispatchEvent(new CustomEvent("af-confirm"));
     await settle(view);
     expect(inner(view).editing).toBe(true);
     expect(inner(view).dirty).toBe(true);
@@ -348,16 +347,20 @@ describe("a rename or delete dialog keeps its wall", () => {
     expect(store.place(second!.id)!.name).toBe(second!.name);
   });
 
-  it("deletes the wall it asked about when another wall is shown meanwhile", async () => {
+  it("deletes the wall whose menu was held when another wall is shown meanwhile", async () => {
     const { view, store, navigated } = await mount();
     const [first, second] = sorted(store);
-    await open(view, "delete");
+    let go = (): void => undefined;
+    const real = store.actions.deletePlace;
+    vi.spyOn(store.actions, "deletePlace").mockImplementation(async (id) => {
+      await new Promise<void>((ok) => (go = ok));
+      return real(id);
+    });
+    inner(view).onMore(new CustomEvent("af-select", { detail: { id: "delete" } }));
     route(view, second!.id);
     await settle(view, 8);
-    const confirm = root(view).querySelector("af-confirm")!;
-    expect(confirm.getAttribute("heading")).toBe(`${first!.name} löschen?`);
-    confirm.dispatchEvent(new CustomEvent("af-confirm"));
-    await settle(view);
+    go();
+    await settle(view, 8);
     expect(store.place(first!.id)).toBeUndefined();
     expect(store.place(second!.id)).toBeDefined();
     expect(navigated).toEqual([]);

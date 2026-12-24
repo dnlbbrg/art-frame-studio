@@ -251,7 +251,7 @@ export class AfWeekStrip extends AfElement {
 
   override render(): TemplateResult | typeof nothing {
     if (this.history.length === 0) return nothing;
-    const fmt = dateFormat(dateLocale(), { weekday: "short" });
+    const fmt = dateFormat(dateLocale(), { weekday: "short", timeZone: "UTC" });
     // the backend history holds finished days, so only an entry dated today may look like today
     const today = this.today || localDay(new Date());
     const active = this.scrub.active;
@@ -277,7 +277,7 @@ export class AfWeekStrip extends AfElement {
         ${this.history.map((h, i) => {
           const f = h.share > 0 ? h.used / h.share : 0;
           const level = f >= 1 ? "over" : f >= 0.85 ? "tight" : "";
-          const day = fmt.format(new Date(`${h.day}T12:00:00`)).replace(".", "");
+          const day = fmt.format(Date.parse(h.day)).replace(".", "");
           return html`<div class="d ${h.day === today ? "today" : ""} ${level} ${i === active ? "on" : ""}">
             <span>${day}</span>
             <span class="bar"><i style="transform:scaleX(${Math.min(1, f)})"></i></span>

@@ -4,6 +4,7 @@
  */
 import type { Album, FrameSleep, Rotation } from "../../api/contract";
 import { t } from "../../i18n";
+import { slideshowTitle } from "../schedules/editor-source";
 import { rowWhen, type WhenContext, type WhenKind } from "../schedules/row-when";
 import "../schedules/strings";
 import { effectiveRotation, showsMeta, type Shows } from "./shows-logic";
@@ -19,9 +20,6 @@ export function sideBySide(shows: Shows): Rotation[] | null {
   if (shows.kind === "several" || (shows.kind === "wall" && shows.rotations.length > 1)) return shows.rotations;
   return null;
 }
-
-/** The name a slideshow goes by: its own, else its album's. */
-const slideshowName = (r: Rotation, albums: readonly Album[]): string => r.name || albums.find((a) => a.id === r.album_id)?.name || t("sched.row.noAlbum");
 
 interface StateInput {
   shows: Shows;
@@ -41,7 +39,7 @@ interface StateInput {
 export function stateLines(i: StateInput): string[] {
   const { ctx } = i;
   const many = sideBySide(i.shows);
-  if (many) return many.filter((r) => r.mode === "rotate").map((r) => t("shows.stateOf", { name: slideshowName(r, i.albums), state: rowWhen(ctx, r, i.deviceId).text }));
+  if (many) return many.filter((r) => r.mode === "rotate").map((r) => t("shows.stateOf", { name: slideshowTitle(r, i.albums) || t("sched.row.noAlbum"), state: rowWhen(ctx, r, i.deviceId).text }));
   const r = effectiveRotation(i.shows);
   if (!r || !r.enabled || r.mode !== "rotate") return [];
   const when = rowWhen(ctx, r, i.deviceId);

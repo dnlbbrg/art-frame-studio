@@ -16,6 +16,13 @@ const tokens = readFileSync(join(import.meta.dirname, "../src/styles/tokens.css"
 
 type Internals = { save: string; enterEdit: () => Promise<void> };
 
+describe("the wall width on a phone", () => {
+  it("keeps its whole label: the stepper goes on the next line instead", () => {
+    expect(css).toMatch(/:host\(\[size="narrow"\]\) \.scale \{[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/:host\(\[size="narrow"\]\) \.scale-label \{[^}]*white-space: normal/);
+  });
+});
+
 describe("the edit row", () => {
   it("keeps a slot for the save status whether it shows or not, as wide as its usual words", async () => {
     const { view } = await mount("default", "wide");

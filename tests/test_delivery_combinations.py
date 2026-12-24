@@ -81,7 +81,7 @@ def a_cancels(new_priority: int, new_source: str, queued_source: str) -> bool:
 
 
 class TokenModel:
-    """The timer starts at confirmation, one token per frame, newer manual invalidates."""
+    """The timer starts at confirmation, one token, a newer picture for good invalidates."""
 
     def __init__(self) -> None:
         self.image: str | None = None
@@ -100,7 +100,7 @@ class TokenModel:
             if self.image is not None:
                 self.due = d.updated_at + timedelta(seconds=d.temporary_seconds)
                 self.armed_by = d.id
-        elif d.priority >= 10 or d.source == "restore":
+        elif d.priority >= 10 or d.source != "schedule":
             self.image = self.due = self.armed_by = None
         self.previous = d.image_id
         self.last_shown = d.id

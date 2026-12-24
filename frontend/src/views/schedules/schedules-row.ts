@@ -8,6 +8,7 @@ import { live } from "lit/directives/live.js";
 import type { Album, Rotation } from "../../api/contract";
 import "../../components/af-button";
 import "../../components/af-help";
+import "../../components/af-icon";
 import "../../components/af-icon-button";
 import "../../components/af-list-item";
 import "../../components/af-menu";
@@ -19,6 +20,7 @@ import { showsFact, showsSentence } from "../frames/shows-logic";
 import { loadNames, NO_NAMES, whenWords } from "../frames/shows-when";
 import type { ConditionNames } from "./conditions-logic";
 import { joinNames, placeLine } from "./describe";
+import { slideshowTitle } from "./editor-source";
 import { ownFrameIds, targetFrameIds } from "./logic";
 import { brokenConditions, rowWhen, type WhenContext } from "./row-when";
 import { rowLine } from "./slideshow-sentence";
@@ -102,19 +104,26 @@ function timeNotes(ctx: RowContext, r: Rotation): TemplateResult[] {
   return r.ended ? [...never, ctx.notice("neutral", t("row.endedNote"), edit, "help.schedules.when")] : never;
 }
 
-/** The row of one slideshow; the enabled switch keeps its busy and error marks (`SaveMarks`) exactly. */
+/** The picture of the row: the album's cover, else the glyph of the source that has none. */
+function lead(ctx: RowContext, r: Rotation): TemplateResult {
+  if (r.source === "albums") return ctx.cover(ctx.store.album(r.album_id));
+  return html`<span class="cover bare" slot="leading"><af-icon name=${r.source === "frame" ? "frames" : "library"}></af-icon></span>`;
+}
+
+/** The row of one slideshow (one that is off has no switch: there is nothing to pause); the enabled switch keeps its busy and error marks (`SaveMarks`) exactly. */
 export function renderRotationRow(ctx: RowContext, r: Rotation): TemplateResult {
   const s = ctx.store;
   const admin = s.state.isAdmin;
-  const album = s.album(r.album_id);
-  const name = r.name || album?.name || "";
+  const title = slideshowTitle(r, s.state.albums) || t("sched.row.noAlbum");
+  const still = r.mode === "static";
   const { text: run, cls: runCls } = rowWhen(ctx, r);
   const targets = r.target_type === "frame" ? [s.frameName(r.target_id)] : [s.place(r.target_id)?.name ?? ""].filter(Boolean);
-  const notes = [...ctx.notices(r), ...timeNotes(ctx, r)];
+  // a slideshow that is off waits for nothing and has nothing to resume
+  const notes = still ? [] : [...ctx.notices(r), ...timeNotes(ctx, r)];
   return html`<div class="row ${r.enabled ? "" : "off"}" data-id=${r.id} role="listitem">
     <af-list-item class="main" ?selected=${ctx.selected === r.id} @af-activate=${() => (admin ? ctx.go(`/schedules/${r.id}`) : ctx.select(r.id))}>
-      ${ctx.cover(album)}
-      <b>${r.name || album?.name || t("sched.row.noAlbum")}</b>
+      ${lead(ctx, r)}
+      <b>${title}</b>
       <span slot="meta" class="lines">
         <span class="sum">${lineOne(ctx, r)}</span>
         <span class="targets">${lineTwo(ctx, r, targets)}</span>
@@ -125,9 +134,13 @@ export function renderRotationRow(ctx: RowContext, r: Rotation): TemplateResult 
     <div class="run ${runCls}">${run}</div>
     ${
       admin
-        ? html`<af-switch .checked=${live(r.enabled)} ?busy=${ctx.busy(r.id)} ?error=${ctx.failed(r.id)} @af-change=${(e: CustomEvent<boolean>) => ctx.toggle(r, e.detail)}
-              ><span class="sr-only">${t("sched.row.enable", { name })}</span></af-switch
-            >
+        ? html`${
+              still
+                ? html`<span></span>`
+                : html`<af-switch .checked=${live(r.enabled)} ?busy=${ctx.busy(r.id)} ?error=${ctx.failed(r.id)} @af-change=${(e: CustomEvent<boolean>) => ctx.toggle(r, e.detail)}
+                    ><span class="sr-only">${t("sched.row.enable", { name: title })}</span></af-switch
+                  >`
+            }
             <af-menu
               label=${t("action.more")}
               .items=${[

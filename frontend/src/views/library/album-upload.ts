@@ -3,10 +3,12 @@
  * the file drag over the page and onto a rail row, and the notices a finished upload leaves.
  * Importing this module registers its copy in the shared dictionaries.
  */
+import { ContextEvent } from "@lit/context";
 import { html, nothing, type TemplateResult } from "lit";
 import type { Album, FrameEntry, ImageEntry } from "../../api/contract";
 import type { MenuItem } from "../../components/af-menu";
-import type { Store } from "../../data/store";
+import { storeContext, type Store } from "../../data/store";
+import { droppedFiles } from "../../data/upload-files";
 import { rejectionReason } from "../../data/upload-errors";
 import { dictionaries, t } from "../../i18n";
 import { rejectionHelp } from "./guide-help";
@@ -102,25 +104,68 @@ export function runToasts(store: Pick<Store, "toast">, run: RunOutcome, arrived:
 }
 
 /**
- * The rejected files of the last run, under a danger rule, each with its own reason; of its `total` files `arrived` got through.
- * Only rejections without a tile: a failure that can be tried again keeps its tile and is not listed twice.
+ * What became of the files of the last upload run, kept by job: a dismissed tile still counts. A file held already
+ * on the first try is left out of the count, one held on a later try stays in it without being missing.
  */
-export function rejectedNotice(jobs: readonly UploadJob[], run: { total: number; arrived: number } | null, narrow: boolean, again: () => void): TemplateResult | typeof nothing {
-  const bad = jobs.filter((j) => j.state === "error" && j.problem && j.problem.code !== "aborted" && finalRejection(j));
+export class RunTally {
+  private readonly files = new Map<number, "pending" | "missing" | "arrived" | "held">();
+
+  /** Before files are queued: they start a new count (true) unless others of the last one are still under way. */
+  open(): boolean {
+    if ([...this.files.values()].includes("pending")) return false;
+    this.files.clear();
+    return true;
+  }
+
+  add(jobs: readonly UploadJob[]): void {
+    for (const j of jobs) this.files.set(j.id, j.state === "error" ? "missing" : "pending");
+  }
+
+  /** A job is over. One of no counted run joins when the notice has to name it. */
+  note(job: UploadJob): void {
+    const was = this.files.get(job.id);
+    if (was === undefined && !(job.state === "error" && finalRejection(job))) return;
+    if (job.state === "done") this.files.set(job.id, "arrived");
+    else if (job.state === "error") this.files.set(job.id, "missing");
+    else if (was !== "missing") this.files.delete(job.id);
+    else if (job.state === "duplicate") this.files.set(job.id, "held");
+  }
+
+  counts(): RunCounts {
+    const fates = [...this.files.values()];
+    return { total: fates.length, failed: fates.filter((f) => f === "missing").length, arrived: fates.filter((f) => f === "arrived").length };
+  }
+}
+
+export interface RunCounts {
+  total: number;
+  failed: number;
+  arrived: number;
+}
+
+/**
+ * The rejected files of the last run, under a danger rule, each with its own reason; of its `total` files `arrived` got through.
+ * The heading counts every file that has not arrived; the list names only rejections without a tile: a failure that can be
+ * tried again keeps its tile and is not listed twice. A phone lists that one too: its tile is too small for the whole
+ * reason, and there is no hover to read the rest.
+ */
+export function rejectedNotice(jobs: readonly UploadJob[], run: RunCounts | null, narrow: boolean, again: () => void): TemplateResult | typeof nothing {
+  const bad = jobs.filter((j) => j.state === "error" && j.problem && j.problem.code !== "aborted" && (narrow || finalRejection(j)));
   if (!run || !bad.length) return nothing;
-  const { total, arrived } = run;
-  const action = html`<af-button size="sm" icon="upload" @click=${again}>${t("lib.upload.rejectedAction")}</af-button>`;
-  const text = t("lib.upload.rejected", { failed: bad.length, total, n: total });
+  const { total, failed, arrived } = run;
+  // other files and the guide answer a refusal, not a failure that can be tried again on its tile
+  const refused = bad.filter(finalRejection);
+  const action = refused.length ? html`<af-button size="sm" icon="upload" @click=${again}>${t("lib.upload.rejectedAction")}</af-button>` : nothing;
+  const text = t("lib.upload.rejected", { failed, total, n: total });
   const detail = arrived > 0 ? t("lib.upload.rejectedText", { n: arrived }) : "";
   // one guide mark for the whole list, after the heading sentence: the reason of every file if they share one, else the formats
-  const topics = new Set(bad.map((j) => rejectionHelp(j.problem?.code)));
-  const help = topics.size === 1 ? [...topics][0]! : "help.library.formats";
+  const topics = new Set(refused.map((j) => rejectionHelp(j.problem?.code)));
+  const help = topics.size > 1 ? "help.library.formats" : ([...topics][0] ?? "");
   // a phone puts the action under the sentence: beside it the sentence would be squeezed to a few words
-  return html`<div class="rejected">
+  return html`<div class="rejected" style="overflow-wrap:anywhere">
     ${
       narrow
-        ? html`<af-notice rule tone="danger" text=${text} detail=${detail} help=${help}></af-notice>
-            <div class="act">${action}</div>`
+        ? html`<af-notice rule tone="danger" text=${text} detail=${detail} help=${help}></af-notice> ${refused.length ? html`<div class="act">${action}</div>` : nothing}`
         : html`<af-notice rule tone="danger" text=${text} detail=${detail} help=${help}>${action}</af-notice>`
     }
     ${bad.map((j) => html`<af-notice tone="danger" text=${j.fileName ?? j.title} detail=${rejectionReason(j.problem as Parameters<typeof rejectionReason>[0], j.fileName ?? "")}></af-notice>`)}
@@ -202,8 +247,12 @@ export class FileDrag {
     if (!this.over || !this.host.open()) return;
     e.preventDefault();
     const album = this.host.rail()?.fileTarget(e.composedPath()) ?? null;
+    // the panel's store, asked for from where the files landed (only while the event is on its way)
+    const target = e.composedPath()[0] as Element;
+    let store: Store | undefined;
+    target.dispatchEvent(new ContextEvent(storeContext, target, (s) => (store = s)));
     this.reset();
     this.host.changed();
-    this.host.take([...(e.dataTransfer?.files ?? [])], album);
+    void droppedFiles(e.dataTransfer).then((files) => (files.length ? this.host.take(files, album) : void store?.toast(t("toast.folderEmpty"))));
   };
 }

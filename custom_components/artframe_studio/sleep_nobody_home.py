@@ -82,7 +82,7 @@ class NobodyHomeMixin:
         self._covered = [str(d) for d in stored.get("device_ids", [])]
         self._persons = [str(p) for p in stored.get("persons", [])]
         self._kept = {
-            str(d): {"image_id": str(k["image_id"]), "fit": str(k["fit"])}
+            str(d): {key: str(k[key]) for key in ("image_id", "fit", "at") if key in k}
             for d, k in stored_dict(stored.get("kept"), "kept").items()
             if isinstance(k, dict) and "image_id" in k and "fit" in k
         }
@@ -111,6 +111,15 @@ class NobodyHomeMixin:
         """Return the covered frames, the counted persons and whether all of them are away."""
         return list(self._covered), list(self._persons), self._is_away(self._persons)
 
+    def keeps_picture(self, device_id: str) -> bool:
+        """Return True while a picture waits for someone to come home."""
+        return device_id in self._kept
+
+    def kept_at(self, device_id: str) -> datetime | None:
+        """Return when the waiting picture was kept, None without one or from an older version."""
+        at = self._kept.get(device_id, {}).get("at")
+        return datetime.fromisoformat(at) if at else None
+
     def alone(self, device_id: str, local: datetime) -> bool:
         """Return True while nobody home is the only reason the frame sleeps."""
         return {kind for kind, _ in self._active(device_id, local)} == {"nobody_home"}
@@ -137,7 +146,8 @@ class NobodyHomeMixin:
 
     async def keep_picture(self, device_id: str, image_id: str, fit: str) -> None:
         """Keep the newest picture an automation sent to a paused frame; an older one is dropped."""
-        self._kept[device_id] = {"image_id": image_id, "fit": fit}
+        at = dt_util.utcnow().isoformat()
+        self._kept[device_id] = {"image_id": image_id, "fit": fit, "at": at}
         await self._save()
 
     def repoint_image(self, old: str, new: str) -> None:
@@ -150,11 +160,19 @@ class NobodyHomeMixin:
         if changed:
             self._store.async_delay_save(self._data, 30)
 
-    async def take_kept(self, device_id: str) -> tuple[str, str] | None:
-        """Return and forget the kept picture of a frame as (image id, fit)."""
+    async def take_kept(
+        self, device_id: str, chosen: datetime | None = None
+    ) -> tuple[str, str] | None:
+        """Return and forget the kept picture of a frame as (image id, fit).
+
+        None also when a picture was sent to the frame for good (`chosen`) after it was kept:
+        the later one wins. A picture an older version stored has no time and is returned.
+        """
         if (kept := self._kept.pop(device_id, None)) is None:
             return None
         await self._save()
+        if chosen and "at" in kept and chosen >= datetime.fromisoformat(kept["at"]):
+            return None
         return kept["image_id"], kept["fit"]
 
     # ----------------------------------------------------------------- counters

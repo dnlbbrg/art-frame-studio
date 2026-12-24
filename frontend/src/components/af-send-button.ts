@@ -4,8 +4,9 @@ import { customElement } from "../define";
 import { t } from "../i18n";
 import { AfElement, baseStyles, emit } from "../styles/base";
 import "./af-icon";
-import "./af-spinner";
 import "./af-tooltip";
+import { busyLine, busyLineStyles } from "./busy-line";
+import { PendingController } from "./pending";
 
 export interface SendTarget {
   id: string;
@@ -27,7 +28,8 @@ export function glyphOf(targets: readonly SendTarget[]): SendGlyph {
 /**
  * The split send action: `[ glyph "An Büro links senden" │ ⌄ ]`. The main door sends, the
  * chevron door opens the "Senden an" list. The one filled button of a surface. The target is part of its
- * label and stays named while busy; only the name gives way when the room runs out.
+ * label and stays named while busy (a line runs along the button once that takes longer than 300 ms). When the room runs out the label takes a
+ * second line; a name (or, on the narrowest button, the fixed words) too long for its line is cut.
  * `targets` are the ticked frames. Fires `af-send` and `af-pick`; a blocked door swallows its click and
  * explains itself through `disabledReason` (tooltip, and `aria-describedby` for assistive tech).
  */
@@ -35,6 +37,7 @@ export function glyphOf(targets: readonly SendTarget[]): SendGlyph {
 export class AfSendButton extends AfElement {
   static override styles = [
     baseStyles,
+    busyLineStyles,
     css`
       :host {
         display: inline-flex;
@@ -76,6 +79,16 @@ export class AfSendButton extends AfElement {
       button:focus-visible {
         outline: none;
         box-shadow: inset 0 0 0 var(--af-rule-w) var(--af-surface-raised);
+      }
+      @media (pointer: coarse) {
+        /* both doors reach the 44 px target, upwards and downwards only */
+        button::after {
+          content: "";
+          position: absolute;
+          inset: 50% 0 auto;
+          height: max(100%, var(--af-target-min));
+          transform: translateY(-50%);
+        }
       }
       .main {
         flex: 1;
@@ -130,19 +143,39 @@ export class AfSendButton extends AfElement {
         opacity: var(--af-disabled-opacity);
         filter: grayscale(1);
       }
-      /* the resting and the busy label share one grid cell, so busy never changes the width */
+      /* the resting and the busy label share one grid cell, so busy never changes the width or the height */
       .cell {
         display: inline-grid;
+        grid-template-columns: minmax(0, 1fr);
         min-width: 0;
       }
+      /* two lines at most: the name keeps one of the fixed words beside it ("An Büro links" over "senden", "Send to"
+         over "Büro links"), and what is too long for its line is cut. Two lines fit the control's height */
       .cell > span {
         grid-area: 1 / 1;
-        display: flex;
-        align-items: center;
+        align-self: center;
         min-width: 0;
+        text-align: center;
+        white-space: normal;
+        line-height: calc(var(--af-lh-tight) * 1.2);
       }
       .cell > [data-off] {
         visibility: hidden;
+      }
+      /* a line of fixed words never leaves the button: where not even they fit, they are cut like the name */
+      .cell > span > .words {
+        display: inline-block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: top;
+        white-space: nowrap;
+      }
+      .head {
+        display: inline-flex;
+        max-width: 100%;
+        vertical-align: top;
+        white-space: nowrap;
       }
       .name {
         min-width: var(--af-space-4);
@@ -150,8 +183,7 @@ export class AfSendButton extends AfElement {
         text-overflow: ellipsis;
       }
       /* the fixed words never shrink: only the name gives way, so "An" cannot be overprinted by it */
-      .words {
-        display: inline-flex;
+      .head > .words {
         flex: none;
         white-space: pre;
       }
@@ -206,6 +238,12 @@ export class AfSendButton extends AfElement {
   /** One fixed target and no list to open: the chevron door is not drawn and the main door takes the whole width. */
   @property({ type: Boolean, reflect: true }) single = false;
 
+  private readonly pending = new PendingController(this);
+
+  protected override willUpdate(): void {
+    this.pending.sync(this.busy);
+  }
+
   private words(busy: boolean): { before: string; name: string; after: string } | string {
     const n = this.targets.length;
     if (n > 1) return t(busy ? "send.busyMany" : "send.many", { n });
@@ -220,10 +258,22 @@ export class AfSendButton extends AfElement {
 
   private layer(busy: boolean): TemplateResult {
     const w = this.compact ? t(busy ? "send.busyShort" : "send.short") : this.words(busy);
-    const off = busy !== this.busy;
-    return html`<span ?data-off=${off} aria-hidden=${off ? "true" : nothing}
-      >${typeof w === "string" ? w : html`<span class="words">${w.before}</span><span class="name">${w.name}</span><span class="words">${w.after}</span>`}</span
-    >`;
+    const off = busy !== this.pending.shown;
+    return html`<span ?data-off=${off} aria-hidden=${off ? "true" : nothing}>${typeof w === "string" ? w : this.label(w)}</span>`;
+  }
+
+  /**
+   * The name and its neighbour that stay on one line: a closing word ("senden") takes the second line, so the words
+   * before the name stay with it; without one ("Send to Büro links", "Sendet an Büro links …") the opening words do.
+   * A closing mark without a word (" …") is cut together with the name, so a cut name never reads "Wohnzim… …".
+   */
+  private label(w: { before: string; name: string; after: string }): TemplateResult {
+    const word = /\p{L}/u.test(w.after);
+    const words = (s: string): TemplateResult => html`<span class="words">${s}</span>`;
+    // The space between the two lines stands outside the nowrap words, or the line cannot break there. Inside .head
+    // the words keep theirs (white-space: pre), with no whitespace between the parts.
+    const name = html`<span class="name">${word ? w.name : `${w.name}${w.after}`}</span>`;
+    return word ? html`<span class="head">${words(w.before)}${name}</span> ${words(w.after.trimStart())}` : html`${words(w.before.trimEnd())} <span class="head">${name}</span>`;
   }
 
   /** 20 by 16 drawn in the ink; the front bezel of a pair is filled with the button colour so it covers the back one. */
@@ -271,8 +321,9 @@ export class AfSendButton extends AfElement {
         aria-describedby=${reason ? "reason" : nothing}
         @click=${(e: Event) => (this.swallow(e) ? undefined : emit(this, "af-send"))}
       >
-        <span class="lead">${this.busy ? html`<af-spinner></af-spinner>` : this.glyph()}</span>
+        <span class="lead">${this.glyph()}</span>
         <span class="cell">${this.layer(false)}${this.layer(true)}</span>
+        ${busyLine(this.pending.shown)}
       </button>
       ${
         this.single

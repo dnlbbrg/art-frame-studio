@@ -5,11 +5,10 @@ import { repeat } from "lit/directives/repeat.js";
 import type { FrameEntry, Place, Placement } from "../../api/contract";
 import { orientationFor } from "../../data/delivery";
 import { SizeController } from "../../data/layout";
-import { StoreController, errorMessage, renameIsNoop } from "../../data/store";
+import { StoreController, errorReason, renameIsNoop } from "../../data/store";
 import { ActivityController } from "../../data/activity";
 import { layerOf, shellQuery } from "../nav-ready";
-import { currentLanguage, formatNumber, t } from "../../i18n";
-import { areaChoices } from "../../data/house";
+import { currentLanguage, t } from "../../i18n";
 import type { ParsedRoute } from "../../nav";
 import { withFrom } from "../../return-path";
 import { AfElement, baseStyles, emit } from "../../styles/base";
@@ -17,10 +16,10 @@ import { animate, DUR, EASE, play, prefersReducedMotion } from "../../styles/mot
 import type { MenuItem } from "../../components/af-menu";
 import "../../components/af-button";
 import "../../components/af-tool-group";
-import "../../components/af-confirm";
 import "../../components/af-empty";
 import "../../components/af-filter-register";
 import "../../components/af-fields";
+import { deepActiveElement, focusButton } from "../../styles/focus";
 import "../../components/af-help";
 import { shapeOf } from "../../data/frame-specs";
 import "../../components/af-frame";
@@ -63,6 +62,10 @@ import {
   type Shape,
   type WallObject,
 } from "./geometry";
+import { keepFocus, sheetGone, shownTab } from "./wall-focus";
+import { orderArrow, orderList } from "./wall-order";
+import { SCALE_MAX_M, SCALE_MIN_M, scaleControl } from "./wall-scale";
+import { areaButtons } from "./wall-area-choices";
 import { History, WallTurns, type WallSnapshot } from "./history";
 import { preloadPlaces } from "./preload";
 import { WallLift } from "./wall-lift";
@@ -74,7 +77,7 @@ import { slidePlace, type SlideHost, type SlideMotion } from "./wall-slide";
 import { rebaseDraft, samePlacements, type DraftBase } from "./wall-rebase";
 import type { WallAction as StageAction } from "./wall-stage";
 import { deleteText } from "./delete-text";
-import { addableFrames, isOverview, nameTaken, movedIds, PLAIN_BACKGROUND, resolvePlaceId, sortedPlaces } from "./model";
+import { addableFrames, isOverview, nameTaken, movedIds, PLACE_NAME_MAX, PLAIN_BACKGROUND, resolvePlaceId, sortedPlaces } from "./model";
 import type { AfWallPicker, WallDrag } from "./wall-picker";
 import { dropTargetStyles, pictureRectOf, type DropHit, type Rect as ScreenRect } from "../../components/af-drag-ghost";
 import type { AfWallStage, WallAction, WallChange } from "./wall-stage";
@@ -82,9 +85,6 @@ import type { AfWallStage, WallAction, WallChange } from "./wall-stage";
 /** The shell listens for this to hide the bottom navigation (imported from app-shell it would form a cycle). */
 const CHROME_EVENT = "af-chrome-hide";
 const SAVE_DELAY_MS = 600;
-/** What the scale control offers, in metres of wall across the photo. */
-const SCALE_MIN_M = 0.5;
-const SCALE_MAX_M = 20;
 const COALESCE_MS = 800;
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -115,12 +115,12 @@ export class AfViewWall extends AfElement {
   @state() private canUndo = false;
   @state() private canRedo = false;
   @state() private backgroundOpen = false;
+  @state() private photoUploading = false;
   /** The wall photo that did not load, so the notice above the stage says so. */
   @state() private photoFailed = "";
   @state() private newPlaceOpen = false;
   @state() private renameOpen = false;
   @state() private orderOpen = false;
-  @state() private deleteOpen = false;
   @state() private pickerOpen = false;
   /** The narrow picker owns its sheet: once opened it stays mounted, so the sheet can animate closed. */
   private pickerMounted = false;
@@ -135,7 +135,7 @@ export class AfViewWall extends AfElement {
    */
   @state() private sheetAside = false;
   @state() private nameDraft = "";
-  /** The wall the rename or delete dialog was opened for: it keeps acting on that one when the shown wall changes. */
+  /** The wall the rename dialog was opened for: it keeps acting on that one when the shown wall changes. */
   @state() private dialogPlace = "";
   @state() private backgroundDraft = "";
   @state() private busy = false;
@@ -183,6 +183,10 @@ export class AfViewWall extends AfElement {
   private toolbarSent = "";
   private suppressClick = false;
   private fullscreenEntered = false;
+  /** The focus to hand on once the new wall stands, noted before its dialog opened. */
+  private newWallFocus?: ReturnType<typeof keepFocus>;
+  /** Hands the focus back to where the presentation was started from. */
+  private leftPresent?: () => Promise<void>;
 
   /* ---------------------------------------------------------------- lifecycle */
 
@@ -340,8 +344,25 @@ export class AfViewWall extends AfElement {
     if (!this.shownPlace) this.shownPlace = wanted;
     this.setAttribute("size", this.size.value);
     if (this.pickerOpen) this.pickerMounted = true;
-    if ((this.renameOpen || this.deleteOpen) && !this.dialogTarget) this.renameOpen = this.deleteOpen = false;
+    // a wall deleted in another browser: what was open for it closes, with a note, never moving on to the next wall
+    const gone = !!this.shownPlace && !this.place && !this.busy && (this.editing || this.backgroundOpen || this.moreOpen || this.pickerOpen || !!this.frameMenuFor || !!this.selectedId);
+    if (gone || (this.renameOpen && !this.dialogTarget)) this.store.value.toast(t("wall.deletedElsewhere"));
+    if (gone) this.leaveGoneWall();
+    if (!this.dialogTarget) this.renameOpen = false;
+    if (!this.places.length) this.orderOpen = false;
     this.rebase();
+  }
+
+  private leaveGoneWall(): void {
+    const handOn = keepFocus(this);
+    this.backgroundOpen = this.moreOpen = this.pickerOpen = false;
+    this.frameMenuFor = this.selectedId = "";
+    if (!this.editing) return;
+    // the edits have nowhere to go
+    window.clearTimeout(this.saveTimer);
+    this.editing = this.dirty = false;
+    emit(this, CHROME_EVENT, false);
+    if (this.activity.interactive) void handOn(() => shownTab(this.renderRoot));
   }
 
   protected override updated(): void {
@@ -565,7 +586,7 @@ export class AfViewWall extends AfElement {
   };
 
   private anyDialogOpen(): boolean {
-    return this.backgroundOpen || this.newPlaceOpen || this.renameOpen || this.orderOpen || this.deleteOpen || this.pickerOpen;
+    return this.backgroundOpen || this.newPlaceOpen || this.renameOpen || this.orderOpen || this.pickerOpen;
   }
 
   /* ---------------------------------------------------------------- selection */
@@ -638,16 +659,20 @@ export class AfViewWall extends AfElement {
     this.editing = true;
     emit(this, CHROME_EVENT, true);
     await this.updateComplete;
-    this.stageEl?.focusFrame();
+    if (this.draft.length) this.stageEl?.focusFrame();
+    else focusButton(this.addTrigger);
   }
 
   /** False when the edits did not save: the wall then stays in edit mode with its draft and the retry. */
   private async exitEdit(): Promise<boolean> {
     if (!this.editing) return true;
     if (!(await this.flush())) return false;
+    const handOn = keepFocus(this);
     this.editing = false;
     this.selectedId = "";
     emit(this, CHROME_EVENT, false);
+    // the edit tools go: back to the pencil that opened them, on a phone (the shell's toolbar holds it) to the wall's tab
+    if (this.activity.interactive) void handOn(() => this.renderRoot.querySelector('.tools af-icon-button[icon="edit"]') ?? shownTab(this.renderRoot));
     return true;
   }
 
@@ -709,7 +734,7 @@ export class AfViewWall extends AfElement {
       await this.store.value.actions.updateFrame(id, { mounting });
       this.turns.wrote(id, mounting);
     } catch (err) {
-      this.store.value.toast(t("wall.saveError", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.saveError", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -717,7 +742,7 @@ export class AfViewWall extends AfElement {
     this.dirty = true;
     this.save = "saving";
     window.clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => void this.flush(), SAVE_DELAY_MS);
+    this.saveTimer = window.setTimeout(() => (samePlacements(this.draft, this.committed) ? void this.flush() : this.scheduleSave()), SAVE_DELAY_MS); // not mid-drag: a cancelled one is never saved
   }
 
   /** Save now (optimistic through the store); several calls queue up behind each other. Resolves false when the save failed. */
@@ -742,7 +767,7 @@ export class AfViewWall extends AfElement {
         this.dirty = true;
         this.save = "error";
         // the toolbar says it once, with the retry beside it; where the toolbar is gone a toast says it (reportSaveFailure)
-        this.saveReason = errorMessage(err);
+        this.saveReason = errorReason(err);
         return false;
       }
     });
@@ -789,7 +814,10 @@ export class AfViewWall extends AfElement {
     }
     if (!this.isAdmin) return;
     if (action === "move") {
-      void this.enterEdit().then(() => (this.selectedId = id));
+      void this.enterEdit().then(() => {
+        this.selectedId = id;
+        this.stageEl?.focusFrame(id);
+      });
       return;
     }
     // in view mode the wall changes straight away: a draft of the shown place, saved at once
@@ -842,7 +870,7 @@ export class AfViewWall extends AfElement {
     try {
       await this.store.value.actions.setPlacements(placeId, [...place.placements, p], wallScale(place, this.store.value.background(place.background_id)) ?? undefined);
     } catch (err) {
-      this.store.value.toast(t("wall.saveError", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.saveError", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -890,7 +918,7 @@ export class AfViewWall extends AfElement {
     this.navigate(`${this.basePath}/wall/${encodeURIComponent(id)}`);
   }
 
-  private async submitRename(): Promise<void> {
+  private async submitRename(): Promise<boolean | void> {
     const place = this.dialogTarget;
     const name = this.nameDraft.trim();
     if (!place || !name || nameTaken(name, this.places, place.id)) return;
@@ -904,13 +932,14 @@ export class AfViewWall extends AfElement {
       await this.store.value.actions.updatePlace(place.id, { name });
       this.renameOpen = false;
     } catch (err) {
-      this.store.value.toast(t("wall.placeError", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.placeError", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     } finally {
       this.busy = false;
     }
   }
 
-  private async submitNewPlace(): Promise<void> {
+  private async submitNewPlace(): Promise<boolean | void> {
     const name = this.nameDraft.trim();
     if (!name || nameTaken(name, this.places)) return;
     // the chosen own photo may have been deleted meanwhile: then the first wall; the plain wall has no photo to lose
@@ -926,16 +955,22 @@ export class AfViewWall extends AfElement {
         this.skipFade = true;
         await this.updateComplete;
         await this.enterEdit();
+        const handOn = this.newWallFocus ?? keepFocus(this);
+        // the dialog gives the focus to a wall tab on its way out: the empty wall's next step takes it from there
+        void sheetGone(this.renderRoot.querySelector("af-dialog.new-wall")).then(() => handOn(() => this.addTrigger, true));
       }
     } catch (err) {
-      this.store.value.toast(t("wall.placeError", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.placeError", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     } finally {
       this.busy = false;
     }
   }
 
-  private async chooseBackground(id: string): Promise<void> {
-    const place = this.place;
+  private async chooseBackground(id: string, wall = this.shownPlace): Promise<void> {
+    const place = this.places.find((p) => p.id === wall);
+    // an upload can outlast its wall: the photo stays in the choice and goes on no other one
+    if (!place) this.store.value.toast(t("wall.photo.wallGone"));
     if (!place || id === place.background_id) {
       this.backgroundOpen = false;
       return;
@@ -949,38 +984,43 @@ export class AfViewWall extends AfElement {
     try {
       await this.store.value.actions.updatePlace(place.id, { background_id: id });
     } catch (err) {
-      this.store.value.toast(t("wall.placeError", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.placeError", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
   private async movePlace(id: string, dir: -1 | 1): Promise<void> {
+    const handOn = keepFocus(this);
     this.busy = true;
     try {
       await this.store.value.actions.reorderPlaces(movedIds(this.places, id, dir));
     } catch (err) {
-      this.store.value.toast(t("wall.placeError", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.placeError", { reason: errorReason(err) }), { tone: "red" });
     } finally {
       this.busy = false;
+      void handOn(() => orderArrow(this.renderRoot, id, dir));
     }
   }
 
-  private async deletePlace(): Promise<void> {
-    const place = this.dialogTarget;
-    if (!place) return;
+  private async deletePlace(place: Place): Promise<void> {
+    if (this.busy) return;
+    const handOn = keepFocus(this);
     this.busy = true;
     try {
       const next = this.places.find((p) => p.id !== place.id)?.id;
       const shown = place.id === this.shownPlace;
       await this.store.value.actions.deletePlace(place.id);
-      this.deleteOpen = false;
-      if (!shown) return; // another wall went: the shown one keeps its edits
+      const asked = this.route?.params[0];
+      // another wall was shown, or chosen meanwhile: it stays, with its edits
+      if (!shown || (asked && asked !== place.id && this.places.some((p) => p.id === asked))) return;
       // edits to the deleted wall have nowhere to go; a failed delete above kept them
       if (this.editing) this.dirty = false;
+      this.selectedId = "";
       await this.exitEdit();
       this.skipFade = true;
       this.navigate(next ? `${this.basePath}/wall/${encodeURIComponent(next)}` : `${this.basePath}/wall`);
+      void handOn(() => shownTab(this.renderRoot));
     } catch (err) {
-      this.store.value.toast(t("wall.placeError", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.placeError", { reason: errorReason(err) }), { tone: "red" });
     } finally {
       this.busy = false;
     }
@@ -1008,8 +1048,8 @@ export class AfViewWall extends AfElement {
         this.orderOpen = true;
         break;
       case "delete":
-        this.dialogPlace = place.id;
-        this.deleteOpen = true;
+        // the menu item was held, its second line said what goes
+        void this.deletePlace(place);
         break;
     }
   };
@@ -1022,7 +1062,9 @@ export class AfViewWall extends AfElement {
 
   /** The place menu (see wall-place-menu). */
   private moreItems(): MenuItem[] {
-    return placeMenu(isOverview(this.place), this.ownPhoto(), this.places.length > 1);
+    const { rotations, sleep } = this.store.value.state;
+    const id = this.place?.id ?? "";
+    return placeMenu(isOverview(this.place), this.ownPhoto(), this.places.length > 1, deleteText(rotations, sleep.plans, id), id);
   }
 
   /* ---------------------------------------------------------------- narrow: toolbar and sheets */
@@ -1062,6 +1104,9 @@ export class AfViewWall extends AfElement {
   /* ---------------------------------------------------------------- presentation */
 
   private async present(): Promise<void> {
+    const opener = deepActiveElement();
+    const handOn = keepFocus(this);
+    this.leftPresent = () => handOn(() => (opener?.isConnected ? opener : this.renderRoot.querySelector('.tools af-icon-button[icon="fullscreen"]')));
     this.selectedId = "";
     this.presenting = true;
     await this.updateComplete;
@@ -1078,6 +1123,7 @@ export class AfViewWall extends AfElement {
     const el = this.renderRoot.querySelector<HTMLElement>("af-wall-present");
     if (el && !prefersReducedMotion()) await animate(el, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.exit, easing: EASE.in });
     this.presenting = false;
+    if (this.activity.interactive) void this.leftPresent?.();
     if (document.fullscreenElement && this.fullscreenEntered) await document.exitFullscreen().catch(() => undefined);
     this.fullscreenEntered = false;
   }
@@ -1087,6 +1133,7 @@ export class AfViewWall extends AfElement {
     if (this.presenting && this.fullscreenEntered && !document.fullscreenElement) {
       this.fullscreenEntered = false;
       this.presenting = false;
+      void this.leftPresent?.();
     }
   };
 
@@ -1221,42 +1268,29 @@ export class AfViewWall extends AfElement {
     return html`<p class="hint ${cls}" role="note" title=${text}>${text.split(/(?<=\.)\s+/).map((s) => html`<span>${s}</span>`)}</p>`;
   }
 
-  /**
-   * How wide the wall in the photo is, the one scale of every frame on it (admins edit, so only they see it). A shipped
-   * photo shows its estimate as a quiet button that opens the same field to correct it; an own photo shows the field.
-   */
+  /** The wall width control (admins edit, so only they see it), see wall-scale. */
   private renderScale(): TemplateResult | typeof nothing {
     const mm = this.currentMm();
     if (!this.isAdmin || !this.place || !mm) return nothing;
-    const metres = Math.round(mm / 100) / 10;
-    // a shipped photo and a measured own photo bring their width: the control first shows it as a quiet estimate
     const known = !!this.store.value.background(this.place.background_id)?.width_mm;
-    if (known && !this.scaleOpen) {
-      const about = t("wall.scaleAbout", { m: formatNumber(metres, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
-      return html`<div class="scale"><af-button variant="quiet" size="sm" title=${t("wall.scale")} @click=${() => (this.scaleOpen = true)}>${about}</af-button></div>`;
-    }
-    return html`<div class="scale">
-      <span class="scale-label">${t("wall.scale")}</span>
-      <af-field
-        variant="value"
-        chars="4"
-        type="decimal"
-        stepper
-        unit="m"
-        accessible-name=${t("wall.scale")}
-        .min=${SCALE_MIN_M}
-        .max=${SCALE_MAX_M}
-        .step=${0.1}
-        .value=${String(metres)}
-        @af-input=${(e: CustomEvent<string>) => this.setWallWidth(Number(e.detail))}
-      ></af-field>
-    </div>`;
+    const open = (): void => {
+      const handOn = keepFocus(this);
+      this.scaleOpen = true;
+      void handOn(() => this.renderRoot.querySelector(".scale af-field"));
+    };
+    return scaleControl(mm, known && !this.scaleOpen, open, (metres) => this.setWallWidth(metres), this.narrow);
+  }
+
+  /** Wide and medium: the band above the stage. A medium bar has no room for the wall width beside the tabs, so it stands here. */
+  private renderBand(): TemplateResult {
+    if (this.size.value !== "medium") return this.renderHint("stage-hint");
+    return html`<div class="stage-hint band">${this.renderHint("")}${this.renderScale()}</div>`;
   }
 
   private renderEditTools(): TemplateResult {
     const compact = this.size.value !== "wide";
     return html`<div class="edit-tools">
-      ${this.renderScale()}
+      ${compact ? nothing : this.renderScale()}
       <af-tool-group label=${t("wall.edit")}>
         ${this.renderAdd()}
         ${
@@ -1336,32 +1370,9 @@ export class AfViewWall extends AfElement {
       : html`<af-button class="add-place" variant="quiet" size="sm" icon="plus" @click=${() => void this.openNewPlace()}>${t("wall.addPlace")}</af-button>`;
   }
 
-  /**
-   * One tap fills the name with a Home Assistant room no place is named after yet; nothing when HA has none. Each room
-   * is a button (pressed while it is the name), so the rooms read as something to tap, not as plain text.
-   */
-  private renderAreaChoices(): TemplateResult | typeof nothing {
-    const groups = areaChoices(this.store.value.state.home, this.places);
-    if (!groups.length) return nothing;
-    const headings = groups.length > 1 || !!groups[0]?.floor;
-    const chosen = this.nameDraft.trim().toLocaleLowerCase();
-    return html`<div class="areas-group" role="group" aria-labelledby="areas-label">
-      <span class="group-hint" id="areas-label">${t("wall.areasLabel")}</span>
-      ${groups.map(
-        (g) =>
-          html`${headings ? html`<span class="floor">${g.floor?.name ?? t("wall.areasOther")}</span>` : nothing}
-            <div class="areas">
-              ${g.areas.map((a) => {
-                const on = a.name.trim().toLocaleLowerCase() === chosen;
-                return html`<af-button size="sm" icon=${on ? "check" : "plus-small"} toggle ?pressed=${on} @click=${() => (this.nameDraft = a.name)}>${a.name}</af-button>`;
-              })}
-            </div>`,
-      )}
-    </div>`;
-  }
-
   private async openNewPlace(): Promise<void> {
     // the draft of the wall being edited is saved before a new place takes over
+    this.newWallFocus = keepFocus(this);
     if (this.editing && !(await this.exitEdit())) return;
     this.nameDraft = "";
     this.backgroundDraft = this.store.value.state.backgrounds[0]?.id ?? "";
@@ -1557,6 +1568,7 @@ export class AfViewWall extends AfElement {
       label=${t("wall.name")}
       placeholder=${t("wall.namePlaceholder")}
       .value=${this.nameDraft}
+      maxlength=${PLACE_NAME_MAX}
       ?error=${taken}
       helper=${taken ? t("wall.nameTaken") : ""}
       @af-input=${(e: CustomEvent<string>) => (this.nameDraft = e.detail)}
@@ -1638,6 +1650,8 @@ export class AfViewWall extends AfElement {
           .backgrounds=${store.state.backgrounds}
           plain
           value=${place?.background_id ?? ""}
+          .editor=${() => this.photosEl}
+          .uploading=${this.photoUploading}
           @af-change=${(e: CustomEvent<string>) => void this.chooseBackground(e.detail)}
         ></af-wall-backgrounds>
       </af-sheet>
@@ -1645,16 +1659,16 @@ export class AfViewWall extends AfElement {
       <af-dialog heading=${t("wall.renameTitle")} ?open=${this.renameOpen} @af-close=${() => (this.renameOpen = false)}>
         ${this.renameOpen ? nameField : nothing}
         <af-button slot="footer" variant="quiet" @click=${() => (this.renameOpen = false)}>${t("action.cancel")}</af-button>
-        <af-button slot="footer" variant="primary" ?disabled=${!nameOk || (!!target && renameIsNoop(target, this.nameDraft))} ?loading=${this.busy} @click=${() => void this.submitRename()}
+        <af-button slot="footer" variant="primary" ?disabled=${!nameOk || (!!target && renameIsNoop(target, this.nameDraft))} ?loading=${this.busy} .action=${() => this.submitRename()}
           >${t("action.save")}</af-button
         >
       </af-dialog>
 
-      <af-dialog heading=${t("wall.newPlace")} ?open=${this.newPlaceOpen} @af-close=${() => (this.newPlaceOpen = false)}>
+      <af-dialog class="new-wall" heading=${t("wall.newPlace")} ?open=${this.newPlaceOpen} @af-close=${() => (this.newPlaceOpen = false)}>
         ${
           this.newPlaceOpen
             ? html`<div class="new-place">
-                ${nameField} ${this.renderAreaChoices()}
+                ${nameField} ${areaButtons(store.state.home, this.places, this.nameDraft, (name) => (this.nameDraft = name))}
                 <div role="group" aria-labelledby="photo-label" aria-describedby="photo-hint">
                   <span class="group-label" id="photo-label">${t("wall.photoLabel")}</span>
                   <span class="group-hint" id="photo-hint">${t("wall.photoHint")}</span>
@@ -1671,46 +1685,24 @@ export class AfViewWall extends AfElement {
             : nothing
         }
         <af-button slot="footer" variant="quiet" @click=${() => (this.newPlaceOpen = false)}>${t("action.cancel")}</af-button>
-        <af-button slot="footer" variant="primary" ?disabled=${!nameOk} ?loading=${this.busy} @click=${() => void this.submitNewPlace()}>${t("wall.create")}</af-button>
+        <af-button slot="footer" variant="primary" ?disabled=${!nameOk} ?loading=${this.busy} .action=${() => this.submitNewPlace()}>${t("wall.create")}</af-button>
       </af-dialog>
 
       <af-dialog heading=${t("wall.reorderTitle")} ?open=${this.orderOpen} @af-close=${() => (this.orderOpen = false)}>
-        <ul class="names">
-          ${this.places.map(
-            (p, i) =>
-              html`<li>
-                <span>${p.name}</span>
-                <af-icon-button
-                  icon="next"
-                  style="rotate:-90deg"
-                  label=${t("wall.moveUp", { name: p.name })}
-                  ?disabled=${i === 0 || this.busy}
-                  @click=${() => void this.movePlace(p.id, -1)}
-                ></af-icon-button>
-                <af-icon-button
-                  icon="next"
-                  style="rotate:90deg"
-                  label=${t("wall.moveDown", { name: p.name })}
-                  ?disabled=${i === this.places.length - 1 || this.busy}
-                  @click=${() => void this.movePlace(p.id, 1)}
-                ></af-icon-button>
-              </li>`,
-          )}
-        </ul>
+        ${orderList(this.places, this.busy, (id, dir) => void this.movePlace(id, dir))}
         <af-button slot="footer" @click=${() => (this.orderOpen = false)}>${t("wall.done")}</af-button>
       </af-dialog>
 
-      ${this.isAdmin ? html`<af-wall-photos class="place-photos" @wall-photo-ready=${(e: CustomEvent<string>) => void this.chooseBackground(e.detail)}></af-wall-photos>` : nothing}
-
-      <af-confirm
-        ?open=${this.deleteOpen}
-        heading=${t("wall.deleteTitle", { name: target?.name ?? "" })}
-        text=${deleteText(this.store.value.state.rotations, this.store.value.state.sleep.plans, target?.id ?? "")}
-        confirm-label=${t("wall.delete")}
-        ?busy=${this.busy}
-        @af-cancel=${() => (this.deleteOpen = false)}
-        @af-confirm=${() => void this.deletePlace()}
-      ></af-confirm>
+      ${
+        this.isAdmin
+          ? html`<af-wall-photos
+              class="place-photos"
+              wall=${this.shownPlace}
+              @wall-photo-busy=${(e: CustomEvent<boolean>) => (this.photoUploading = e.detail)}
+              @wall-photo-ready=${(e: CustomEvent<{ id: string; wall: string }>) => void this.chooseBackground(e.detail.id, e.detail.wall)}
+            ></af-wall-photos>`
+          : nothing
+      }
     `;
   }
 
@@ -1744,7 +1736,7 @@ export class AfViewWall extends AfElement {
     const keepClear = `padding-bottom:max(var(--af-space-6), ${this.dockReserve.h > 0 ? `${this.dockReserve.h}px` : "calc(var(--af-space-12) + 40px)"})`;
     return html`<div class="page" ?inert=${this.presenting}>
       ${this.renderBar()}
-      <div class="stage-area" style=${keepClear}>${this.editing ? this.renderHint("stage-hint") : nothing} ${this.renderStage(frames)}</div>
+      <div class="stage-area" style=${keepClear}>${this.editing ? this.renderBand() : nothing} ${this.renderStage(frames)}</div>
       ${this.renderTray()}
     </div>`;
   }

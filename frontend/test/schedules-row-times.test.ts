@@ -102,9 +102,21 @@ describe("slideshow row, right column", () => {
     const sunday = new Date(2026, 11, 13, 16);
     const base = { ...named(store, "Kinderzimmer"), spans_from: "2026-12-10" };
     const soon = { ...base, spans: [{ start: sunday.toISOString(), end: new Date(2026, 11, 15, 18).toISOString(), rule_id: "kim", album_id: "" }], next_start: sunday.toISOString() };
-    expect(rowWhen(ctxFor(store), soon).text).toBe("Nächster Wechsel am Sonntag um 16:00");
+    const reports = (at: string, r: Rotation): Partial<Store["state"]> => ({
+      rotations: [r],
+      frames: store.state.frames.map((f) => ({ ...f, next_change: { at, title: r.name ?? null, rotation_id: r.id } })),
+    });
+    expect(rowWhen(ctxFor(store, reports(soon.next_start, soon)), soon).text).toBe("Nächster Wechsel am Sonntag um 16:00");
     const far = { ...base, spans: [], next_start: new Date(2026, 11, 20, 8).toISOString() };
-    expect(rowWhen(ctxFor(store), far).text).toBe("Nächster Wechsel am 20. Dezember um 8:00");
+    expect(rowWhen(ctxFor(store, reports(far.next_start, far)), far).text).toBe("Nächster Wechsel am 20. Dezember um 8:00");
+    // the frame says the backend plans nothing (an empty album, one picture on the frame): no made up time, and not "Pausiert"
+    const idle = { ...reports(far.next_start, far), frames: store.state.frames.map((f) => ({ ...f, next_change: null })) };
+    for (const r of [far, { ...far, source: "frame" as const }]) {
+      expect(rowWhen(ctxFor(store, idle), r).text).toBe("Kein Wechsel geplant");
+      expect(rowWhen(ctxFor(store, idle), { ...r, enabled: false }).text).toBe("Pausiert");
+    }
+    setLanguage("en", "24");
+    expect(rowWhen(ctxFor(store, idle), far).text).toBe("No change planned");
   });
 
   it("right column says why it waits per condition", async () => {

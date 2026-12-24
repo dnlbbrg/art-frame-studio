@@ -5,7 +5,7 @@
  * slideshow sentence commas separate the clauses and "und" separates the rules.
  */
 import type { RulePreview, TimeRule } from "../../api/contract";
-import { dateFormat, dateLocale, formatClock, listFormat, t } from "../../i18n";
+import { dateFormat, dateLocale, formatMinutes, listFormat, t } from "../../i18n";
 import "./rules-strings";
 
 export type PhraseForm = "long" | "short";
@@ -45,8 +45,7 @@ export function dateWithWeekday(iso: string, withYear = false): string {
 
 /** A clock time as the panel writes it ("7:00", "16:00"), from "HH:MM". */
 export function clockWords(clock: string): string {
-  const total = minutesOf(clock);
-  return formatClock(new Date(2000, 0, 1, Math.floor(total / 60), total % 60));
+  return formatMinutes(minutesOf(clock));
 }
 
 const sameDays = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((d, i) => d === b[i]);

@@ -98,6 +98,9 @@ class MatrixQueue:
     def history(self) -> list[Delivery]:
         return self.past
 
+    def show_until(self) -> None:
+        return None
+
     def temporary(self) -> None:
         return None
 

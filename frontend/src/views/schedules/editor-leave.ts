@@ -4,17 +4,12 @@ import "../../components/af-confirm";
 import type { Rotation } from "../../api/contract";
 import { t } from "../../i18n";
 import { emit } from "../../styles/base";
+import type { OwnDaysGuard } from "../fitting/own-days-guard";
+import { signature } from "./editor-elsewhere";
 import "./conditions-strings";
 import "./rules-strings";
 
 type Draft = Omit<Rotation, "id">;
-
-/** The draft as text, so two drafts are the same when their texts are: the lists in the order they are shown, exceptions included. */
-function draftSignature(draft: Draft): string {
-  return JSON.stringify(draft, (_key, value: unknown) =>
-    value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value,
-  );
-}
 
 export class EditorLeave implements ReactiveController {
   open = false;
@@ -27,6 +22,8 @@ export class EditorLeave implements ReactiveController {
   constructor(
     private readonly host: LitElement,
     private readonly draft: () => Draft,
+    /** The day form of "Passend": unsaved like the draft, and given up with it. */
+    private readonly day: OwnDaysGuard,
   ) {
     host.addController(this);
   }
@@ -35,12 +32,22 @@ export class EditorLeave implements ReactiveController {
 
   /** The draft as it is now is the one to compare with: a new draft was begun or the saved one was kept. */
   mark(): void {
-    this.baseline = draftSignature(this.draft());
+    this.day.reset();
+    this.rebase(this.draft());
     this.open = false;
   }
 
+  /** The stored record changed elsewhere: from now on the draft is compared with it. */
+  rebase(baseline: Draft): void {
+    this.baseline = signature(baseline);
+  }
+
   isDirty(): boolean {
-    return draftSignature(this.draft()) !== this.baseline;
+    return this.draftChanged() || this.day.isDirty();
+  }
+
+  private draftChanged(): boolean {
+    return signature(this.draft()) !== this.baseline;
   }
 
   /** Close the editor, through the question when there are changes; `then` runs once it is closed. */
@@ -96,8 +103,9 @@ export class EditorLeave implements ReactiveController {
     return html`<af-confirm
       ?open=${this.open}
       heading=${t("leave.question")}
-      text=${t("leave.text")}
+      text=${[this.draftChanged() ? t("leave.text") : "", this.day.isDirty() ? t("days.pending") : ""].filter(Boolean).join(" ")}
       confirm-label=${t("leave.discard")}
+      plain
       cancel-label=${t("leave.keep")}
       @af-cancel=${() => {
         this.after = undefined;

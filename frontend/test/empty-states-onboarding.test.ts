@@ -204,7 +204,7 @@ describe("empty states onboarding: schedule step", () => {
     const object = e.querySelector('[slot="object"]')!;
     expect(object.querySelectorAll("af-image").length).toBeGreaterThan(0);
     expect(root(el).querySelector("af-frame")).toBeNull();
-    const create = button(e, `Album aus allen ${total} Bildern anlegen`);
+    const create = button(e, `Album aus ${total} Bildern anlegen`);
     expect(create.getAttribute("variant")).toBe("primary");
     expect(create.getAttribute("icon")).toBe("plus");
     const pick = button(e, "Bilder selbst wählen");

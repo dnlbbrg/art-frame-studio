@@ -1,8 +1,9 @@
+import type { FrameEntry } from "../../api/contract";
 import { css, html, nothing, type TemplateResult } from "lit";
 import type { PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { TickController } from "../../data/ticker";
 import { t } from "../../i18n";
 import { AfElement, baseStyles, emit, sectionStyles } from "../../styles/base";
@@ -115,7 +116,7 @@ export class AfFrameShows extends AfElement {
       const rotation = effectiveRotation(showsFor(this.deviceId, store.state));
       if (rotation) await store.actions.setRotationEnabled(rotation.id, true);
     } catch (err) {
-      store.toast(t("frames.commandFailed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("frames.commandFailed", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -149,12 +150,19 @@ export class AfFrameShows extends AfElement {
       <h2 class="section-heading">${t("shows.title")} <af-help topic="help.schedules" about=${t("shows.title")}></af-help></h2>
       ${state.isAdmin && state.status === "ready" ? html`<af-button class="more-link" variant="link" @click=${() => this.edit()}>${t(setup ? "shows.setup" : "shows.edit")}</af-button>` : nothing}
     </div>`;
-    if (!entry || state.status !== "ready") {
-      return html`<section class="sec">
-        ${head}
-        <div class="skeleton" aria-hidden="true"><af-skeleton line></af-skeleton><af-skeleton line style="--af-skeleton-w: 60%"></af-skeleton></div>
-      </section>`;
-    }
+    const ready = entry && state.status === "ready" ? this.renderShows(entry) : nothing;
+    return html`<section class="sec">
+      ${head}
+      <af-skeleton-gate ?loading=${ready === nothing}>
+        <div slot="skeleton" class="skeleton"><af-skeleton line></af-skeleton><af-skeleton line style="--af-skeleton-w: 60%"></af-skeleton></div>
+        ${ready}
+      </af-skeleton-gate>
+    </section>`;
+  }
+
+  private renderShows(entry: FrameEntry): TemplateResult {
+    const store = this.store.value;
+    const { state } = store;
     const now = new Date(this.tick.now);
     const shows = showsFor(this.deviceId, state);
     const rotation = effectiveRotation(shows);
@@ -183,9 +191,7 @@ export class AfFrameShows extends AfElement {
       <span slot="meta" class="lines">${lines.map((line) => html`<span>${line}</span>`)}${origin ? html`<span>${origin}</span>` : nothing}</span>
       ${state.isAdmin ? html`<af-icon slot="trailing" name="next" size="18" aria-hidden="true"></af-icon>` : nothing}`;
     const row = state.isAdmin ? html`<af-list-item href=${href} @click=${(e: MouseEvent) => this.rowClick(e, href)}>${body}</af-list-item>` : html`<af-list-item static>${body}</af-list-item>`;
-    return html`<section class="sec">
-      ${head}${row} ${notices.map((n) => html`<af-notice tone=${n.tone} text=${n.text}>${this.action(n)}${n.help ? html`<af-help topic=${n.help}></af-help>` : nothing}</af-notice>`)}
-    </section>`;
+    return html`${row} ${notices.map((n) => html`<af-notice tone=${n.tone} text=${n.text}>${this.action(n)}${n.help ? html`<af-help topic=${n.help}></af-help>` : nothing}</af-notice>`)}`;
   }
 
   private rowClick(e: MouseEvent, href: string): void {

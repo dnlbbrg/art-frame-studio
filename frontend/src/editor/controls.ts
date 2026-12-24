@@ -3,9 +3,13 @@
  * toasts and dialogs. They are built imperatively because the console moves its parts between rows
  * (one part, three arrangements) and the dial draws on a canvas.
  */
+import { toastMs } from "../data/store-helpers";
+import { deepActiveElement } from "../styles/focus";
+import { dialScale, figureEvery } from "./dial-scale";
 import { clamp, lerp } from "./geometry";
-import { comboHtml, keyOs, type KeyId } from "../components/keycaps";
-import { icon } from "./icons";
+export { dialScale } from "./dial-scale";
+import { menuRowHtml, type MenuEntry } from "./menu-row";
+export { menuRowHtml, type MenuEntry } from "./menu-row";
 import { DUR, EASE } from "./easing";
 import "../components/af-button";
 import "../components/af-icon-button";
@@ -90,34 +94,14 @@ export interface DialOptions {
   onFine?: (fine: boolean) => void;
 }
 
-/** Inset of a fixed scale's ends from the dial's edges, room for the end figures. */
-const FIXED_INSET = 14;
-
-/**
- * Where a dial draws: a scale with a floor (min >= 0: Stärke, Schärfe, Zoom, Passepartout) lies fixed
- * across the whole width and the needle travels along it; a signed scale (min < 0) moves under a
- * centred needle. Pure, so the geometry is tested without a canvas.
- */
-export function dialScale(o: Pick<DialOptions, "min" | "max" | "ppu" | "ticks">, W: number, v: number): { fixed: boolean; ppu: number; cx: number; from: number; to: number; inset: number } {
-  const fixed = o.min >= 0;
-  if (fixed) {
-    const ppu = (W - 2 * FIXED_INSET) / (o.max - o.min);
-    return { fixed, ppu, cx: FIXED_INSET + (clamp(v, o.min, o.max) - o.min) * ppu, from: o.min, to: o.max, inset: FIXED_INSET };
-  }
-  const half = W / 2;
-  /* a narrow dial shrinks the scale so a major tick with its figure stays in sight on each side */
-  const fit = (half - 56) / o.ticks.major;
-  const ppu = fit > 0 ? Math.min(o.ppu(), fit) : o.ppu();
-  return { fixed, ppu, cx: half, from: Math.max(o.min, Math.floor((v - half / ppu) / o.ticks.minor) * o.ticks.minor), to: Math.min(o.max, v + half / ppu), inset: 0 };
-}
-
 export class Dial {
   private readonly cv = document.createElement("canvas");
   private fine = false;
   private hold: { active: boolean; px: number; armed: boolean } | null = null;
   private lastTap = 0;
   private drag: { x: number; t: number; raw: number; moved: boolean; start: number } | null = null;
-  private readonly ro: ResizeObserver;
+  private readonly ro = new ResizeObserver(() => this.draw());
+  private readonly theme = new MutationObserver(() => this.draw()); // baked canvas colours: repainted on a `dark` switch above
   /** Pixels per unit of the last draw; a drag moves by the scale it sees. */
   private ppu = 0;
 
@@ -135,8 +119,8 @@ export class Dial {
     el.addEventListener("pointercancel", () => this.up());
     el.addEventListener("dblclick", () => this.reset());
     el.addEventListener("keydown", (e) => this.key(e));
-    this.ro = new ResizeObserver(() => this.draw());
     this.ro.observe(el);
+    for (let n: Node | undefined = el; (n = (n.getRootNode() as Partial<ShadowRoot>).host);) this.theme.observe(n, { attributeFilter: ["dark"] });
     this.sync();
   }
 
@@ -171,7 +155,7 @@ export class Dial {
     ctx.clearRect(0, 0, W, H);
     const cs = getComputedStyle(el);
     const col = cs.color;
-    const accent = o.accent || col;
+    const accent = (o.accent && cs.getPropertyValue(o.accent).trim()) || col;
     const v = this.v;
     const sc = dialScale(o, W, v);
     const { ppu, cx, from, to } = sc;
@@ -189,6 +173,9 @@ export class Dial {
     ctx.textBaseline = "alphabetic";
     ctx.font = `500 ${compact ? 10 : 11}px ${cs.fontFamily}`;
     const held = !!this.hold?.active;
+    const every = figureEvery(Math.max(ctx.measureText(o.fig(o.min)).width, ctx.measureText(o.fig(o.max)).width), t.major * ppu, sc.inset);
+    /* counted from the start of a fixed scale and from zero on a moving one, so figures do not jump while it slides */
+    const first = sc.fixed ? Math.ceil(o.min / t.major) : 0;
     for (let u = from; u <= to + 1e-6; u += t.minor) {
       const uu = Math.round(u * 1000) / 1000;
       const x = cx + (uu - v) * ppu;
@@ -209,7 +196,7 @@ export class Dial {
       ctx.fillStyle = isZero && held ? accent : col;
       ctx.globalAlpha = isMajor || isZero ? 0.95 : 0.6;
       ctx.fillRect(Math.round(x - lw / 2), base - h, lw, h);
-      if (isMajor) {
+      if (isMajor && (Math.round(uu / t.major) - first) % every === 0) {
         ctx.globalAlpha = 0.7;
         ctx.fillStyle = col;
         /* the end figures stay inside the dial */
@@ -396,6 +383,7 @@ export class Dial {
 
   dispose(): void {
     this.ro.disconnect();
+    this.theme.disconnect();
   }
 }
 
@@ -443,17 +431,9 @@ const TOAST_SWATCH: Record<ToastTone, string> = { success: "var(--af-success)", 
 
 const tipOf = (e: Event): HTMLElement | null => (e.composedPath().find((n) => n instanceof HTMLElement && n.dataset.tip !== undefined) as HTMLElement | undefined) ?? null;
 
-/** A menu row; `kbd` is its shortcut, drawn with the same caps as the shortcut overview. */
-export type MenuEntry = "-" | { label: string; kbd?: KeyId[]; icon?: string; run: () => void };
-
-/** The markup of one menu row (the content of an `af-list-item`): icon, label, then the shortcut's caps at the right edge. */
-export function menuRowHtml(it: { label: string; kbd?: KeyId[] | undefined; icon?: string | undefined }, os = keyOs()): string {
-  return `${it.icon ? `<span slot="leading">${icon(it.icon, "s16")}</span>` : ""}${esc(it.label)}${it.kbd ? `<span class="kbd" slot="trailing">${comboHtml(it.kbd, os)}</span>` : ""}`;
-}
-
 /** Menus, tooltip, toasts and dialogs of one editor instance. */
 export class Popups {
-  private openMenu: { el: HTMLElement; trigger: HTMLElement } | null = null;
+  private openMenu: { el: HTMLElement; trigger: HTMLElement; prev: HTMLElement | null } | null = null;
   private openDlg: { sc: HTMLElement; prev: HTMLElement | null; onClose?: (() => void) | undefined } | null = null;
   private tipT = 0;
   private tipLast = 0;
@@ -517,9 +497,12 @@ export class Popups {
   closeMenu(): boolean {
     const m = this.openMenu;
     if (!m) return false;
+    const held = m.el.contains(this.env.root.activeElement);
     m.el.remove();
     this.openMenu = null;
     m.trigger.setAttribute("aria-expanded", "false");
+    // focus that was in the menu goes back to the button that opened it, not to the page
+    if (held) focusIn(m.prev?.isConnected && m.prev !== document.body ? m.prev : m.trigger);
     return true;
   }
 
@@ -529,6 +512,7 @@ export class Popups {
       return;
     }
     this.closeMenu();
+    const prev = deepActiveElement();
     const el = document.createElement("div");
     el.className = "menu";
     el.setAttribute("role", "menu");
@@ -568,7 +552,7 @@ export class Popups {
     void Promise.all(rows.map((row) => row.updateComplete)).then(() => {
       if (this.openMenu?.el === el) place();
     });
-    this.openMenu = { el, trigger };
+    this.openMenu = { el, trigger, prev };
     trigger.setAttribute("aria-expanded", "true");
     focusIn(el.querySelector<HTMLElement>("af-list-item"));
     el.addEventListener("keydown", (e) => {
@@ -646,7 +630,7 @@ export class Popups {
     el.innerHTML = `${sw}<span class="txt">${esc(text)}</span>${action ? `<af-button variant="quiet" inverse class="act">${esc(action)}</af-button>` : ""}`;
     box.appendChild(el);
     while (box.children.length > 3) box.firstChild?.remove();
-    let t = window.setTimeout(() => el.remove(), ms || (action ? 8000 : 5000));
+    let t = window.setTimeout(() => el.remove(), ms || toastMs(text, !!action));
     el.addEventListener("pointerenter", () => clearTimeout(t));
     el.addEventListener("pointerleave", () => {
       t = window.setTimeout(() => el.remove(), 2500);

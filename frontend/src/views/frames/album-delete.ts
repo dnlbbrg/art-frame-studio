@@ -80,6 +80,7 @@ export class AlbumDelete implements ReactiveController {
       heading=${n > 1 ? t("frames.album.deleteMany", { n: formatNumber(n), frame }) : t("frames.album.deleteOne", { frame })}
       text=${t(n > 1 ? "frames.album.deleteTextMany" : "frames.album.deleteText")}
       confirm-label=${t("frames.delete.confirm")}
+      irreversible
       @af-cancel=${() => this.cancel()}
       @af-confirm=${() => void this.confirm()}
     >

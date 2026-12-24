@@ -28,9 +28,7 @@ async def _validated_plan(rt: ArtFrameRuntime, data: dict[str, Any]) -> SleepPla
         plan = SleepPlan.from_dict(data)
     except (KeyError, TypeError, ValueError) as err:
         raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="invalid_sleep_plan",
-            translation_placeholders={"error": str(err)},
+            translation_domain=DOMAIN, translation_key="invalid_sleep_plan"
         ) from err
     if plan.target_type == "frame":
         _require_frame(rt, plan.target_id or "")

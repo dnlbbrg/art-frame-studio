@@ -69,7 +69,7 @@ class RunMixin:
         the clock says), while the frame is paused, asleep (`_last_run` stays, so the dwell
         is over once awake) or inside its dwell, and for a step not while it cannot step.
         """
-        if queue.temporary() is not None:
+        if queue.show_until() is not None:
             return False
         if device_id in self._paused:
             until = self._paused[device_id]

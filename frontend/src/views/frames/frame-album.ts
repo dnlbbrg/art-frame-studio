@@ -34,6 +34,8 @@ import "./strings";
 
 registerStrings({
   "load.album.title": ["Rahmen wird nach seinem Album gefragt", "Asking the frame for its album"],
+  "frames.album.trashedGoing.single": ["Ein Bild aus dem Papierkorb wird beim nächsten Aufwachen vom Rahmen entfernt.", "One picture from the trash leaves the frame when it next wakes."],
+  "frames.album.trashedGoing.several": ["{n} Bilder aus dem Papierkorb werden beim nächsten Aufwachen vom Rahmen entfernt.", "{n} pictures from the trash leave the frame when it next wakes."],
 });
 
 export type AlbumLoad = { status: "loading" } | { status: "ready"; entries: FrameAlbum["entries"]; capacity: number; unknown?: number } | { status: "error"; code: string };
@@ -175,9 +177,12 @@ export class AfFrameAlbum extends AfElement {
   private trashNotice(entries: FrameAlbum["entries"]): TemplateResult | typeof nothing {
     const trashed = entries.filter((e) => e.in_trash);
     if (!trashed.length) return nothing;
-    const n = trashed.length;
+    // one that already waits for the frame needs nothing more: it is only counted when all of them do
+    const open = trashed.filter((e) => !e.pending);
+    const n = open.length || trashed.length;
+    const key = open.length ? "frames.album.trashed" : "frames.album.trashedGoing";
     const going = trashed.filter(goes);
-    return html`<af-notice class="trash-note" tone="neutral" text=${n === 1 ? t("frames.album.trashed.single") : t("frames.album.trashed.several", { n: formatNumber(n) })}>
+    return html`<af-notice class="trash-note" tone="neutral" text=${n === 1 ? t(`${key}.single`) : t(`${key}.several`, { n: formatNumber(n) })}>
       ${this.canDelete() && going.length ? html`<af-button size="sm" icon="trash" ?disabled=${this.deletion.busy} @click=${() => this.deletion.open(going)}>${t("frames.album.deleteTrashed")}</af-button>` : nothing}
     </af-notice>`;
   }
@@ -201,7 +206,7 @@ export class AfFrameAlbum extends AfElement {
         ></af-inline-error>`;
     }
     if (load.status === "loading") {
-      // the line only after 150 ms, then for at least 300 ms
+      // the line only after 300 ms, then for at least 400 ms
       return html`${this.head("", null)}<af-skeleton-gate loading><af-progress-line slot="skeleton" text=${t("load.album.title")}></af-progress-line></af-skeleton-gate>`;
     }
     const { capacity } = load;

@@ -46,11 +46,12 @@ export function comingUp(days: readonly OwnDay[], today: string): OwnDay[] {
   return [...days].sort((a, b) => wait(a) - wait(b));
 }
 
-export type DayProblem = "name" | "date" | "year" | "album";
+export type DayProblem = "name" | "day" | "date" | "year" | "album";
 
 /** The first thing that keeps the draft from being saved, null when it is complete. */
 export function dayProblem(d: DayDraft, today: string, albumIds: readonly string[]): DayProblem | null {
   if (!d.name.trim()) return "name";
+  if (!d.day.trim()) return "day";
   const day = /^\d{1,2}$/.test(d.day.trim()) ? Number(d.day) : 0;
   const year = d.year.trim();
   if (day < 1 || at(d.month, day).getUTCMonth() !== d.month - 1) return "date";

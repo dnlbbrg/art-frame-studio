@@ -51,10 +51,12 @@ describe("hover gate", () => {
   it("fails a hover rule with two cues, a menu without the layer and a link without its underline", () => {
     expect(
       hover
-        .checkSource(broken("components/af-button.ts", (s) => s.replace("text-decoration-color: currentColor;", "text-decoration-color: currentColor; background-color: var(--af-layer-hover);")))
+        .checkSource(
+          broken("components/af-button-styles.ts", (s) => s.replace("text-decoration-color: currentColor;", "text-decoration-color: currentColor; background-color: var(--af-layer-hover);")),
+        )
         .join("\n"),
-    ).toMatch(/af-button\.ts: .*variant="link".* sets underline and fill on hover/);
-    expect(hover.checkSource(broken("components/af-menu.ts", (s) => s.replace("background-color: var(--af-layer-hover);", "color: var(--af-text);")))).toContain(
+    ).toMatch(/af-button-styles\.ts: .*variant="link".* sets underline and fill on hover/);
+    expect(hover.checkSource(broken("components/af-menu-styles.ts", (s) => s.replace("background-color: var(--af-layer-hover);", "color: var(--af-text);")))).toContain(
       "af-menu: an item does not take the hover layer",
     );
   });

@@ -88,7 +88,9 @@ describe("wall frame context menu", () => {
     expect(root.querySelector(".pop")).not.toBeNull();
     root.querySelector(".list")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
     await settle(view);
-    expect(root.querySelector(".pop")).toBeNull();
+    // it shrinks back first, out of reach; then it is gone
+    expect(root.querySelector(".pop:not([inert])")).toBeNull();
+    await vi.waitFor(() => expect(root.querySelector(".pop")).toBeNull());
     expect(stage.shadowRoot!.activeElement?.closest(".slot")).toBe(slotOf(stage));
   });
 

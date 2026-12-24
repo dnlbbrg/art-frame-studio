@@ -6,6 +6,7 @@ import { dateFormat, dateLocale, firstWeekday, t } from "../i18n";
 import { AfElement, baseStyles, emit } from "../styles/base";
 import "./af-icon-button";
 import "./af-skeleton";
+import { PendingController } from "./pending";
 import { rovingNext } from "./roving";
 
 type MonthTone = "own" | "other" | "skipped";
@@ -236,7 +237,10 @@ export class AfMonth extends AfElement {
   /** A day to focus after the next month arrives (PageUp and PageDown). */
   private pendingFocus = "";
 
+  private readonly wait = new PendingController(this);
+
   protected override willUpdate(changed: PropertyValues<this>): void {
+    this.wait.sync(this.loading);
     if (changed.has("month") && this.pendingFocus) this.focusDate = this.pendingFocus;
   }
 
@@ -316,8 +320,8 @@ export class AfMonth extends AfElement {
   }
 
   private bars(day: MonthDay | undefined): TemplateResult | typeof nothing {
-    if (this.loading) return html`<af-skeleton line></af-skeleton>`;
-    if (!day) return nothing;
+    if (this.wait.shown) return html`<af-skeleton line></af-skeleton>`;
+    if (this.loading || !day) return nothing;
     return html`${day.bars.map((b) => html`<i class=${b.tone} style=${styleMap({ "--_from": String(+((b.from / 1440) * 100).toFixed(2)), "--_span": String(+(((b.to - b.from) / 1440) * 100).toFixed(2)) })}></i>`)}`;
   }
 

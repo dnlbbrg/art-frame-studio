@@ -93,6 +93,8 @@ export class LibRail extends AfElement {
       }
       .row.sub .name {
         display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
         padding-inline-start: calc(var(--af-lead-w) + var(--af-lead-gap));
       }
       .count {

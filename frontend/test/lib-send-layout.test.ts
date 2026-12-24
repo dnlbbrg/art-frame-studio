@@ -72,7 +72,6 @@ const ar = (s: LibSend): number => Number(/--_ar:([\d.]+)/.exec(root(s).querySel
 describe("send dialog layout", () => {
   it("has no popover and no split button", async () => {
     const send = await mount();
-    expect(root(send).querySelector("af-frame-targets")).toBeNull();
     expect(root(send).querySelector("af-send-button")).toBeNull();
   });
 

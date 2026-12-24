@@ -96,10 +96,10 @@ describe("schedule editor, cost footer", () => {
 
   it("a fix of whole hours reads in hours and one day reads as one change a day", async () => {
     await atHour(async () => {
-      const hours = await editor({ used: 4992 });
+      const hours = await editor({ used: 4978 });
       expect(lineOf(hours.el, ".fix af-button")).toBe("Auf 8 Std. setzen");
       hours.el.remove();
-      const day = await editor({ used: 4994 });
+      const day = await editor({ used: 4985 });
       const fix = q<HTMLElement>(day.el, ".fix af-button")!;
       expect(fix.textContent?.trim()).toBe("Einmal am Tag wechseln");
       fix.click();

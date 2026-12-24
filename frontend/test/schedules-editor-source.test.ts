@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { setLanguage } from "../src/i18n";
 import type { Rotation } from "../src/api/contract";
+import { LIBRARY_SOURCE } from "../src/views/schedules/editor-source";
 import { editor } from "./support/editor-direct";
 import { draftOf } from "./support/schedules-editor-rules";
 import { q, settle } from "./support/schedules-components";
@@ -34,12 +35,12 @@ describe("schedule editor, where the pictures come from", () => {
       menu(el)
         .items.filter((i) => i.checked)
         .map((i) => i.id),
-    ).toEqual([""]);
+    ).toEqual([LIBRARY_SOURCE]);
     const album = data.bootstrap.albums[0]!;
     await pick(el, album.id);
     expect(trigger(el)).toContain(album.name);
     expect(draftOf(el)).toMatchObject({ source: "albums", album_id: album.id, album_ids: [album.id] });
-    await pick(el, "");
+    await pick(el, LIBRARY_SOURCE);
     expect(draftOf(el)).toMatchObject({ source: "library", album_id: "", album_ids: [] });
   });
 });

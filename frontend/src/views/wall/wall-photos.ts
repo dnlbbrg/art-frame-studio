@@ -1,26 +1,26 @@
-import { css, html, nothing, type TemplateResult } from "lit";
-import { query, state } from "lit/decorators.js";
+import { html, nothing, type TemplateResult } from "lit";
+import { property, query, state } from "lit/decorators.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { customElement } from "../../define";
 import type { BackgroundBox, BackgroundEntry, BackgroundMeasure } from "../../api/contract";
-import { StoreController, errorMessage } from "../../data/store";
-import { dateLocale, formatNumber, listFormat, localName, t } from "../../i18n";
+import { StoreController } from "../../data/store";
+import { formatNumber, localName, t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { checkUpload } from "../library/logic";
-import { problemOf, problemText } from "../../data/upload-errors";
+import { problemOf, problemText, uploadErrorText } from "../../data/upload-errors";
 import { cropStyle, defaultCrop, measuredWidth, moveBox, OWN_PHOTO_MM, PHOTO_ASPECT, PHOTO_MAX_MM, PHOTO_MIN_MM, resizeBox } from "./geometry";
 import type { SegmentOption } from "../../components/af-segmented";
 import "../../components/af-button";
-import "../../components/af-confirm";
+import "../../components/af-hold-button";
 import "../../components/af-fields";
 import "../../components/af-resize-handle";
 import "../../components/af-segmented";
 import "../../components/af-sheet";
 import "./strings";
+import { wallPhotosStyles } from "./wall-photos-styles";
+import { fallbackName, nameList, photoDeleteText, placesOn } from "./delete-text";
 import { ownPhotoName } from "./model";
 
-/** The wall the server moves places to when their own photo is deleted (places.DEFAULT_BACKGROUND). */
-export const FALLBACK_BACKGROUND = "wand-sideboard";
 /** The file types the picker offers: `image/*` lets a phone offer its camera. */
 export const PHOTO_ACCEPT = "image/*";
 
@@ -68,120 +68,23 @@ export function measureOf(d: PhotoDraft): BackgroundMeasure {
   return d.mode === "width" ? { x1: 0, y1: 0.5, x2: 1, y2: 0.5, mm: Math.round(d.widthM * 1000) } : { ...d.line, mm: Math.round(d.lineCm * 10) };
 }
 
-/** Place names as one phrase ("Flur und Bad"). */
-function nameList(names: string[]): string {
-  return listFormat(dateLocale(), { type: "conjunction" }).format(names);
-}
-
 /**
  * Own wall photos: the file picker and drop, the
  * editor (name, 3 : 2 crop, scale by wall width or a measured line, the free wall), replacing the photo and the
  * delete confirmation with the places that fall back to the default wall. It draws no page content of its own: the
- * background chooser and the place menu call `pick`, `add`, `edit` and `askDelete`. Fires `wall-photo-ready` with
- * the id of a new photo once its editor closed, so the host can put it on the wall. Admin only.
+ * background chooser and the place menu call `pick`, `add`, `edit` and `deletePhoto`. Fires `wall-photo-ready` once the
+ * editor of a new photo closed, with its id and the `wall` it was uploaded for, so the host can put it there. Admin only.
  */
 @customElement("af-wall-photos")
 export class AfWallPhotos extends AfElement {
-  static override styles = [
-    baseStyles,
-    css`
-      :host {
-        display: contents;
-      }
-      /* the framed dialog leaves the inline inset to its content: the same as its title */
-      .editor {
-        display: flex;
-        flex-direction: column;
-        gap: var(--af-space-4);
-        padding: 0 var(--af-space-6);
-      }
-      .help {
-        margin: 0;
-        font: var(--af-type-meta);
-        color: var(--af-text-2);
-        text-wrap: pretty;
-      }
-      .result {
-        margin: 0;
-        font: var(--af-type-ui);
-      }
-      .result.bad {
-        color: var(--af-danger-text);
-      }
-      /* the photo: the whole original in the crop step, its 3 : 2 crop otherwise; at most 0.6 of a measure tall, so the
-         controls below stay in view */
-      .board {
-        position: relative;
-        align-self: center;
-        width: min(100%, calc(var(--af-measure) * 0.6 * var(--_ar)));
-        aspect-ratio: var(--_ar);
-        overflow: hidden;
-        border-radius: var(--af-radius-xs);
-        background: var(--af-surface-sunken);
-        touch-action: none;
-        user-select: none;
-        -webkit-user-select: none;
-      }
-      .board img {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-        -webkit-user-drag: none;
-      }
-      .board img.cropped {
-        inset: auto;
-      }
-      /* the crop and the free wall: an outlined box, the rest of the photo under the scrim */
-      .box {
-        position: absolute;
-        outline: var(--af-rule-w) solid var(--af-wall-selected);
-        box-shadow:
-          0 0 0 calc(var(--af-rule-w) + var(--af-line-w)) var(--af-wall-selected-edge),
-          0 0 0 calc(var(--af-measure) * 4) var(--af-scrim);
-        cursor: move;
-        touch-action: none;
-      }
-      .point {
-        position: absolute;
-        width: 0;
-        height: 0;
-      }
-      svg.line {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        overflow: visible;
-        pointer-events: none;
-      }
-      svg.line line {
-        vector-effect: non-scaling-stroke;
-      }
-      svg.line .edge {
-        stroke: var(--af-wall-selected-edge);
-        stroke-width: calc(var(--af-rule-w) * 2 + var(--af-line-w) * 2);
-      }
-      svg.line .ink {
-        stroke: var(--af-wall-selected);
-        stroke-width: var(--af-rule-w);
-      }
-      .row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--af-space-3);
-      }
-      .photo-actions {
-        padding-top: var(--af-space-2);
-        border-top: var(--af-border);
-      }
-    `,
-  ];
+  static override styles = [baseStyles, wallPhotosStyles];
 
   @query("input[type=file]") private fileInput?: HTMLInputElement;
   @query(".board") private boardEl?: HTMLElement;
+  /** The wall on screen. A new photo is for the one shown when it was asked for, whatever is shown once it is ready. */
+  @property() wall = "";
+  private pickedFor = "";
+  private freshFor = "";
   /** The own photo in the editor. */
   @state() private editingId = "";
   /** The editor opened right after an upload: closing it puts the photo on the wall (`wall-photo-ready`). */
@@ -189,9 +92,9 @@ export class AfWallPhotos extends AfElement {
   @state() private step: Step = "crop";
   @state() private draft: PhotoDraft | null = null;
   @state() private natural: { w: number; h: number } | null = null;
-  @state() private deletingId = "";
   @state() private busy = false;
   @state() private uploading = false;
+  @state() private uploaded: number | null = null;
   /** The file input replaces the photo in the editor instead of adding one. */
   private replacing = false;
   private drag?: {
@@ -216,6 +119,7 @@ export class AfWallPhotos extends AfElement {
   /** Open the file picker for a new own photo. */
   pick(): void {
     this.replacing = false;
+    this.pickedFor = this.wall;
     this.fileInput?.click();
   }
 
@@ -227,7 +131,7 @@ export class AfWallPhotos extends AfElement {
   }
 
   /** Upload `file` as a new own photo and open its editor. */
-  async add(file: File | undefined): Promise<void> {
+  async add(file: File | undefined, wall = this.wall): Promise<void> {
     if (!file || !this.store.value.state.isAdmin || this.uploading) return;
     if (checkUpload(file)) {
       this.store.value.toast(t("wall.photo.type"), { tone: "red" });
@@ -237,7 +141,7 @@ export class AfWallPhotos extends AfElement {
     emit(this, "wall-photo-busy", true);
     try {
       const entry = await this.store.value.actions.uploadBackground(file, ownPhotoName(this.store.value.state.backgrounds, t("wall.photo.defaultName")));
-      this.edit(entry.id, true);
+      this.edit(entry.id, true, wall);
     } catch (err) {
       this.uploadFailed(err);
     } finally {
@@ -247,27 +151,24 @@ export class AfWallPhotos extends AfElement {
   }
 
   /** Open the editor of an own photo; `fresh` after its upload starts at the crop, otherwise at the scale. */
-  edit(id: string, fresh = false): void {
+  edit(id: string, fresh = false, wall = ""): void {
     const bg = this.entry(id);
     if (!bg) return;
     this.editingId = id;
     this.fresh = fresh;
+    this.freshFor = wall;
     this.natural = null;
     this.step = fresh || !bg.measure ? "crop" : "scale";
     this.draft = draftOf(bg, null);
   }
 
   /** Ask before deleting an own photo; the dialog names the places that move to the default wall. */
-  askDelete(id: string): void {
-    if (this.entry(id)) this.deletingId = id;
-  }
-
   private close(): void {
     const id = this.editingId;
     const fresh = this.fresh;
     this.editingId = "";
     this.draft = null;
-    if (fresh && this.entry(id)) emit(this, "wall-photo-ready", id);
+    if (fresh && this.entry(id)) emit(this, "wall-photo-ready", { id, wall: this.freshFor });
   }
 
   private onFile(e: Event): void {
@@ -275,7 +176,7 @@ export class AfWallPhotos extends AfElement {
     const file = input.files?.[0];
     input.value = "";
     if (this.replacing) void this.replace(file);
-    else void this.add(file);
+    else void this.add(file, this.pickedFor);
   }
 
   private async replace(file: File | undefined): Promise<void> {
@@ -287,7 +188,7 @@ export class AfWallPhotos extends AfElement {
     }
     this.uploading = true;
     try {
-      const entry = await this.store.value.actions.uploadBackground(file, localName(bg.name), { replace: bg.id });
+      const entry = await this.store.value.actions.uploadBackground(file, localName(bg.name), { replace: bg.id, onProgress: (share) => (this.uploaded = share) });
       const name = this.draft?.name ?? localName(entry.name);
       this.natural = null;
       this.draft = { ...draftOf(entry, null), name };
@@ -296,6 +197,7 @@ export class AfWallPhotos extends AfElement {
       this.uploadFailed(err);
     } finally {
       this.uploading = false;
+      this.uploaded = null;
     }
   }
 
@@ -316,7 +218,7 @@ export class AfWallPhotos extends AfElement {
     return this.draft ? measuredWidth(measureOf(this.draft)) : null;
   }
 
-  private async save(): Promise<void> {
+  private async save(): Promise<boolean | void> {
     const bg = this.entry(this.editingId);
     const d = this.draft;
     if (!bg || !d || this.busy || this.widthMm() === null) return;
@@ -336,42 +238,33 @@ export class AfWallPhotos extends AfElement {
       this.store.value.toast(t("wall.photo.saved"));
       this.close();
     } catch (err) {
-      this.store.value.toast(t("wall.photo.error", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.photo.error", { reason: uploadErrorText(err) }), { tone: "red" });
+      return false;
     } finally {
       this.busy = false;
     }
   }
 
-  /** The places on an own photo, by name. */
-  private placesOn(id: string): string[] {
-    return this.store.value.state.places.filter((p) => p.background_id === id).map((p) => p.name);
-  }
-
-  private fallbackName(): string {
-    const fallback = this.store.value.state.backgrounds.find((b) => b.id === FALLBACK_BACKGROUND);
-    return fallback ? localName(fallback.name) : "";
-  }
-
-  private async deletePhoto(): Promise<void> {
-    const bg = this.entry(this.deletingId);
+  /** Delete an own photo (`entry` knows no shipped one). Called once the button or menu item was held. */
+  async deletePhoto(id: string): Promise<void> {
+    const bg = this.entry(id);
     if (!bg || this.busy) return;
-    const names = this.placesOn(bg.id);
+    const names = placesOn(this.store.value.state, bg.id);
     this.busy = true;
     try {
       const moved = await this.store.value.actions.deleteBackground(bg.id);
       const name = localName(bg.name);
       const places = nameList(names);
-      const fallback = this.fallbackName();
+      const fallback = fallbackName(this.store.value.state);
       // never silent: the note says which walls now show the shipped photo
       this.store.value.toast(moved.length === 0 ? t("wall.photo.deleted", { name }) : t(moved.length === 1 ? "wall.photo.deletedOne" : "wall.photo.deletedMany", { name, places, fallback }));
       if (this.editingId === bg.id) {
         this.editingId = "";
         this.draft = null;
       }
-      this.deletingId = "";
       emit(this, "wall-photo-deleted", { id: bg.id, moved });
     } catch (err) {
-      this.store.value.toast(t("wall.photo.error", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.photo.error", { reason: uploadErrorText(err) }), { tone: "red" });
     } finally {
       this.busy = false;
     }
@@ -578,7 +471,7 @@ export class AfWallPhotos extends AfElement {
               .max=${PHOTO_MAX_MM / 1000}
               .step=${0.1}
               .value=${String(d.widthM)}
-              @af-input=${(e: CustomEvent<string>) => (this.draft = { ...d, widthM: Number(e.detail) })}
+              @af-input=${(e: CustomEvent<string>) => e.detail && (this.draft = { ...d, widthM: Number(e.detail) })}
             ></af-field>`
           : html`<p class="help">${t("wall.photo.lineHelp")}</p>
               <af-field
@@ -593,7 +486,7 @@ export class AfWallPhotos extends AfElement {
                 .max=${2000}
                 .step=${1}
                 .value=${String(d.lineCm)}
-                @af-input=${(e: CustomEvent<string>) => (this.draft = { ...d, lineCm: Number(e.detail) })}
+                @af-input=${(e: CustomEvent<string>) => e.detail && (this.draft = { ...d, lineCm: Number(e.detail) })}
               ></af-field>`
       }
       <p class="result ${mm === null ? "bad" : ""}" role="status">
@@ -643,6 +536,7 @@ export class AfWallPhotos extends AfElement {
             size="sm"
             icon="camera"
             ?loading=${this.uploading}
+            .progress=${this.uploaded}
             loading-label=${t("wall.uploading")}
             @click=${() => {
               this.replacing = true;
@@ -650,36 +544,19 @@ export class AfWallPhotos extends AfElement {
             }}
             >${t("wall.photo.replace")}</af-button
           >
-          <af-button class="delete" variant="destructive-quiet" size="sm" icon="trash" @click=${() => this.askDelete(bg.id)}>${t("wall.photo.delete")}</af-button>
+          <af-hold-button class="delete" variant="destructive-quiet" size="sm" icon="trash" irreversible about=${bg.id} ?loading=${this.busy} @af-hold=${() => void this.deletePhoto(bg.id)}
+            >${t("wall.photo.delete")}</af-hold-button
+          >
         </div>
+        <p class="help">${photoDeleteText(this.store.value.state, bg.id)}</p>
       </div>
       ${last ? nothing : html`<af-button slot="footer" class="next" @click=${() => (this.step = order[order.indexOf(this.step) + 1] ?? "free")}>${t("wall.photo.next")}</af-button>`}
-      <af-button slot="footer" class="save" variant="primary" ?disabled=${!ok} ?loading=${this.busy} @click=${() => void this.save()}>${t("wall.photo.save")}</af-button>`;
-  }
-
-  private renderDelete(): TemplateResult {
-    const bg = this.deletingId ? this.entry(this.deletingId) : undefined;
-    const names = bg ? this.placesOn(bg.id) : [];
-    const text = !bg
-      ? ""
-      : names.length === 0
-        ? t("wall.photo.deleteUnused")
-        : t(names.length === 1 ? "wall.photo.deleteUsedOne" : "wall.photo.deleteUsedMany", { places: nameList(names), fallback: this.fallbackName() });
-    return html`<af-confirm
-      ?open=${!!bg}
-      heading=${bg ? t("wall.photo.deleteTitle", { name: localName(bg.name) }) : ""}
-      text=${text}
-      confirm-label=${t("wall.photo.deleteConfirm")}
-      ?busy=${this.busy}
-      @af-cancel=${() => (this.deletingId = "")}
-      @af-confirm=${() => void this.deletePhoto()}
-    ></af-confirm>`;
+      <af-button slot="footer" class="save" variant="primary" ?disabled=${!ok} ?loading=${this.busy} .action=${() => this.save()}>${t("wall.photo.save")}</af-button>`;
   }
 
   override render(): TemplateResult {
     return html`<input type="file" hidden accept=${PHOTO_ACCEPT} @change=${(e: Event) => this.onFile(e)} />
-      <af-dialog size="lg" heading=${t("wall.photo.editTitle")} ?open=${!!this.editingId} @af-close=${() => this.close()}>${this.renderEditor()}</af-dialog>
-      ${this.renderDelete()}`;
+      <af-dialog size="lg" heading=${t("wall.photo.editTitle")} ?open=${!!this.editingId} @af-close=${() => this.close()}>${this.renderEditor()}</af-dialog>`;
   }
 }
 

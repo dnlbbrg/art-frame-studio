@@ -24,15 +24,15 @@ describe("af-fitting-picks", () => {
   const draft = (r: Rig): RotationDraft => ({ ...r.store.state.rotations.find((x) => x.order === "fitting")! });
   const preview = async (r: Rig, rotation = draft(r)) => {
     const p = await mount<AfFittingPicks>(r, "af-fitting-picks", { rotation, deviceId: SOFA });
-    await vi.waitFor(() => expect(p.root.querySelector('.picks[aria-busy="false"], af-inline-error, .count:not([role])')).toBeTruthy());
+    await vi.waitFor(() => expect(p.root.querySelector('.picks[aria-busy="false"], af-inline-error, :not([slot=skeleton]) > .count:not([role])')).toBeTruthy());
     return p;
   };
 
   it("shows the picks with the reason below each and counts what fits", async () => {
     const r = await rig("fitting");
     const { root } = await preview(r);
-    expect(text(root.querySelector(".count"))).toMatch(/^\d+ von 20 Bildern passen gerade\.$/);
-    const items = [...root.querySelectorAll(".picks li")];
+    expect(text(root.querySelector(":not([slot=skeleton]) > .count"))).toMatch(/^\d+ von 20 Bildern passen gerade\.$/);
+    const items = [...root.querySelectorAll(":not([slot=skeleton]) > .picks li")];
     expect(items).toHaveLength(6);
     expect(text(items[0]!.querySelector(".why"))).toBe("Heute vor 4 Jahren");
     // a caption stands exactly below the pictures that have a reason
@@ -47,7 +47,26 @@ describe("af-fitting-picks", () => {
     fire(root.querySelector("af-segmented"), "af-change", "midsummer");
     await vi.waitFor(() => expect(text(root.querySelector("legend"))).toBe("Das würde an Mittsommer laufen"));
     expect(sent(r, "preview_fitting").at(-1)).toMatchObject({ at: "2027-06-21T12:00:00", device_id: SOFA });
-    expect(text(root.querySelector(".picks .why"))).toBe("Sommer");
+    expect(text(root.querySelector(":not([slot=skeleton]) > .picks .why"))).toBe("Sommer");
+  });
+
+  it("words this evening as today and Christmas Eve as another day", async () => {
+    const r = await rig("fitting");
+    const { root } = await preview(r);
+    const why = (): string => text(root.querySelector(":not([slot=skeleton]) > .picks .why"));
+    fire(root.querySelector("af-segmented"), "af-change", "evening");
+    await vi.waitFor(() => expect(text(root.querySelector("legend"))).toBe("Das würde heute Abend laufen"));
+    expect(why()).toBe("Heute vor 4 Jahren");
+    // the count stays with the moment: the evening is not now
+    expect(text(root.querySelector(":not([slot=skeleton]) > .count"))).toMatch(/passen dann\.$/);
+  });
+
+  it("says today is one of the household's days also for this evening", async () => {
+    const r = await rig("fittingDay");
+    const { root } = await preview(r);
+    fire(root.querySelector("af-segmented"), "af-change", "evening");
+    await vi.waitFor(() => expect(text(root.querySelector("legend"))).toBe("Das würde heute Abend laufen"));
+    expect(text(root.querySelector(":not([slot=skeleton]) > .count"))).toMatch(/^Heute ist „/);
   });
 
   it("asks again when the source changes, not when only the interval does", async () => {
@@ -60,7 +79,7 @@ describe("af-fitting-picks", () => {
     expect(sent(r, "preview_fitting")).toHaveLength(before);
     el.rotation = { ...el.rotation, source: "library", album_ids: [] };
     await vi.waitFor(() => expect(sent(r, "preview_fitting")).toHaveLength(before + 1));
-    expect(root.querySelector(".picks")).toBeTruthy();
+    expect(root.querySelector(":not([slot=skeleton]) > .picks")).toBeTruthy();
   });
 
   it("asks again for another slideshow with the same pictures: its round is its own", async () => {
@@ -94,24 +113,24 @@ describe("af-fitting-picks", () => {
     r.fail.add(PREVIEW);
     const { root } = await preview(r);
     expect(root.querySelector("af-inline-error")).toBeTruthy();
-    expect(root.querySelector(".picks")).toBeNull();
+    expect(root.querySelector(":not([slot=skeleton]) > .picks")).toBeNull();
     r.fail.clear();
     fire(root.querySelector("af-inline-error"), "af-retry");
-    await vi.waitFor(() => expect(root.querySelector(".picks li .why")).toBeTruthy());
+    await vi.waitFor(() => expect(root.querySelector(":not([slot=skeleton]) > .picks li .why")).toBeTruthy());
     expect(root.querySelector("af-inline-error")).toBeNull();
   });
 
   it("on one of the household's days the reason stands once, under the large picture", async () => {
     const { root } = await preview(await rig("fittingDay"));
-    expect(text(root.querySelector(".count"))).toMatch(/^Heute ist „.+“\. Bis Mitternacht/);
-    expect(root.querySelectorAll(".picks li").length).toBeGreaterThan(1);
-    expect(root.querySelectorAll(".picks .why")).toHaveLength(1);
+    expect(text(root.querySelector(":not([slot=skeleton]) > .count"))).toMatch(/^Heute ist „.+“\. Bis Mitternacht/);
+    expect(root.querySelectorAll(":not([slot=skeleton]) > .picks li").length).toBeGreaterThan(1);
+    expect(root.querySelectorAll(":not([slot=skeleton]) > .picks .why")).toHaveLength(1);
   });
 
   it("claims no reason when nothing stands out", async () => {
     const { root } = await preview(await rig("fittingNothing"));
-    expect(text(root.querySelector(".count"))).toBe("Gerade sticht kein Bild heraus. Deshalb entscheidet der Zufall.");
-    expect(root.querySelectorAll(".picks li").length).toBeGreaterThan(1);
+    expect(text(root.querySelector(":not([slot=skeleton]) > .count"))).toBe("Gerade sticht kein Bild heraus. Deshalb entscheidet der Zufall.");
+    expect(root.querySelectorAll(":not([slot=skeleton]) > .picks li").length).toBeGreaterThan(1);
   });
 
   it("asks again when a time rule brings another album or the time outside changes", async () => {
@@ -133,7 +152,7 @@ describe("af-fitting-picks", () => {
     expect(sent(r, "preview_fitting")).toHaveLength(before); // never by itself
     r.fail.clear();
     el.rotation = { ...el.rotation, interval_minutes: 60 };
-    await vi.waitFor(() => expect(root.querySelector(".picks li")).toBeTruthy());
+    await vi.waitFor(() => expect(root.querySelector(":not([slot=skeleton]) > .picks li")).toBeTruthy());
     expect(root.querySelector("af-inline-error")).toBeNull();
     expect(sent(r, "preview_fitting")).toHaveLength(before + 1);
   });
@@ -144,19 +163,19 @@ describe("af-fitting-picks", () => {
     const before = sent(r, "preview_fitting").length;
     const chosen = el.rotation;
     el.rotation = { ...chosen, album_ids: [], album_id: "" };
-    await vi.waitFor(() => expect(text(root.querySelector(".count"))).toBe("Sobald du ein Album wählst, siehst du hier, welche Bilder zum Tag passen."));
+    await vi.waitFor(() => expect(text(root.querySelector(":not([slot=skeleton]) > .count"))).toBe("Sobald du ein Album wählst, siehst du hier, welche Bilder zum Tag passen."));
     await new Promise((done) => setTimeout(done, 350));
     expect(sent(r, "preview_fitting")).toHaveLength(before);
-    expect(root.querySelector("af-inline-error, .picks")).toBeNull();
+    expect(root.querySelector("af-inline-error, :not([slot=skeleton]) > .picks")).toBeNull();
     el.rotation = chosen;
-    await vi.waitFor(() => expect(root.querySelector(".picks li")).toBeTruthy());
+    await vi.waitFor(() => expect(root.querySelector(":not([slot=skeleton]) > .picks li")).toBeTruthy());
   });
 
   it("claims no reason for a picture that has none, next to one that has", async () => {
     const r = await rig("fitting");
     r.answer.set(PREVIEW, (res) => ({ ...(res as FittingPreview), picks: [pick("img-0006", "season", "winter"), pick("img-0001", "any")] }));
     const { root } = await preview(r);
-    expect([...root.querySelectorAll(".picks li")].map((li) => text(li.querySelector(".why")))).toEqual(["Winter", ""]);
+    expect([...root.querySelectorAll(":not([slot=skeleton]) > .picks li")].map((li) => text(li.querySelector(".why")))).toEqual(["Winter", ""]);
   });
 
   it("south of the equator midsummer is asked for in December, also when it is tapped before the first answer", async () => {
@@ -164,7 +183,7 @@ describe("af-fitting-picks", () => {
     await r.store.fetchImage("img-0006"); // known already: nothing delays showing the first answer
     const seasons: string[] = [];
     const seen: string[] = [];
-    const words = (): string => text(r.host.querySelector("af-fitting-picks")?.shadowRoot?.querySelector(".picks .why"));
+    const words = (): string => text(r.host.querySelector("af-fitting-picks")?.shadowRoot?.querySelector(":not([slot=skeleton]) > .picks .why"));
     r.answer.set(PREVIEW, (res, { at }) => {
       const season = String(at ?? "2026-12-22").slice(5, 7) === "06" ? "winter" : "summer";
       seasons.push(season);

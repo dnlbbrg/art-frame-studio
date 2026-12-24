@@ -4,7 +4,7 @@
 import type { LitElement } from "lit";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { setLanguage } from "../src/i18n";
-import { APPLIED, button, dayLabels, field, footer, isOpen, lastPlan, mount, openNew, openRow, q, qa, settle, text, type, wait } from "./support/schedules-sleep-mount";
+import { APPLIED, button, dayLabels, field, footer, holdDelete, isOpen, lastPlan, mount, openNew, openRow, q, qa, settle, text, type, wait } from "./support/schedules-sleep-mount";
 
 beforeAll(() => {
   (HTMLElement.prototype as { animate?: unknown }).animate = undefined;
@@ -41,11 +41,11 @@ describe("sleep plan sheet, a new plan field by field", () => {
     expect(isOpen(ed)).toBe(false);
   });
 
-  it("the footer holds its buttons itself, Abbrechen as the plain button before the primary one", async () => {
+  it("the footer holds Abbrechen as the plain button before the primary one", async () => {
     const m = await mount("sleepnacht");
     const ed = await openNew(m);
-    const slotted = [...q(ed, "af-sheet")!.children].filter((c) => c.slot === "footer");
-    expect(slotted.map((b) => [b.localName, b.textContent?.trim(), b.getAttribute("variant")])).toEqual([
+    const buttons = qa(ed, "[slot=footer] af-button");
+    expect(buttons.map((b) => [b.localName, b.textContent?.trim(), b.getAttribute("variant")])).toEqual([
       ["af-button", "Abbrechen", "secondary"],
       ["af-button", "Fertig", "primary"],
     ]);
@@ -310,7 +310,7 @@ describe("sleep plan sheet, a stored plan", () => {
   it("Ruhezeit löschen removes the plan and its row, a failed delete keeps both and says so", async () => {
     const failing = await mount("sleepmehrere", { fail: ["artframe_studio/sleep/plan_delete"] });
     let ed = await openRow(failing, 1);
-    button(ed, "Ruhezeit löschen")!.click();
+    holdDelete(ed);
     await settle(failing.section);
     expect(q(ed, ".error")!.textContent).toBe("Die Ruhezeit konnte nicht gelöscht werden.");
     expect(failing.store.state.sleep.plans).toHaveLength(3);
@@ -320,7 +320,11 @@ describe("sleep plan sheet, a stored plan", () => {
     const m = await mount("sleepmehrere");
     const id = m.store.state.sleep.plans[1]!.id;
     ed = await openRow(m, 1);
-    button(ed, "Ruhezeit löschen")!.click();
+    // a single click only arms the hold: nothing is deleted
+    q(ed, "af-hold-button")!.shadowRoot!.querySelector("button")!.click();
+    await settle(m.section);
+    expect(m.writes("plan_delete")).toHaveLength(0);
+    holdDelete(ed);
     await settle(m.section);
     expect(m.writes("plan_delete").map((w) => w.payload)).toEqual([{ plan_id: id }]);
     expect(m.store.state.sleep.plans.map((p) => p.id)).not.toContain(id);

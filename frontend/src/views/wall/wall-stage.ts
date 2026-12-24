@@ -41,6 +41,7 @@ import {
 import { shapeOf } from "../../data/frame-specs";
 import { entryOffset, pad, placeWallLabel, relLuminance, sampleWall, wallGrid, WALL_SPLIT, type Box, type LabelPlacement, type WallGrid, type WallTone } from "./labels";
 import { wallStageStyles } from "./wall-stage-styles";
+import { contextMenuItems, frameMenuItems } from "./wall-frame-menu";
 import { wallLabelState } from "./wall-label-state";
 import { isDecoded, markDecoded } from "./preload";
 import { snapCorner, snapMove, type Guide, type SnapContext } from "./snap";
@@ -61,6 +62,8 @@ interface Drag {
   startX: number;
   startY: number;
   origin: Placement;
+  /** The placements as they were before the gesture: a cancelled touch goes back to them. */
+  before: Placement[];
   photo: DOMRect;
   moved: boolean;
   last: Placement[];
@@ -152,7 +155,9 @@ export class AfWallStage extends AfElement {
     () => (this.photoBefore = this.photoEl?.getBoundingClientRect()),
   );
   private drag?: Drag;
-  private pinch?: { id: string; origin: Placement; dist0: number };
+  /** The running press began on a frame: its click is not one on bare wall, wherever the zoom moved the photo to. */
+  private pressedFrame = false;
+  private pinch?: { id: string; origin: Placement; before: Placement[]; dist0: number };
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private resizeObserver?: ResizeObserver;
   private labelSig = "";
@@ -337,6 +342,14 @@ export class AfWallStage extends AfElement {
 
   /* ---------------------------------------------------------------- pointer gestures */
 
+  /** A second finger on another frame or a corner ends the first one's drag where it is: its preview must not stay unsaved. */
+  private endDrag(): void {
+    const d = this.drag;
+    this.drag = undefined;
+    this.guides = [];
+    if (d?.moved) this.change(d.last, true);
+  }
+
   private onSlotDown(e: PointerEvent, p: Placement): void {
     if (!this.interactive) return;
     if (!this.editing) return;
@@ -355,13 +368,14 @@ export class AfWallStage extends AfElement {
     if (this.pointers.size === 2 && this.selected === id) {
       // two fingers on the selected frame: pinch to scale
       const [a, b] = [...this.pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
-      this.pinch = { id, origin: p, dist0: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+      this.pinch = { id, origin: p, before: this.drag?.before ?? this.placements, dist0: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
       this.drag = undefined;
       return;
     }
     const photo = this.photoEl?.getBoundingClientRect();
     if (!photo) return;
-    this.drag = { id, kind: "move", pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin: p, photo, moved: false, last: this.scaled };
+    this.endDrag();
+    this.drag = { id, kind: "move", pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin: p, before: this.placements, photo, moved: false, last: this.scaled };
   }
 
   private onHandleDown(e: PointerEvent, p: Placement, corner: Corner): void {
@@ -371,7 +385,8 @@ export class AfWallStage extends AfElement {
     const photo = this.photoEl?.getBoundingClientRect();
     if (!photo) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    this.drag = { id: p.device_id, kind: "resize", corner, pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin: p, photo, moved: false, last: this.scaled };
+    this.endDrag();
+    this.drag = { id: p.device_id, kind: "resize", corner, pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin: p, before: this.placements, photo, moved: false, last: this.scaled };
     this.dragging = p.device_id;
   }
 
@@ -439,11 +454,13 @@ export class AfWallStage extends AfElement {
     this.change(d.last, false);
   };
 
+  /** A cancelled touch (a system gesture took it) puts the frames back as they were before it: no change, no undo step. */
   private onUp = (e: PointerEvent): void => {
     this.pointers.delete(e.pointerId);
+    const cancelled = e.type === "pointercancel";
     if (this.pinch) {
       if (this.pointers.size < 2) {
-        this.change(this.scaled, true);
+        this.change(cancelled ? this.pinch.before : this.scaled, !cancelled);
         this.pinch = undefined;
         this.dragging = "";
       }
@@ -454,7 +471,7 @@ export class AfWallStage extends AfElement {
     this.drag = undefined;
     this.guides = [];
     this.dragging = "";
-    if (d.moved) this.change(d.last, true);
+    if (d.moved) this.change(cancelled ? d.before : d.last, !cancelled);
   };
 
   /* ---------------------------------------------------------------- keyboard */
@@ -507,28 +524,7 @@ export class AfWallStage extends AfElement {
   }
 
   private menuItems(): MenuItem[] {
-    return [
-      { id: "rotate", label: t("wall.rotate"), icon: "rotate", shortcut: "R" },
-      ...(this.slots.length ? [{ id: "slot", label: t("wall.defaultSlot"), icon: "wall" }] : []),
-      ...(this.removable ? [{ id: "remove", label: t("wall.removeFromPlace"), icon: "trash", destructive: true }] : []),
-    ];
-  }
-
-  /** The right click menu of a frame: what anyone may do first, what changes the wall after a divider. */
-  private contextItems(): MenuItem[] {
-    const admin = this.store.value.state.isAdmin;
-    return [
-      { id: "pick", label: t("frame.pickImage"), icon: "library" },
-      { id: "details", label: t("wall.ctxDetails"), icon: "info" },
-      ...(admin
-        ? [
-            { id: "move", label: t("wall.ctxMove"), icon: "edit" },
-            { id: "rotate", label: t("wall.rotate"), icon: "rotate", shortcut: "R" },
-            ...(this.slots.length ? [{ id: "slot", label: t("wall.defaultSlot"), icon: "wall" }] : []),
-            ...(this.removable ? [{ id: "remove", label: t("wall.removeFromPlace"), icon: "trash", shortcut: t("wall.keyDelete"), destructive: true }] : []),
-          ]
-        : []),
-    ];
+    return frameMenuItems(this.slots.length > 0, this.removable);
   }
 
   private openContext(id: string, x: number, y: number): void {
@@ -611,8 +607,9 @@ export class AfWallStage extends AfElement {
     const inset = this.probe("inset");
     const tight = this.probe("tight");
     const photo = this.photoEl?.getBoundingClientRect();
+    // the failure marks and the selected frame's buttons stay in sight
     const marks: Box[] = photo
-      ? [...this.renderRoot.querySelectorAll<HTMLElement>(".mark")].map((m) => {
+      ? [...this.renderRoot.querySelectorAll<HTMLElement>(".mark, .chips")].map((m) => {
           const r = m.getBoundingClientRect();
           return { x: r.left - photo.left, y: r.top - photo.top, w: r.width, h: r.height };
         })
@@ -909,9 +906,12 @@ export class AfWallStage extends AfElement {
     const missing = !!this.background && !!this.failed[this.background];
     return html`<div
       class="fit"
+      @pointerdown=${(e: PointerEvent) => (this.pressedFrame = !!(e.target as HTMLElement).closest(".slot"))}
       @click=${(e: MouseEvent) => {
-        // a click on bare wall clears the selection
-        if (this.interactive && !(e.target as HTMLElement).closest?.(".slot")) emit(this, "wall-select", "");
+        // a press and click on bare wall clear the selection; a frame and the context menu are not the wall
+        const wall = !this.pressedFrame && !e.composedPath().some((n) => n instanceof Element && n.matches(".slot, af-menu"));
+        this.pressedFrame = false;
+        if (this.interactive && wall) emit(this, "wall-select", "");
       }}
     >
       <div
@@ -939,7 +939,7 @@ export class AfWallStage extends AfElement {
       </div>
       <af-menu
         class="context"
-        .items=${this.contextItems()}
+        .items=${contextMenuItems(this.store.value.state.isAdmin, this.slots.length > 0, this.removable)}
         label=${t("wall.frameOptions", { frame: this.store.value.frame(this.contextId)?.info.name ?? "" })}
         @af-select=${(e: CustomEvent<{ id: WallAction }>) => this.act(e.detail.id, this.contextId)}
       ></af-menu>

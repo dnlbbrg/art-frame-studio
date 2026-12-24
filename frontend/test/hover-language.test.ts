@@ -2,7 +2,6 @@
 import { render } from "lit";
 import { describe, expect, it } from "vitest";
 import { AfFilterRegister } from "../src/components/af-filter-register";
-import { AfFrameTargets } from "../src/components/af-frame-targets";
 import { AfThemeHint } from "../src/components/af-theme-hint";
 import { AfFrameUnit } from "../src/views/frames/frame-unit";
 import { AfFrameDetail } from "../src/views/frames/frame-detail";
@@ -32,7 +31,6 @@ const hoverRules = (css: string) => rules(css).filter((r) => /:hover/.test(r.sel
 
 const cases: [string, unknown][] = [
   ["af-filter-register", AfFilterRegister.styles],
-  ["af-frame-targets", AfFrameTargets.styles],
   ["af-theme-hint", AfThemeHint.styles],
   ["frame-unit", AfFrameUnit.styles],
   ["frame-detail", AfFrameDetail.styles],
@@ -61,7 +59,6 @@ describe("hover language: one cue, a tint or indicator, an underline only on a t
 
   it("rows and text buttons take the state layer on hover", () => {
     const has = (styles: unknown, sel: RegExp) => hoverRules(cssOf(styles)).some((r) => sel.test(r.sel) && /background-color: var\(--af-layer-hover\)/.test(r.body));
-    expect(has(AfFrameTargets.styles, /\.row:hover$/)).toBe(true);
     expect(has(AfThemeHint.styles, /\.take:hover/)).toBe(true);
     expect(has(AfFrameUnit.styles, /\.unit:hover::before/)).toBe(true);
     expect(has(AfFrameDetail.styles, /\.inline-link:hover/)).toBe(false);

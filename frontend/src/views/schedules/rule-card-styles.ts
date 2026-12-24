@@ -47,9 +47,10 @@ export const ruleCardStyles = [
     .field-row .value.meta-err {
       color: var(--af-danger-text);
     }
-    /* the day menu and the time field share the row in equal halves; the group heading above names both */
+    /* the day menu and the time field share the row in equal halves; the group heading above names both. Where a half is
+       too narrow for a weekday, the time takes a line of its own */
     .until-row > * {
-      flex: 1 1 0;
+      flex: 1 1 calc(var(--af-space-12) * 3);
       min-width: 0;
     }
     .month-wrap {

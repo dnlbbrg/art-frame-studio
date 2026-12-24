@@ -31,20 +31,25 @@ export class AfFrameLabel extends AfElement {
       }
       .state {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: var(--af-space-2);
         min-width: 0;
         font: var(--af-type-meta);
         color: var(--state-color, var(--af-text-2));
       }
+      /* the state wraps: its time is the news, and a finger has no tooltip to read a cut line by */
       .state span.text {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        min-width: 0;
+        overflow-wrap: break-word;
+        text-wrap: balance;
       }
       .state af-icon {
         --af-icon-px: var(--af-icon-xs);
         flex: none;
+        margin-top: calc((1lh - var(--af-icon-xs)) / 2);
+      }
+      .state .swatch {
+        margin-top: calc((1lh - var(--af-mark)) / 2);
       }
     `,
   ];

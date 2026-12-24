@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 from .local_zone import local_zone
 from .models_schedule import Rotation
 from .scheduler_windows import LOOKAHEAD, DeliveryQueueLike, window_source
-from .time_rules_zone import next_start, spans
+from .time_rules_zone import next_occurrences
 
 if TYPE_CHECKING:
     from .sleep import SleepManager
@@ -84,24 +84,42 @@ class TimingMixin:
                 return None
             at = max(at, dt_util.as_utc(until))
         # A temporary show holds the rotation until its picture is restored or replaced.
-        if (queue := self._queues.get(device_id)) is not None and (shown := queue.temporary()):
-            at = max(at, dt_util.as_utc(shown[0]))
+        if (queue := self._queues.get(device_id)) is not None and (until := queue.show_until()):
+            at = max(at, dt_util.as_utc(until))
         at = at.replace(second=0, microsecond=0)
-        first = at
-        # shortcut: minute scan, fine for a few rotations, upgrade if profiling shows it.
-        for _ in range(int(LOOKAHEAD.total_seconds() // 60)):
-            local = dt_util.as_local(at)
-            if self._allowed(rotation, local) and not self._sleep.asleep(device_id, local):
-                return local
-            at += timedelta(minutes=1)
-        # No rule time at all inside the lookahead (a rule every second week, a start date far
-        # ahead): the next change is the next rule start, unless the frame is held without an end.
+        # Asleep without an end (an open hold, nobody home, plans without a gap): nothing to
+        # scan for. A hold with an end keeps the frame asleep until then.
+        held = self._sleep.holds_end(device_id, at)
+        if held is None or self._sleep.plans_cover_week(device_id):
+            return None
+        return self._first_awake(rotation, device_id, max(at, dt_util.as_utc(held)))
+
+    def _first_awake(self, rotation: Rotation, device_id: str, start: datetime) -> datetime | None:
+        """Return the first awake minute from `start` in the next 8 spans of each rule.
+
+        Only the minutes inside a span are looked at: outside them the rotation is off anyway.
+        A rotation that runs at any time (no rules, or on outside them) has one span from `start`.
+
+        shortcut: a sleep that covers all 8 announces nothing, take more if a rarer awake one
+        has to show.
+        """
         zone = local_zone()
-        reason = self._sleep.reason(device_id, dt_util.as_local(first))
-        if (
-            not spans(rotation.rules, first, first + LOOKAHEAD, zone)
-            and (reason is None or reason.until is not None)
-            and (start := next_start(rotation.rules, first, zone)) is not None
-        ):
-            return dt_util.as_local(max(start, first))
-        return None
+        later = [
+            (s.start, s.end)
+            for rule in rotation.rules
+            for s in next_occurrences(rule, start, 8, zone)
+        ]
+        if not rotation.rules or rotation.outside == "source":
+            later.append((start, start + LOOKAHEAD))
+        best: datetime | None = None
+        for opens, closes in sorted(later):
+            at = max(opens, start)
+            end = closes if best is None else min(closes, best)
+            # shortcut: minute scan, a sleep that leaves a few minutes a week costs up to 0.2 s
+            # per frame; jump from sleep end to sleep end if such plans turn up.
+            while at < end:
+                if not self._sleep.asleep(device_id, dt_util.as_local(at)):
+                    best = at
+                    break
+                at += timedelta(minutes=1)
+        return None if best is None else dt_util.as_local(best)

@@ -77,6 +77,8 @@ describe("sizes mirror", () => {
       drop: "--af-drop-scale",
       handle: "--af-handle-scale",
       dialog: "--af-dialog-scale",
+      knobLong: "--af-knob-long",
+      knobFlat: "--af-knob-flat",
     } as const;
     for (const [k, token] of Object.entries(scale)) expect(SCALE[k as keyof typeof SCALE], token).toBe(numberOf(light, token));
     expect(Object.keys(scale).sort()).toEqual(Object.keys(SCALE).sort());
@@ -86,6 +88,9 @@ describe("sizes mirror", () => {
     expect(DUR.fast).toBe(numberOf(light, "--af-dur-fast"));
     expect(DUR.base).toBe(numberOf(light, "--af-dur-base"));
     expect(DUR.exit).toBe(numberOf(light, "--af-dur-exit"));
+    expect(DUR.knobPress).toBe(numberOf(light, "--af-dur-knob-press"));
+    expect(DUR.knobTravel).toBe(numberOf(light, "--af-dur-knob-travel"));
+    expect(DUR.handover).toBe(numberOf(light, "--af-dur-handover"));
     expect(STAGGER.list).toBe(numberOf(light, "--af-stagger"));
     expect(STAGGER.chart).toBe(numberOf(light, "--af-stagger-chart"));
   });

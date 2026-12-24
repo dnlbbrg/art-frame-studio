@@ -20,8 +20,8 @@ from custom_components.artframe_studio.sleep import (
     HOME,
     SleepManager,
     sleep_window_covers,
-    validate_window,
 )
+from custom_components.artframe_studio.sleep_windows import validate_window
 
 from .sleep_support import make_sleep
 from .test_scheduler import FakePlaces
@@ -262,6 +262,26 @@ async def test_until_in_past_or_beyond_a_year_rejected(
     assert sleep.holds() == []
     # A year to the minute is still allowed.
     await sleep.add_hold(HOME, _local("2027-12-14 12:00"), "away")
+
+
+@pytest.mark.parametrize(
+    ("now", "last", "too_far"),
+    [
+        # The year ahead holds a 29 February, so the same date next year is 366 days away.
+        ("2027-03-10 09:00", "2028-03-10 00:00", "2028-03-11 00:00"),
+        # On a 29 February itself the last date is the 28th.
+        ("2028-02-29 09:00", "2029-02-28 00:00", "2029-03-01 00:00"),
+    ],
+)
+async def test_a_year_is_a_calendar_year(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, now: str, last: str, too_far: str
+) -> None:
+    freezer.move_to(_local(now))
+    sleep = await _manager(hass)
+    with pytest.raises(ServiceValidationError) as err:
+        await sleep.add_hold(HOME, _local(too_far), "away")
+    assert err.value.translation_key == "sleep_until_far"
+    await sleep.add_hold(HOME, _local(last), "away")
 
 
 async def test_expired_hold_removed_on_tick(

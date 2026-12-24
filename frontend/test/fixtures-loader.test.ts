@@ -44,8 +44,9 @@ describe("fixture modules", () => {
     // Rehashed a third time on purpose: rotations carry `rules`, `outside` and `conditions` instead of `windows` (every window is the
     // weekly rule of the migration; with the windows put back from the rules the old hashes come out again, so nothing else moved).
     expect(FIXTURE_NAMES).toEqual(expect.arrayContaining(Object.keys(old)));
-    // offline_since joined the status after the split (0.1.2); the hashes keep proving the split changed nothing else
-    const later = new Set(["offline_since"]);
+    // offline_since joined the status after the split (0.1.2), next_change.rotation_id after 0.4.1; the hashes keep
+    // proving the split changed nothing else
+    const later = new Set(["offline_since", "rotation_id"]);
     const canonical = (v: unknown): unknown =>
       Array.isArray(v)
         ? v.map(canonical)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Rotation } from "../src/api/contract";
+import type { Rotation, RotationPreview } from "../src/api/contract";
 import "../src/views/schedules/strings";
 import { editorBudget, type EditorBudgetInput, fittingIntervalFor, intervalWording } from "../src/views/schedules/logic";
 import { at, rot } from "./support/schedules-logic-fixtures";
@@ -15,13 +15,13 @@ describe("editor budget: one day total", () => {
     editing: null,
     ...patch,
   });
-  // Noon: a new 3 h schedule from 0:00 still changes at 15:00, 18:00 and 21:00, 4 requests each.
+  // Noon: a new 3 h schedule from 0:00 still changes at 15:00, 18:00 and 21:00, 11 requests each.
   const noon = at(12);
 
   it("0 %: no pace yet, the plan is the day total", () => {
     const b = editorBudget(input(0, 0), noon);
-    expect(b.forecast).toBe(30);
-    expect(b.fills).toEqual({ used: 0, others: 0, mine: 32 });
+    expect(b.forecast).toBe(90);
+    expect(b.fills).toEqual({ used: 0, others: 0, mine: 88 });
     expect(b.level).toBe("ok");
     expect(b.blocked).toBe(false);
     expect(b.runOut).toBeNull();
@@ -29,10 +29,10 @@ describe("editor budget: one day total", () => {
 
   it("28 %: today's pace plus what this schedule adds today, fills summing to the forecast", () => {
     const b = editorBudget(input(1400, 2900), noon);
-    expect(b.forecast).toBe(2910);
-    expect(b.fills).toEqual({ used: 1400, others: 1500, mine: 12 });
-    expect(b.fills.used + b.fills.others + b.fills.mine).toBe(2912);
-    expect(b.mine).toBe(32);
+    expect(b.forecast).toBe(2930);
+    expect(b.fills).toEqual({ used: 1400, others: 1500, mine: 33 });
+    expect(b.fills.used + b.fills.others + b.fills.mine).toBe(2933);
+    expect(b.mine).toBe(88);
     expect(b.level).toBe("ok");
     expect(b.blocked).toBe(false);
   });
@@ -48,10 +48,10 @@ describe("editor budget: one day total", () => {
   it("86 %: tight below the share, over past it with the run out time", () => {
     const tight = editorBudget(input(4300, 4400), noon);
     expect(tight.level).toBe("tight");
-    expect(tight.forecast).toBe(4410);
+    expect(tight.forecast).toBe(4430);
     const over = editorBudget(input(4300, 5600), noon);
     expect(over.level).toBe("over");
-    expect(over.forecast).toBe(5610);
+    expect(over.forecast).toBe(5630);
     expect(over.runOut).not.toBeNull();
     expect(over.blocked, "this draft adds requests to a day past the share").toBe(true);
   });
@@ -79,7 +79,7 @@ describe("editor budget: one day total", () => {
   });
 
   it("takes the backend preview when it plans more than the local estimate", () => {
-    expect(editorBudget(input(0, null, { preview: 800 }), noon).forecast).toBe(800);
+    expect(editorBudget(input(0, null, { preview: { projected: 800 } }), noon).forecast).toBe(800);
   });
 
   it("finds the interval that fits, or none", () => {
@@ -108,4 +108,41 @@ describe("interval wording for a budget fix", () => {
   for (const [min, unit, value] of cases) {
     it(`${min} min reads as ${value} ${unit}`, () => expect(intervalWording(min)).toEqual({ unit, value }));
   }
+});
+
+describe("editor budget: what the backend would refuse", () => {
+  // 2 frames on a wall every 15 min, share 2000 with a reserve of 200: 96 changes x 2 frames x 11 requests a day
+  const row = (minutes: number): RotationPreview["per_interval"][number] => {
+    const requests_per_day = (1440 / minutes) * 2 * 11;
+    return { minutes, changes_per_day: {}, requests_per_day, projected: 192 + requests_per_day, fits: 192 + requests_per_day <= 1800, dwell_minutes: {} };
+  };
+  const per_interval = [15, 30, 60, 180, 360].map(row);
+  const input = (patch: Partial<EditorBudgetInput> = {}): EditorBudgetInput => ({
+    usage: { used_today: 30, share: 2000, projected: 100 },
+    rotations: [],
+    places: [],
+    draft: rot({ target_id: "F1", interval_minutes: 15 }),
+    editing: null,
+    preview: { projected: 2304, limit: 1800, per_interval },
+    ...patch,
+  });
+  const late = at(23, 30);
+
+  it("blocks although little is left of today, and offers an interval the backend priced as fitting", () => {
+    const b = editorBudget(input(), late);
+    expect(b).toMatchObject({ mine: 2112, level: "over", blocked: true, free: 1608 });
+    expect(fittingIntervalFor(input(), late, 15)).toBe(30);
+    expect(editorBudget(input({ draft: rot({ target_id: "F1", interval_minutes: 30 }) }), late).blocked).toBe(false);
+  });
+
+  it("lets a saved slideshow be changed that asks for no more than before", () => {
+    const saved = rot({ target_id: "F1", interval_minutes: 15 });
+    expect(editorBudget(input({ editing: saved, rotations: [saved], draft: { ...saved, order: "sequential" } }), late).blocked).toBe(false);
+    const slower = rot({ target_id: "F1", interval_minutes: 30 });
+    expect(editorBudget(input({ editing: slower, rotations: [slower], draft: { ...slower, interval_minutes: 15 } }), late).blocked).toBe(true);
+  });
+
+  it("does not block a draft that is switched off", () => {
+    expect(editorBudget(input({ draft: rot({ target_id: "F1", interval_minutes: 15, enabled: false }) }), late).blocked).toBe(false);
+  });
 });

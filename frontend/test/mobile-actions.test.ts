@@ -22,4 +22,23 @@ describe("af-m-actions rows", () => {
     rows[1]!.dispatchEvent(new CustomEvent("af-activate", { bubbles: true, composed: true }));
     expect(got).toBe("d");
   });
+
+  it("holds a final action, with what goes above its button; a tap does nothing", async () => {
+    const el = document.createElement("af-m-actions") as AfMActions;
+    el.items = [
+      { id: "a", label: "Alpha" },
+      { id: "d", label: "Delete", destructive: true, hold: "long", note: "Three pictures go." },
+    ];
+    document.body.append(el);
+    await el.updateComplete;
+    const button = el.shadowRoot!.querySelector("af-hold-button")!;
+    expect(button.hasAttribute("irreversible")).toBe(true);
+    expect(button.previousElementSibling!.textContent).toBe("Three pictures go.");
+    const got: string[] = [];
+    el.addEventListener("af-action", (e) => got.push((e as CustomEvent<{ id: string }>).detail.id));
+    button.click();
+    expect(got).toEqual([]);
+    button.dispatchEvent(new CustomEvent("af-hold", { bubbles: true, composed: true }));
+    expect(got).toEqual(["d"]);
+  });
 });

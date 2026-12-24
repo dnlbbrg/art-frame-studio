@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "../../src/i18n";
 import { studioMarkup } from "../../src/editor/engine";
 import { Popups, type Env } from "../../src/editor/controls";
@@ -11,6 +11,7 @@ const rule = (sel: string): string => cssRule(css, sel);
 
 afterEach(() => {
   document.body.replaceChildren();
+  vi.useRealTimers();
 });
 
 function mountEnv(): { app: HTMLElement; popups: Popups } {
@@ -56,6 +57,16 @@ describe("editor surfaces match the shared components", () => {
   it("Rahmen wählen: a group is named like a row title and every text hangs by the row inset", () => {
     expect(rule(".tpick .tp-gn")).toMatch(/font: var\(--af-type-ui-strong\)/);
     for (const sel of [".tpick .tp-h", ".tpick .tp-gl", ".tpick .tp-foot"]) expect(rule(sel), sel).toMatch(/var\(--af-row-inset\)/);
+  });
+
+  it("a long refusal toast stays up long enough to read, also with an action", () => {
+    vi.useFakeTimers();
+    const { app, popups } = mountEnv();
+    popups.toast("Nicht gespeichert: ".concat("x".repeat(170)), { tone: "error", action: "Erneut versuchen" });
+    vi.advanceTimersByTime(12_000);
+    expect(app.querySelector(".toast")).not.toBeNull();
+    vi.advanceTimersByTime(2_000);
+    expect(app.querySelector(".toast")).toBeNull();
   });
 
   it("a toast's action is a quiet inverse button and an outcome shows its state square", () => {

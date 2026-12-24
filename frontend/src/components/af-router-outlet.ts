@@ -20,9 +20,9 @@ import { layerPhaseContext, type LayerPhase } from "../data/activity";
 import { classify, ownsDock, type NavDirection, type ParsedRoute } from "../nav";
 import { DUR, EASE, isLowEnd, play, prefersReducedMotion } from "../styles/motion";
 import { deepActiveElement } from "../styles/focus";
-import { t } from "../i18n";
+import { LocalizeController, t } from "../i18n";
 import { TOOLBAR_EVENT, type ToolbarSpec } from "../views/mobile/chrome";
-import { endOpacity, handoffOf, holdStyle, planTransition, runRole, willChangeOf, type RolePlan, type TransitionPlan } from "./outlet-engine";
+import { blockTree, endOpacity, handoffOf, holdStyle, planTransition, runRole, willChangeOf, type BlockNode, type RolePlan, type TransitionPlan } from "./outlet-engine";
 import { baseStyles } from "../styles/base";
 import { outletStyles } from "./af-router-outlet-styles";
 import "./af-empty";
@@ -32,6 +32,8 @@ import "./af-view-skeleton";
 import type { SkeletonLayout } from "./af-view-skeleton";
 
 export type { NavDirection };
+export { blockTree };
+export type { BlockNode, MakeRoomBlocks } from "./outlet-engine";
 export type { LayerState, OutletCommit, OutletEntry, ShowOptions } from "./outlet-types";
 import type { LayerState, OutletCommit, OutletEntry, ShowOptions } from "./outlet-types";
 
@@ -72,41 +74,6 @@ interface Flight {
   /** The incoming layer still waits in its first frame for its own painted frame. */
   pending: boolean;
   plan: TransitionPlan;
-}
-
-/**
- * Hook contract of makeRoom (docked side sheet): a view may name the blocks that glide to their new
- * place when the page relays, outermost first, each with the blocks inside it that move on their
- * own. Without it the outlet takes the view's outer layout boxes (blockTree).
- */
-export interface MakeRoomBlocks {
-  layoutBlocks(): BlockNode[];
-}
-export interface BlockNode {
-  el: Element;
-  kids: BlockNode[];
-}
-
-/** Laid out element children of an element's own tree (its shadow root if it has one; no style, slot or display: contents boxes). */
-const boxesIn = (el: Element): Element[] => [...(el.shadowRoot ?? el).children].filter((c) => c.localName !== "style" && c.localName !== "slot" && c.getBoundingClientRect().width > 0);
-
-/**
- * The blocks of a view that glide on makeRoom: its own `layoutBlocks()`, or its outer layout boxes
- * (through single wrappers) with two levels of the boxes inside each (a centred picture inside a
- * column that widened moves on its own).
- * shortcut: three levels of a view's own boxes, text inside a block that reflows still counts as a layout shift; a view with a deeper layout implements MakeRoomBlocks.
- */
-export function blockTree(view: Element): BlockNode[] {
-  const hook = (view as Partial<MakeRoomBlocks>).layoutBlocks;
-  if (typeof hook === "function") return hook.call(view);
-  let outer = boxesIn(view);
-  for (let i = 0; i < 3 && outer.length === 1; i += 1) {
-    const inner = boxesIn(outer[0]!);
-    if (!inner.length) break;
-    outer = inner;
-  }
-  const tree = (el: Element, depth: number): BlockNode => ({ el, kids: depth > 0 ? boxesIn(el).map((k) => tree(k, depth - 1)) : [] });
-  return outer.map((el) => tree(el, 2));
 }
 
 const KNOWN_LAYOUTS: readonly string[] = ["wall", "frames", "library", "schedules", "activity", "settings"];
@@ -152,8 +119,11 @@ export class AfRouterOutlet extends LitElement {
   private readonly store = new ContextConsumer(this, { context: storeContext, subscribe: false });
   private stack?: HTMLElement;
   private shieldEl?: HTMLElement;
+  private readonly localize = new LocalizeController(this);
 
+  /** Also runs on a language change: the cached layers are relabelled, their views translate themselves. */
   override render(): TemplateResult {
+    for (const l of this.cache.values()) l.section.setAttribute("aria-label", t(l.entry.def.titleKey));
     return html`<div class="stack"></div>
       <div class="shield"></div>`;
   }
@@ -361,9 +331,8 @@ export class AfRouterOutlet extends LitElement {
       column.append(layer.view);
     } else {
       // A cold chunk never blocks the click: the layer starts with the screen's skeleton, whose gate
-      // shows blocks only after 150 ms, and the real view swaps in place when the chunk arrives.
-      const gate = document.createElement("af-skeleton-gate") as HTMLElement & { loading: boolean };
-      gate.loading = true;
+      // shows blocks only after 300 ms, and the real view swaps in place when the chunk arrives.
+      const gate = Object.assign(document.createElement("af-skeleton-gate"), { loading: true, keep: true });
       const sk = this.skeletonFor(entry);
       sk.setAttribute("slot", "skeleton");
       gate.append(sk);
@@ -430,10 +399,10 @@ export class AfRouterOutlet extends LitElement {
     layer.skeleton = null;
     if (layer === this.active) this.dispatchEvent(new CustomEvent("af-outlet-view", { detail: layer.key }));
     const fade = !prefersReducedMotion() && typeof view.animate === "function";
-    // short: the skeleton already holds the page's shape, the content only settles into it
+    // the same handover as every skeleton gate: both layers cross-fade in one place
     if (fade) {
-      view.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fadeOut, easing: EASE.out });
-      await gate.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DUR.fadeOut, easing: EASE.std, fill: "forwards" }).finished.catch(() => undefined);
+      view.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.handover, easing: EASE.out });
+      await gate.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DUR.handover, easing: EASE.std, fill: "forwards" }).finished.catch(() => undefined);
     }
     gate.remove();
   }

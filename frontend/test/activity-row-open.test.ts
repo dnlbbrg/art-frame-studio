@@ -60,3 +60,13 @@ describe("an activity row of a delivery that is still running", () => {
     expect(root.querySelector(".chevron")).not.toBeNull();
   });
 });
+
+describe("a failed delivery's help mark", () => {
+  it("sits in the notice's sentence, not in its action slot", async () => {
+    const el = await row("failed");
+    const notice = el.shadowRoot!.querySelector("af-notice") as LitElement;
+    await notice.updateComplete;
+    expect(notice.shadowRoot!.querySelector(".sentence af-help")).not.toBeNull();
+    expect(notice.querySelector("af-help")).toBeNull();
+  });
+});

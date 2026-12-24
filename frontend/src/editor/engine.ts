@@ -24,6 +24,8 @@ import {
   rad,
   rotateQuarter,
   setCrop as setCropOf,
+  shifted,
+  took,
   solve as solveOf,
   srcToO,
   upscale as upscaleOf,
@@ -40,6 +42,7 @@ import {
   defaultRecipe,
   effectiveTone,
   freeRatio,
+  hasSavedEdit,
   MAT_COLORS,
   same,
   TONE_KEYS,
@@ -56,6 +59,10 @@ import {
   type Fit,
 } from "./recipe";
 import { matCss } from "./mat-boards";
+import { studioMarkup } from "./markup";
+export { studioMarkup };
+import { pick, type Resume } from "./resume";
+import { scrollCue } from "./scroll-cue";
 import { bezelStyle, bezelVars, hasBoard, stageFrame, stageLook, type StudioTarget } from "./targets";
 import type { AfFrame } from "../components/af-frame";
 import type { AfNotice } from "../components/af-notice";
@@ -68,10 +75,12 @@ import "../components/af-list-item";
 import "../components/af-fields";
 import "../components/af-icon-button";
 import "../components/af-send-button";
+import { deepActiveElement } from "../styles/focus";
 import "../components/af-segmented-nav";
 import "../components/af-tool-item";
 import type { AfToolItem } from "../components/af-tool-item";
 import "../components/af-thumb";
+import type { AfListItem } from "../components/af-list-item";
 import type { AfSendButton } from "../components/af-send-button";
 import type { AfField } from "../components/af-fields";
 import type { AfSegmentedNav } from "../components/af-segmented-nav";
@@ -85,7 +94,11 @@ export { KEY_GROUPS, hintPhrases, keyRowKeys, type KeyRow } from "./tables";
 import { matGridHtml, revealScroll, rulerHtml, tileWidths } from "./stage-mat";
 export { MAT_FADE, matGridHtml, matLineAlpha, rulerHtml, tileWidths } from "./stage-mat";
 import { comboHtml, keyOs, type KeyId } from "../components/keycaps";
-import { clearDraft, historyTail, pruneDrafts, readDraft, writeDraft, type Draft } from "./drafts";
+import { clearDraft, historyTail, pruneDrafts, readDraft, writeDraft } from "./drafts";
+import { DraftOffer } from "./draft-offer";
+import { helpPage } from "../data/help";
+import { afterTyped, fieldKeys, numField } from "./typed-fields";
+import { errorReason } from "../data/store-helpers";
 
 export interface StudioHost {
   root: ShadowRoot;
@@ -105,6 +118,8 @@ export interface StudioHost {
   recipe: Recipe;
   draft: Recipe | null;
   rev: number;
+  /** The state an engine handed over before it was mounted anew (a live language switch). */
+  resume?: Resume | undefined;
   /** Store the recipe; resolves to the new revision, rejects with code `edit_conflict`. */
   save(v2: RecipeV2, baseRev: number | null): Promise<number>;
   /** The stored recipe now, with the name of whoever saved it when the server knows it. */
@@ -122,6 +137,8 @@ export interface StudioApi {
   destroy(): void;
   requestLeave(): Promise<boolean>;
   isDirty(): boolean;
+  /** What a fresh mount needs to go on from here; "busy" while a gesture, a dialog, a save or a send runs, null before the picture is there. */
+  handoff(): Resume | "busy" | null;
   /** Einpassung of the current recipe, the send option. */
   fit(): Fit;
   /** Test and lab hooks. */
@@ -168,106 +185,22 @@ export const stageGround = (view: View): "cut" | "present" => (view === "photo" 
 /** A tooltip that names its key the way the caps print it: "Zuschnitt (C)", never a middle dot. */
 export const tipWithKey = (label: string, key: string): string => `${label} (${key.length === 1 ? key.toUpperCase() : key})`;
 
-/**
- * The static markup of the editor: a top bar for the session, the stage with its view plate,
- * and the console read top to bottom as mode, tool, control. The DOM order is console, stage, top bar,
- * so Tab runs mode, tool, control, stage, then the exits; the grid puts the top bar on top.
- */
-export function studioMarkup(): string {
-  return `
-<section id="app" data-size="wide">
-  <section class="console" id="console" aria-label="${esc(L("settings"))}">
-    <div class="lv lv1"><div class="c-modes" id="cTools"></div></div>
-    <div class="c-inner">
-      <div class="lv lv2"><div class="c-itemsbar" id="cItemsBar"><div class="c-items" id="cItems" role="tablist" aria-label="${esc(L("tools"))}"></div></div></div>
-      <div class="lv lv3" id="lv3" role="tabpanel">
-        <div class="c-hl" id="cHl"></div>
-        <div class="c-vl" id="cVl"></div>
-        <div class="c-ctl" id="cCtl"></div>
-        <div class="c-act" id="cAct"></div>
-      </div>
-      <div class="c-notices" id="cNotices"></div>
-    </div>
-    <div class="foot" id="foot"></div>
-  </section>
-  <div class="stage" id="stage" data-ground="cut" data-view="photo" data-tool="crop">
-    <div class="ground cut" id="groundCut"></div>
-    <div class="ground present"></div>
-    <div class="rulers" id="rulers" aria-hidden="true"></div>
-    <div class="draft-banner" id="draftBanner" role="status" hidden><span class="txt" id="draftText"></span><span class="acts"><af-button variant="quiet" id="btnDraftDiscard">${esc(L("discard"))}</af-button><af-button variant="secondary" id="btnDraftRestore">${esc(L("draftRestore"))}</af-button></span></div>
-    <div class="bezel-area" id="bezelArea" tabindex="0" role="application" aria-label="${esc(L("stageLabel"))}" aria-describedby="cropDesc">
-      <canvas class="gl" id="gl"></canvas>
-      <canvas class="ghost" id="ghost"></canvas>
-      <canvas class="proof" id="proof"></canvas>
-      <div class="fit-bg" id="fitBg" aria-hidden="true"><canvas id="fitBlur"></canvas></div>
-      <div class="frame-box" id="frameBox"><af-frame class="bezel" id="bezel" state="empty" aria-hidden="true"></af-frame><div class="outline" id="outline"></div><div class="matte" id="matte"></div></div>
-      <svg class="overlay" id="overlay" aria-hidden="true"></svg>
-      <div class="handles" id="handles" aria-hidden="true">
-        <div class="crop-line"></div>
-        <div class="h corner c-nw" data-h="nw"></div><div class="h corner c-ne" data-h="ne"></div>
-        <div class="h corner c-sw" data-h="sw"></div><div class="h corner c-se" data-h="se"></div>
-        <div class="h edge e-n" data-h="n"></div><div class="h edge e-s" data-h="s"></div>
-        <div class="h edge e-w" data-h="w"></div><div class="h edge e-e" data-h="e"></div>
-      </div>
-      <div class="divider" id="divider" role="slider" tabindex="0" aria-label="${esc(L("divider"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><div class="grip">${icon("chevrons-lr", "s16")}</div></div>
-      <span class="chip" id="chipOriginal">${esc(L("original"))}</span>
-      <span class="chip" id="chipFoto">${esc(L("photo"))}</span>
-      <span class="chip" id="chipProof">${esc(L("proofChip"))}</span>
-      <af-icon-button class="restore" id="btnRestore" tone="on-image" icon="sliders" label="${esc(L("showTools"))}"></af-icon-button>
-      <div class="stage-msg" id="stageMsg"></div>
-      <div class="stage-load" id="stageLoad"><div class="sk" aria-hidden="true"></div><p class="meta" id="loadMsg"></p></div>
-      <af-empty class="stage-err" id="stageErr" role="alert" hidden headline="${esc(L("imageError"))}" text="${esc(L("imageErrorText"))}"><af-button variant="primary" icon="library" id="btnChoose">${esc(L("chooseOther"))}</af-button></af-empty>
-      <span class="vh" id="cropDesc"></span>
-    </div>
-    <div class="view-corner" id="corner">
-      <div class="viewctl" id="viewCtl" role="group" aria-label="${esc(L("view"))}">
-        <af-button variant="quiet" toggle class="c-orig" id="btnOriginal" data-tip="${esc(L("originalTip"))}"><span class="bl">${icon("eye")}<span>${esc(L("original"))}</span><span class="vh">${esc(L("originalHoldHint"))}</span></span></af-button>
-        <span class="vsep" aria-hidden="true"></span>
-        <div class="vseg" id="viewSeg"></div>
-      </div>
-    </div>
-  </div>
-  <header class="topbar" id="topbar">
-    <div class="tb-l"><af-icon-button class="c-cancel" id="btnCancel" icon="close" label="${esc(L("close"))}" data-tip="${esc(L("closeTip"))}"></af-icon-button></div>
-    <div class="tb-m">
-      <div class="c-title">
-        <h1 class="title" id="title"></h1>
-        <span class="fmt" id="fmt"></span>
-        <span class="src-size" id="srcSize"></span>
-        <af-help topic="help.editor"></af-help>
-      </div>
-    </div>
-    <div class="tb-r">
-      <div class="undo-group">
-        <af-icon-button id="btnUndo" icon="undo" label="${esc(L("nothingUndo"))}" disabled></af-icon-button>
-        <af-icon-button id="btnRedo" icon="redo" label="${esc(L("nothingRedo"))}" disabled></af-icon-button>
-      </div>
-      <af-icon-button class="c-more" id="btnMore" icon="more" label="${esc(L("more"))}" aria-haspopup="menu"></af-icon-button>
-      <span class="tb-sep" aria-hidden="true"></span>
-      <div class="c-actions" id="actions">
-        <span class="save-slot">
-          <af-button variant="quiet" id="btnSave" icon="save" loading-label="${esc(L("saving"))}" data-tip="${esc(L("saveTip"))}">${esc(L("save"))}</af-button>
-          <af-button variant="quiet" id="btnPick" trailing-icon="chevron-down" expanded="false" data-tip="${esc(L("pickTip"))}">${esc(L("pickFrames"))}</af-button>
-          <span class="save-state" id="saveState" role="status" data-state="clean"><i class="dot" aria-hidden="true"></i><span class="txt"></span></span>
-        </span>
-        <af-send-button class="c-send" id="btnSend" data-tip="${esc(L("sendTip"))}"></af-send-button>
-        <af-button variant="primary" class="c-send" id="btnSaveMain" loading-label="${esc(L("saving"))}" data-tip="${esc(L("saveTip"))}">${esc(L("save"))}</af-button>
-      </div>
-    </div>
-  </header>
-  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-  <div class="vh" id="livePolite" role="status" aria-live="polite"></div>
-  <div class="vh" id="liveAssert" role="alert"></div>
-  <div class="tooltip" id="tooltip"></div>
-</section>`;
-}
-
-/** Short layout: a phone whose panel is under 680 px tall, e.g. with Safari's bars. Narrow widths only.
+/** Short layout: a phone whose panel is under 680 px tall, e.g. with Safari's bars. Upright widths only.
  *  The full narrow chrome (top bar, three levels, foot) is about 340 px, so 680 is where the stage drops under half. */
 export const SHORT_BELOW = 680;
 
 export function isShort(width: number, height: number): boolean {
   return width < 600 && height > 0 && height < SHORT_BELOW;
+}
+
+/** Side layout: a phone held sideways. Under 500 px the stacked console leaves no picture, so it stands beside the
+ *  stage as a phone-wide column and wears the short narrow chrome. */
+export const SIDE_BELOW = 500;
+
+/** From 568 (the smallest phone held sideways): the view plate keeps its width, the column gives up the rest
+ *  (studio-fit.css). Narrower panels have no room for both and stay stacked. */
+export function isSide(width: number, height: number): boolean {
+  return width >= 568 && height > 0 && height < SIDE_BELOW;
 }
 
 /**
@@ -288,25 +221,6 @@ export function slotView(
   return { save: withFrames && (!settled || busy), pick: !withFrames, status: withFrames && settled, main: withFrames ? "send" : "save", busy };
 }
 
-/** A labelled number field of the console: the axis word, then the shared value field with its unit. */
-function numField(id: string, axis: string, name: string, unit: string, type: "decimal" | "number", chars = 5): string {
-  return `<span class="nf"><span class="ax">${esc(axis)}</span><af-field id="${id}" variant="value" chars="${chars}" type="${type}" unit="${esc(unit)}" accessible-name="${esc(name)}"></af-field></span>`;
-}
-/** Keys of a typed field: the arrows step (Shift coarse, Alt fine) and Enter ends the typing; no key reaches the studio's shortcuts. */
-function fieldKeys(el: AfField, step: (dir: 1 | -1, e: KeyboardEvent) => void): void {
-  el.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-        e.preventDefault();
-        e.stopPropagation();
-        step(e.key === "ArrowUp" ? 1 : -1, e);
-      } else if (e.key === "Enter") el.renderRoot.querySelector("input")?.blur();
-    },
-    true,
-  );
-  el.addEventListener("keydown", (e) => e.stopPropagation());
-}
 export function mountStudio(H: StudioHost): StudioApi {
   const root = H.root;
   const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = root): T => r.querySelector<T>(s)!;
@@ -382,6 +296,11 @@ export function mountStudio(H: StudioHost): StudioApi {
     destroyed: false,
   };
   const coverCache = new Map<string, number>();
+  const resume = H.resume;
+  if (resume) {
+    Object.assign(S, pick(resume));
+    for (const x of TARGETS) x.send = resume.sends.includes(x.id);
+  }
 
   const env: Env = {
     app,
@@ -415,6 +334,9 @@ export function mountStudio(H: StudioHost): StudioApi {
   const dimsO = (): Vec => dimsOf(geo());
   const OtoP = (x: number, y: number): Vec => OtoPOf(geo(), x, y);
   const matPct = (): number => (S.rec.mat ? S.rec.mat.pct : activeTarget().mat);
+  /* the mat a crop is saved under: the edit's own, else the open target's, else that of a frame of the aspect */
+  const savedMat = (key: Aspect): number =>
+    S.rec.mat?.pct ?? (key === asp() ? activeTarget() : (TARGETS.find((x) => x.send && aspectOf(x) === key) ?? TARGETS.find((x) => x.frame && aspectOf(x) === key)))?.mat ?? 0;
   const matColor = (): string => matCss(S.rec.mat?.color ?? "white");
   const getCrop = (key = asp()): ReturnType<typeof getCropOf> => getCropOf(geo(), key);
   const setCrop = (c: Vec, z: number, key = asp()): void => setCropOf(geo(), c, z, key);
@@ -435,7 +357,8 @@ export function mountStudio(H: StudioHost): StudioApi {
   function normalizeActive(): void {
     const c = S.rec.crops[asp()];
     if (!c || !S.img || !S.lay) return;
-    setCrop(solve().c, c.z);
+    const sol = solve();
+    if (shifted(getCrop().c, sol.c, sol.s)) setCrop(sol.c, c.z);
   }
   function computeLayout(): void {
     const area = $("#bezelArea");
@@ -847,6 +770,8 @@ export function mountStudio(H: StudioHost): StudioApi {
     Object.assign(cF.style, { left: `${r.x + inset}px`, top: `${r.y + inset}px` });
     cP.style.top = `${r.y + inset}px`;
     cP.style.left = `${r.x + r.w - inset - cP.offsetWidth}px`;
+    /* a narrow picture has no room for both side by side: "Foto" moves to the foot of its half, clear of the grip */
+    if (S.view === "split" && cF.offsetWidth + cP.offsetWidth + 3 * inset > r.w) cF.style.top = `${r.y + r.h - inset - cF.offsetHeight}px`;
     const dv = $("#divider");
     Object.assign(dv.style, { left: `${r.x + r.w * S.divider}px`, top: `${r.y}px`, height: `${r.h}px` });
     $("#proof").style.clipPath = S.view === "split" ? `inset(0 0 0 ${S.divider * 100}%)` : "none";
@@ -1085,7 +1010,6 @@ export function mountStudio(H: StudioHost): StudioApi {
   }
   /* pan by a screen delta (model px), soft clamp while the gesture runs */
   function panBy(dx: number, dy: number, { soft = false, snap = true } = {}): void {
-    explicit();
     const sol = solve();
     const th = S.rec.angle;
     const raw = S.g.cRaw || sol.c;
@@ -1114,7 +1038,8 @@ export function mountStudio(H: StudioHost): StudioApi {
     if (snapX && Math.abs(cl[0] - c[0]) > 0.5) snapX = false;
     if (snapY && Math.abs(cl[1] - c[1]) > 0.5) snapY = false;
     S.snap = snapX || snapY ? { x: snapX, y: snapY } : null;
-    setCrop(cl, getCrop().z);
+    /* a photo with no room that way stays as it was, an automatic crop included */
+    if (shifted(cl, sol.c, sol.s, c)) setCrop(cl, getCrop().z);
     S.g.cDisp = soft && !reduced() ? [cl[0] + (c[0] - cl[0]) * 0.25, cl[1] + (c[1] - cl[1]) * 0.25] : null;
     requestRender();
   }
@@ -1130,7 +1055,6 @@ export function mountStudio(H: StudioHost): StudioApi {
   }
   /* zoom by factor about a model point, snaps at 100 % */
   function zoomAt(factor: number, px: number, py: number, { snap = true, anim = 0 } = {}): void {
-    explicit();
     const from = cur ? { ...cur } : null;
     const sol = solve();
     const th = S.rec.angle;
@@ -1158,9 +1082,14 @@ export function mountStudio(H: StudioHost): StudioApi {
     const [ox, oy] = A.ap(A.rot(-rad(th)), (px - rc[0]) / sol.s, (py - rc[1]) / sol.s);
     const P: Vec = [sol.c[0] + ox, sol.c[1] + oy];
     const [nx, ny] = A.ap(A.rot(-rad(th)), (px - rc[0]) / s1, (py - rc[1]) / s1);
-    const c = clampCenter(geo(), [P[0] - nx, P[1] - ny], s1, th, rect.w, rect.h).c;
+    const want: Vec = [P[0] - nx, P[1] - ny];
+    const c = clampCenter(geo(), want, s1, th, rect.w, rect.h).c;
     const zUser = s1 <= sol.sCov * 1.0001 ? 1 : s1 / sol.sFill0;
-    setCrop(c, Math.max(1, zUser));
+    /* how far the box edge moves on the stage, for the scale reached and for the one asked for */
+    const grown = (next: number): number => Math.abs(next / sol.s - 1) * Math.max(rect.w, rect.h);
+    /* under straighten the cover zoom hides a smaller stored one: zooming out to it clears that */
+    const hidden = factor < 1 && zUser === 1 && getCrop().z > 1;
+    if (hidden || took(grown(s1), grown(z * sol.sFill0)) || shifted(c, sol.c, s1, want)) setCrop(c, Math.max(1, zUser));
     /* a pan in the same gesture goes on from the zoomed centre, not from the one before the zoom */
     if (S.g.cRaw) S.g.cRaw = c;
     root.querySelector("#zoomFig")?.classList.toggle("snapped", S.zoomSnapped);
@@ -1440,50 +1369,36 @@ export function mountStudio(H: StudioHost): StudioApi {
     else if (st === "saved") {
       // a saved edit makes an offered older draft moot
       clearDraft(H.id);
-      closeDraftOffer();
-    } else if (st === "clean" && !offered) clearDraft(H.id);
+      offer.close();
+    } else if (st === "clean" && !offer.offered) clearDraft(H.id);
   }
   let draftT = 0;
-  /** The draft the stage banner offers; while it shows, a clean editor keeps the stored draft. */
-  let offered: Draft | null = null;
   /* the recipe, its base revision and the last undo steps, so a reload resumes the edit */
   function keepDraft(): void {
     writeDraft(H.id, { rec: clone(S.rec), baseRev: S.rev, at: Date.now(), ...historyTail(S.hist, S.hi) });
   }
-  function closeDraftOffer(): void {
-    offered = null;
-    $("#draftBanner").hidden = true;
-  }
+  const offer = new DraftOffer({
+    id: H.id,
+    banner: $("#draftBanner"),
+    text: $("#draftText"),
+    state: S,
+    settle: () => settle(),
+    applyRec: (rec) => applyRec(rec),
+    step: (label) => commit(label, undefined, { raw: true }),
+    synced: () => {
+      setSave(isDirty() ? "dirty" : "clean");
+      updateChrome();
+    },
+    isDirty: () => isDirty(),
+    keepDraft,
+  });
   /* an unsaved edit from an earlier visit: a banner at the top of the stage offers it */
   function offerDraft(): void {
     pruneDrafts();
-    const d = readDraft(H.id);
-    if (!d || H.draft || same(d.rec, S.saved)) return;
-    offered = d;
+    const d = resume ? resume.offered : readDraft(H.id);
+    if (!d || (!resume && (H.draft || same(d.rec, S.saved)))) return;
     const when = `${dateFormat(dateLocale(), { day: "numeric", month: "short" }).format(d.at)}, ${formatClock(d.at)}`;
-    $("#draftText").textContent = L("draftFound", { when });
-    $("#draftBanner").hidden = false;
-  }
-  function restoreDraft(): void {
-    const d = offered;
-    if (!d) return;
-    closeDraftOffer();
-    // Save against the revision the draft was made on: if someone saved since, Fertig ends in the
-    // named conflict dialog instead of overwriting their change.
-    if (d.baseRev !== S.rev) S.rev = d.baseRev;
-    applyRec(d.rec);
-    const hi = d.hi ?? -1;
-    if (d.hist?.length && hi >= 0 && hi < d.hist.length && same(d.hist[hi]!.rec, d.rec)) {
-      S.hist = d.hist as Step[];
-      S.hi = hi;
-      setSave(isDirty() ? "dirty" : "clean");
-      updateChrome();
-    } else commit(L("draftRestore"), undefined, { raw: true });
-    announce(L("draftRestored"));
-  }
-  function discardDraft(): void {
-    closeDraftOffer();
-    clearDraft(H.id);
+    offer.show(d, L("draftFound", { when }));
   }
   /* reload or tab close with unsaved changes asks the browser's question */
   const onBeforeUnload = (e: BeforeUnloadEvent): void => {
@@ -1512,7 +1427,7 @@ export function mountStudio(H: StudioHost): StudioApi {
     });
     try {
       /* crops are fractions and the zoom is relative to fill: measured on the original, as the upscale limit is */
-      S.rev = await H.save(toV2({ w: S.img.origW, h: S.img.origH, rec: snapshot }), force ? null : S.rev);
+      S.rev = await H.save(toV2({ w: S.img.origW, h: S.img.origH, rec: snapshot }, undefined, savedMat), force ? null : S.rev);
       S.saved = snapshot;
       setSave(isDirty() ? "dirty" : "saved");
       announce(L("saved"));
@@ -1546,7 +1461,7 @@ export function mountStudio(H: StudioHost): StudioApi {
           });
         });
       }
-      ui.toast(L("saveFailed", { reason: err instanceof Error ? err.message : String(err) }), { tone: "error", action: L("retry"), onAction: () => void save() });
+      ui.toast(L("saveFailed", { reason: errorReason(err).replace(/\.$/, "") }), { tone: "error", action: L("retry"), onAction: () => void save() });
       return false;
     }
   }
@@ -1574,7 +1489,7 @@ export function mountStudio(H: StudioHost): StudioApi {
     return new Promise((resolve) => {
       ui.dialog({
         title: L("discardTitle"),
-        body: L("discardText", { title: S.img?.title ?? "" }),
+        body: L(hasSavedEdit(S.saved) ? "discardTextSaved" : "discardText", { title: S.img?.title ?? "" }),
         actions: [
           { label: L("keepEditing"), kind: "quiet", focus: true, run: () => resolve(false) },
           {
@@ -1641,9 +1556,11 @@ export function mountStudio(H: StudioHost): StudioApi {
     ui.at(p, x, y);
   }
   /** A popover closes on a press outside it; returns the closer. */
-  function outsideCloses(p: HTMLElement, anchor: HTMLElement | null, onClose?: () => void): () => void {
+  function outsideCloses(p: HTMLElement, anchor: HTMLElement | null, onClose?: () => void, back = anchor): () => void {
     const close = (): void => {
+      const held = p.contains(root.activeElement);
       p.remove();
+      if (held && back?.isConnected) focusIn(back);
       root.removeEventListener("pointerdown", outside, true);
       onClose?.();
     };
@@ -1671,7 +1588,8 @@ export function mountStudio(H: StudioHost): StudioApi {
     p.innerHTML = `<p>${esc(L("proofTip"))}</p><div class="acts"><af-button variant="quiet" data-a="look">${esc(L("look"))}</af-button><af-button variant="primary" data-a="send">${esc(L("sendAnyway"))}</af-button></div>`;
     app.appendChild(p);
     placePop(p, anchor);
-    const close = outsideCloses(p, anchor);
+    /* never back to a control that sends: Escape and Enter would send the picture */
+    const close = outsideCloses(p, anchor, undefined, anchor.shadowRoot?.querySelector<HTMLElement>(".door") ?? $("#btnMore"));
     $('[data-a="look"]', p).onclick = () => {
       close();
       setView("proof");
@@ -1755,6 +1673,7 @@ export function mountStudio(H: StudioHost): StudioApi {
     const st = $("#stage");
     st.dataset.ground = stageGround(S.view);
     st.dataset.tool = S.tool;
+    st.dataset.view = S.view;
   }
   function setView(v: View): void {
     S.view = v;
@@ -2081,6 +2000,7 @@ export function mountStudio(H: StudioHost): StudioApi {
         else updateValue();
       });
       fieldKeys(val, (dir, e) => put(o.get() + dir * o.step * (e.shiftKey ? 10 : 1)));
+      afterTyped(val, () => updateValue(true));
     };
     const linOpts = (key: string, label: string, get: () => number, set: (v: number) => void, min = -100, max = 100, def = 0, extra: Partial<DialOptions> = {}): DialOptions => ({
       label,
@@ -2243,7 +2163,11 @@ export function mountStudio(H: StudioHost): StudioApi {
         mkDial({
           label: L("zoom"),
           min: 100,
-          max: 400,
+          /* what key 1, "Pixelgenau" and the wheel reach: a small original goes past 400 % */
+          get max() {
+            const s = solve();
+            return Math.max(400, Math.round((s.sMax / s.sFill0) * 100));
+          },
           step: 1,
           def: 100,
           detent: true,
@@ -2280,6 +2204,7 @@ export function mountStudio(H: StudioHost): StudioApi {
         const posIn = (el: AfField, axis: 0 | 1): void => {
           fieldKeys(el, (dir, e) => setPos(axis, parseNum(el.value) + (e.shiftKey ? 10 : e.altKey ? 0.1 : 1) * dir));
           el.addEventListener("af-input", () => setPos(axis, el.value === "" ? NaN : Number(el.value)));
+          afterTyped(el, () => updateReadouts(true));
         };
         posIn($<AfField>("#posX"), 0);
         posIn($<AfField>("#posY"), 1);
@@ -2467,6 +2392,7 @@ export function mountStudio(H: StudioHost): StudioApi {
               setFreeSize(axis, v + dir * v * (e.shiftKey ? 0.1 : 0.01));
             });
             el.addEventListener("af-input", () => setFreeSize(axis, el.value === "" ? NaN : Number(el.value)));
+            afterTyped(el, () => updateReadouts(true));
           };
           if (free) {
             sizeIn($<AfField>("#arW"), 0);
@@ -2620,24 +2546,26 @@ export function mountStudio(H: StudioHost): StudioApi {
       updateReadouts();
       return;
     }
-    explicit();
     const [Wo, Ho] = dimsO();
     const sol = solve();
     const c: Vec = [...sol.c];
     c[axis] = (clamp(pct, 0, 100) / 100) * (axis ? Ho : Wo);
     const from = cur && { ...cur };
-    setCrop(clampCenter(geo(), c, sol.s, S.rec.angle, sol.rect.w, sol.rect.h).c, getCrop().z);
+    const cl = clampCenter(geo(), c, sol.s, S.rec.angle, sol.rect.w, sol.rect.h).c;
+    if (shifted(cl, sol.c, sol.s, c)) setCrop(cl, getCrop().z);
     if (from) animateFrom(from, DUR.base);
     commit(L("position"), "pos");
     updateReadouts();
   }
 
-  function updateValue(): void {
+  /** `typed`: a committed entry is written over even while its field still has the focus. */
+  function updateValue(typed = false): void {
     const v = root.querySelector<HTMLElement>("#cVal, #zoomFig");
     if (!v || !S.img || !S.lay) return;
     const id = S.nItem[S.tool];
     if (v.localName === "af-field") {
-      /* a value field: the number, how it reads, its unit and its fixed width; never rewritten while it is typed in */
+      /* a value field: the number, how it reads, its unit and its fixed width; never rewritten while it is typed in
+         (only the input counts: the field's own menu chevron keeps the focus after a level was chosen) */
       const f = v as AfField;
       let n: number | null = null;
       let format = (x: number): string => fmt0.format(x);
@@ -2650,7 +2578,7 @@ export function mountStudio(H: StudioHost): StudioApi {
       else if (id === "amount") [n, chars] = [S.rec.helper ? S.rec.amount : null, 3];
       else if (id === "mat") [n, unit, chars] = [matPct(), "%", 3];
       Object.assign(f, { format, unit, chars });
-      if (!f.matches(":focus-within")) f.value = n === null ? "" : String(Math.round(n * 10) / 10);
+      if (typed || f.shadowRoot?.activeElement?.localName !== "input") f.value = n === null ? "" : String(Math.round(n * 10) / 10);
       f.hidden = n === null;
     } else {
       /* one panel grammar: the head line names a value only where the control does not show it. Segmented
@@ -2723,7 +2651,7 @@ export function mountStudio(H: StudioHost): StudioApi {
       pageStep: 5,
       ppu: () => (coarse() ? 10 : 12),
       ticks: { minor: 1, mid: 5, major: 10 },
-      accent: getComputedStyle(app).getPropertyValue("--af-accent-text").trim(),
+      accent: "--af-accent-text",
       fig: (u) => (u < 0 ? MINUS : "") + Math.abs(u),
       get: () => S.rec.angle,
       set: (v) => setAngle(v),
@@ -2803,13 +2731,27 @@ export function mountStudio(H: StudioHost): StudioApi {
     h += `</div><p class="meta tp-foot" id="tpFoot"></p>`;
     p.innerHTML = h;
     app.appendChild(p);
+    scrollCue($(".tp-all", p));
     let scrim: HTMLElement | null = null;
     if (S.size === "narrow") {
       p.classList.add("sheet");
       scrim = document.createElement("div");
       scrim.className = "sheet-scrim";
       p.before(scrim);
-    } else placePop(p, btn);
+    } else {
+      // a long list ends at the editor's edge on the button's roomier side and scrolls, the button stays in view
+      const place = (): void => {
+        const a = app.getBoundingClientRect();
+        const r = btn.getBoundingClientRect();
+        p.style.maxHeight = `calc(${Math.max(r.top - a.top, a.bottom - r.bottom)}px - var(--af-space-4))`;
+        placePop(p, btn);
+      };
+      place();
+      // the rows are Lit elements that draw themselves a microtask later: place again once the list has its height
+      void Promise.all($$<AfListItem>(".tp-row", p).map((row) => row.updateComplete)).then(() => {
+        if (p.isConnected) place();
+      });
+    }
     markOpen(btn, true);
     /* the live crop is copied right after a frame is drawn: ask for one so the minis are not empty */
     miniDirty = true;
@@ -2832,10 +2774,17 @@ export function mountStudio(H: StudioHost): StudioApi {
       $("#tpFoot", p).textContent = n ? L(n === 1 ? "pickOne" : "pickMany", { n }) : L("pickReason");
     };
     notes();
-    const close = outsideCloses(p, btn, () => {
-      scrim?.remove();
-      markOpen(btn, false);
-    });
+    // never back to the send button itself: its first control sends, so Escape and Enter would send the picture
+    const door = btn.shadowRoot?.querySelector<HTMLElement>(".door");
+    const close = outsideCloses(
+      p,
+      btn,
+      () => {
+        scrim?.remove();
+        markOpen(btn, false);
+      },
+      door ?? btn,
+    );
     for (const row of $$<HTMLElement>(".tp-row", p)) {
       const id = row.dataset.id!;
       const x = TARGETS.find((y) => y.id === id)!;
@@ -2862,10 +2811,11 @@ export function mountStudio(H: StudioHost): StudioApi {
       if (e.key === "Escape") {
         e.stopPropagation();
         close();
-        btn.focus();
       }
     });
-    p.querySelector(".tp-row")?.shadowRoot?.querySelector("button")?.focus();
+    // the focus moves into the list once its first row has drawn its button
+    const first = p.querySelector<AfListItem>(".tp-row");
+    void first?.updateComplete.then(() => first.shadowRoot?.querySelector("button")?.focus());
   }
   afterFrame.push(() => {
     if (S.compare || S.view !== "photo") return;
@@ -2965,7 +2915,7 @@ export function mountStudio(H: StudioHost): StudioApi {
     updateReadouts();
   }
   let descT = 0;
-  function updateReadouts(): void {
+  function updateReadouts(typed = false): void {
     if (!S.img || !S.lay) return;
     const sol = solve();
     const z = Math.round((sol.s / sol.sFill0) * 100);
@@ -2973,8 +2923,8 @@ export function mountStudio(H: StudioHost): StudioApi {
     const px = root.querySelector<AfField>("#posX");
     const py = root.querySelector<AfField>("#posY");
     /* a field's value is the plain number; the field writes it the way the language does */
-    if (px && root.activeElement !== px) px.value = String(Math.round((sol.c[0] / Wo) * 1000) / 10);
-    if (py && root.activeElement !== py) py.value = String(Math.round((sol.c[1] / Ho) * 1000) / 10);
+    if (px && (typed || root.activeElement !== px)) px.value = String(Math.round((sol.c[0] / Wo) * 1000) / 10);
+    if (py && (typed || root.activeElement !== py)) py.value = String(Math.round((sol.c[1] / Ho) * 1000) / 10);
     const aw = root.querySelector<AfField>("#arW");
     const ah = root.querySelector<AfField>("#arH");
     for (const [el, len] of [
@@ -2983,7 +2933,7 @@ export function mountStudio(H: StudioHost): StudioApi {
     ] as const) {
       if (!el) continue;
       const v = Math.round((len / sol.s) * ratio());
-      if (root.activeElement !== el) el.value = String(v);
+      if (typed || root.activeElement !== el) el.value = String(v);
     }
     clearTimeout(descT);
     descT = window.setTimeout(() => {
@@ -3249,8 +3199,7 @@ export function mountStudio(H: StudioHost): StudioApi {
     /* spreading the fingers in the overview goes back to the frame view; the crop it moved on the way stays as it was */
     if (g.wasOver && i.d / g.d0 > 1.15) {
       g.closed = true;
-      if (g.crop0) S.rec.crops[asp()] = { ...g.crop0 };
-      else delete S.rec.crops[asp()];
+      S.rec.crops[asp()] = g.crop0 && { ...g.crop0 };
       S.rec.focal = [...g.focal0];
       S.g.cRaw = null;
       coverCache.clear();
@@ -3310,7 +3259,6 @@ export function mountStudio(H: StudioHost): StudioApi {
   }
   /* handles: corners along the aspect diagonal, edges about the opposite edge, Alt from the centre */
   function startResize(h: string, e: PointerEvent): void {
-    explicit();
     const sol = solve();
     const r = sol.rect;
     gest = { kind: "resize", h, r0: { ...r }, s0: sol.s, c0: sol.c, rc0: [r.x + r.w / 2, r.y + r.h / 2], x: e.clientX, y: e.clientY };
@@ -3356,7 +3304,8 @@ export function mountStudio(H: StudioHost): StudioApi {
   }
   function moveResize(e: PointerEvent): void {
     const g = gest;
-    if (g?.kind !== "resize") return;
+    /* a tap on a handle wobbles: the box follows only from the distance a pan starts at */
+    if (g?.kind !== "resize" || (g.lam === undefined && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 3)) return;
     const k = S.v.k;
     const dx = (e.clientX - g.x) / k;
     const dy = (e.clientY - g.y) / k;
@@ -3403,16 +3352,19 @@ export function mountStudio(H: StudioHost): StudioApi {
     const g = gest;
     if (g?.kind !== "resize" || !S.g.resize) return;
     const rr = resizeRect(g.lam || 1, g, !!g.alt);
-    const a = rectFits(rr, g).a;
+    /* a box left at its size changes nothing: a tap, a resting first finger of a pinch, a drag against the edge */
+    const still = Math.abs((g.lam ?? 1) - 1) * Math.max(g.r0.w, g.r0.h) < 0.5;
+    const a = still ? g.c0 : rectFits(rr, g).a;
     S.g.resize = null;
     S.interacting = false;
     fadeGridLater();
     /* Frei keeps the dragged aspect; then the crop box grows back to the centred maximal size and the photo scales with it */
-    if (freeShape()) S.rec.crops[asp()] = { ...S.rec.crops[asp()]!, ratio: freeRatio(rr.w / rr.h) };
+    if (freeShape() && !still) S.rec.crops[asp()] = { ...S.rec.crops[asp()]!, ratio: freeRatio(rr.w / rr.h) };
     const rMax = boxFor();
     const sNew = (g.s0 * rMax.w) / rr.w;
     const sol0 = solve();
-    setCrop(a, Math.max(1, sNew / sol0.sFill0));
+    /* at the cover scale the crop is stored as "fill", as a zoom stores it: straightening back leaves no zoom behind */
+    if (!still) setCrop(a, sNew <= sol0.sCov * 1.0001 ? 1 : Math.max(1, sNew / sol0.sFill0));
     if (!reduced()) {
       stopAnim();
       curAnim = tween(
@@ -3428,7 +3380,7 @@ export function mountStudio(H: StudioHost): StudioApi {
         },
       );
     }
-    commit(L("crop"), "zoom");
+    if (!still) commit(L("crop"), "zoom");
   }
   /* Cmd or Ctrl drag just outside a corner rotates (straighten) */
   function startRotate(e: PointerEvent): void {
@@ -3850,6 +3802,9 @@ export function mountStudio(H: StudioHost): StudioApi {
     );
     /* the overview only where keys exist; it is the one place that explains them */
     if (hasKeys()) items.push({ label: L("keysTitle"), kbd: ["?"], run: keysOverlay });
+    /* a short phone or a crowded bar: the help mark left the top bar, its link is the last row here */
+    if (S.short || getComputedStyle($(".c-title af-help")).display === "none")
+      items.push({ label: t("help.tip", { topic: t(`help.page.${helpPage("help.editor")}`) }), run: () => $(".c-title af-help").shadowRoot?.querySelector("a")?.click() });
     menu(btn, items);
   }
   /** Menus show their shortcuts as caps, and none at all on a touch screen without a keyboard. */
@@ -3858,6 +3813,8 @@ export function mountStudio(H: StudioHost): StudioApi {
     const keys = hasKeys();
     const shown = items.map((it) => (it === "-" || keys ? it : { ...it, kbd: undefined }));
     ui.menu(btn, shown, { align, above: btn.getBoundingClientRect().top > box.top + box.height / 2 });
+    const el = app.querySelector<HTMLElement>(".menu");
+    if (el) scrollCue(el);
   }
   function zoomMenu(btn: HTMLElement): void {
     const [cx, cy] = stageCenter();
@@ -3894,8 +3851,8 @@ export function mountStudio(H: StudioHost): StudioApi {
     );
   }
   $("#btnUndo").onclick = undo;
-  $("#btnDraftRestore").onclick = restoreDraft;
-  $("#btnDraftDiscard").onclick = discardDraft;
+  $("#btnDraftRestore").onclick = () => offer.restore(L("draftRestore")) && announce(L("draftRestored"));
+  $("#btnDraftDiscard").onclick = () => offer.discard();
   $("#btnRedo").onclick = redo;
   $("#btnCancel").onclick = cancel;
   $("#btnSave").onclick = () => void save();
@@ -3930,14 +3887,15 @@ export function mountStudio(H: StudioHost): StudioApi {
   disposers.push(() => RM.removeEventListener("change", onRM));
 
   /* ---------------------------------------------------------------- size and boot */
-  const sizeFor = (w: number): Size => (w < 600 ? "narrow" : w < 1000 ? "medium" : "wide");
-  const shortFor = (w: number, h: number): boolean => isShort(w, h);
+  const sizeFor = (w: number, h: number): Size => (w < 600 || isSide(w, h) ? "narrow" : w < 1000 ? "medium" : "wide");
+  const shortFor = (w: number, h: number): boolean => isShort(w, h) || isSide(w, h);
   /* a short phone narrower than 360 px: the top bar cannot hold the title next to undo, redo, more and the send button */
   const tinyFor = (w: number, short: boolean): boolean => short && w < 360;
   /* The exits and the history live in the top bar; on narrow they move to the console foot in thumb
      reach. Each part exists once and is moved, never cloned. */
   function arrange(): void {
-    const focus = root.activeElement as HTMLElement | null;
+    // the control itself, not its host: a split button's first control is not the one that had focus
+    const focus = root.activeElement && deepActiveElement();
     const [hist, more, sep, actions] = [".undo-group", "#btnMore", ".tb-sep", "#actions"].map((q) => $(q));
     if (S.size === "narrow" && S.short) {
       /* short: the foot merges into the top bar, the save slot's quiet words live in the more menu */
@@ -3950,21 +3908,35 @@ export function mountStudio(H: StudioHost): StudioApi {
       $(".tb-r").replaceChildren(hist!, more!, sep!, actions!);
       $("#foot").replaceChildren();
     }
-    if (focus?.isConnected && focus !== root.activeElement) focusIn(focus);
+    if (focus?.isConnected && focus !== deepActiveElement()) focus.focus({ preventScroll: true });
     ($("#viewSeg") as SegEl).sync?.();
   }
+  /* An on-screen keyboard shrinks the panel: a rebuild would destroy the field being typed in and close the
+     keyboard, so the new arrangement waits until the field is left and the keyboard had time to slide away. */
+  const typing = (): boolean => !!root.activeElement && !!deepActiveElement()?.matches("input:not([type=checkbox], [type=radio], [type=range]), textarea");
+  let waiting = false;
+  let waitT = 0;
+  app.addEventListener("focusout", () => {
+    if (waiting) waitT = window.setTimeout(onResize, 400);
+  });
+  disposers.push(() => clearTimeout(waitT));
   function onResize(): void {
     if (S.destroyed) return;
-    const s = sizeFor(app.clientWidth);
+    const s = sizeFor(app.clientWidth, app.clientHeight);
     const short = shortFor(app.clientWidth, app.clientHeight);
     const tiny = tinyFor(app.clientWidth, short);
-    if (s !== S.size || short !== S.short || tiny !== S.tiny) {
+    // a short upright phone and one held sideways agree on size, short and tiny: the side state is compared on its own
+    const side = isSide(app.clientWidth, app.clientHeight);
+    const changed = s !== S.size || short !== S.short || tiny !== S.tiny || side !== app.hasAttribute("data-side");
+    waiting = changed && typing();
+    if (changed && !waiting) {
       S.size = s;
       S.short = short;
       S.tiny = tiny;
       app.dataset.size = s;
       app.toggleAttribute("data-short", short);
       app.toggleAttribute("data-tiny", tiny);
+      app.toggleAttribute("data-side", side);
       arrange();
       buildTabs();
       buildPanel();
@@ -3992,7 +3964,7 @@ export function mountStudio(H: StudioHost): StudioApi {
       coverCache.clear();
       R.upload(img);
       if (!R.gl) showNotice("webgl", L("noWebgl"), true);
-      histInit();
+      if (!resume) histInit();
       offerDraft();
       setSave(isDirty() ? "dirty" : "clean");
       renderTargets();
@@ -4022,12 +3994,13 @@ export function mountStudio(H: StudioHost): StudioApi {
   $("#title").title = H.title;
   $("#srcSize").textContent = `${formatNumber(H.origW, { useGrouping: false })}${UNIT_GAP}×${UNIT_GAP}${formatNumber(H.origH, { useGrouping: false })}`;
   app.setAttribute("aria-label", L("appLabel", { title: H.title }));
-  S.size = sizeFor(app.clientWidth || 1200);
+  S.size = sizeFor(app.clientWidth || 1200, app.clientHeight);
   S.short = shortFor(app.clientWidth || 1200, app.clientHeight);
   S.tiny = tinyFor(app.clientWidth || 1200, S.short);
   app.dataset.size = S.size;
   app.toggleAttribute("data-short", S.short);
   app.toggleAttribute("data-tiny", S.tiny);
+  app.toggleAttribute("data-side", isSide(app.clientWidth, app.clientHeight));
   arrange();
   updateGround();
   buildTabs();
@@ -4038,7 +4011,7 @@ export function mountStudio(H: StudioHost): StudioApi {
   ro.observe(app);
   disposers.push(() => ro.disconnect());
   loadImage();
-  window.setTimeout(() => announce(L("opened")), 300);
+  if (!resume) window.setTimeout(() => announce(L("opened")), 300);
 
   return {
     destroy(): void {
@@ -4060,6 +4033,12 @@ export function mountStudio(H: StudioHost): StudioApi {
       return ok;
     },
     isDirty,
+    handoff: () => {
+      if (request || gest || ui.dialogOpen || ($("#btnSend") as AfSendButton).busy) return "busy";
+      if (!S.img) return null;
+      settle();
+      return { ...pick(S), sends: sendTargets().map((x) => x.id), offered: offer.offered };
+    },
     fit: () => S.rec.fit,
     debug: {
       S,

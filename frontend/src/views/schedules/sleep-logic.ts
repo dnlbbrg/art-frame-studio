@@ -2,37 +2,23 @@
  * Pure logic of the sleep (Ruhezeiten) section: typed times, the plan as a sentence, the minutes a frame rests,
  * the rows of the day line, the figure cells, the battery lines and the short gap before a window.
  * The counts per week come from the backend (`FrameSleep`); everything here is wording and geometry.
- * Days follow the contract (0 = Monday), times are minutes since midnight, local.
+ * Days follow the contract (0 = Monday), times are minutes since midnight on Home Assistant's clock.
  */
-import type { FrameEntry, FrameSleep, Place, Rotation, SleepHold, SleepPlan, SleepState, SleepWindow } from "../../api/contract";
-import { currentLanguage, dateFormat, dateLocale, formatClock, listFormat, t } from "../../i18n";
+import type { FrameEntry, FrameSleep, Place, Rotation, RotationStatus, SleepHold, SleepPlan, SleepState, SleepWindow } from "../../api/contract";
+import { currentLanguage, dateFormat, dateLocale, formatClock, homeDate, homeDay, homeInstant, listFormat, t, weekdayDate } from "../../i18n";
 import { activeSpans, DAY_MIN, isRunning, minutesOf, parseClock, plannedChanges, subtractSpans, targetFrameIds, weekdayOf, WEEK, type Span } from "./logic";
+import { brokenConditions } from "./row-when";
+import { plannedBetween, ticksOf } from "./planned";
+import { clockOf } from "./sleep-time";
 import "./strings";
+
+export { plannedBetween } from "./planned";
+export { clockMin, clockOf, parseTime } from "./sleep-time";
 
 const MIN_MS = 60_000;
 const DAY_MS = DAY_MIN * MIN_MS;
 /** A gap between two sleeps shorter than this holds a wake change. */
 const SHORT_GAP = 180;
-
-/* ------------------------------------------------------------------ typed times */
-
-/** "22:30", "22.30", "22,30", "2230", "730" and "7" become "HH:MM"; anything else (25, 2460) is null. */
-export function parseTime(raw: string): string | null {
-  const m = /^(\d{1,2})(?:[:.,h]?(\d{2}))?$/.exec(raw.trim());
-  if (!m) return null;
-  const h = Number(m[1]);
-  const min = m[2] === undefined ? 0 : Number(m[2]);
-  if (h > 23 || min > 59) return null;
-  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-}
-
-/** "07:00" as the clock the language writes ("7:00"). */
-export function clockOf(text: string): string {
-  const [h, m] = text.split(":").map(Number);
-  return formatClock(new Date(2000, 0, 1, h ?? 0, m ?? 0));
-}
-
-export const clockMin = (minutes: number): string => formatClock(new Date(2000, 0, 1, Math.floor(minutes / 60) % 24, minutes % 60));
 
 /* ------------------------------------------------------------------ spans of a plan */
 
@@ -83,7 +69,7 @@ export interface Names {
   rotation(id: string): string;
 }
 
-const weekdayName = (day: number, style: "long" | "short" = "long"): string => dateFormat(dateLocale(), { weekday: style }).format(new Date(2024, 0, 1 + day));
+const weekdayName = (day: number, style: "long" | "short" = "long"): string => dateFormat(dateLocale(), { weekday: style, timeZone: "UTC" }).format(weekdayDate(day));
 const upperFirst = (s: string): string => s.charAt(0).toLocaleUpperCase(currentLanguage()) + s.slice(1);
 
 /** "Jede Nacht", "Werktags", "Sonntag bis Donnerstag nachts", "Montags, Mittwochs und Freitags": the days of one window. */
@@ -124,10 +110,11 @@ export function planSentence(plan: SleepPlan, names: Names): string {
     .join(" ");
 }
 
+const placeSize = (places: Place[], id: string | null): number => new Set(places.find((p) => p.id === id)?.placements.map((x) => x.device_id)).size;
+
 export function scopeText(plan: Pick<SleepPlan, "target_type" | "target_id">, names: Names, places: Place[]): string {
   if (plan.target_type === "home") return t("sched.sleep.scopeHome");
-  if (plan.target_type === "place")
-    return t("sched.sleep.scopePlace", { name: names.place(plan.target_id ?? ""), n: new Set(places.find((p) => p.id === plan.target_id)?.placements.map((x) => x.device_id)).size });
+  if (plan.target_type === "place") return t("sched.sleep.scopePlace", { name: names.place(plan.target_id ?? ""), n: placeSize(places, plan.target_id) });
   return names.frame(plan.target_id ?? "");
 }
 
@@ -138,11 +125,25 @@ export function planName(plan: SleepPlan, names: Names, places: Place[]): string
   return scopeText(plan, names, places);
 }
 
+/** Whether `planName` reads as a plural, for the verb after it: only the generated names of several frames do. */
+export function planNameIsPlural(plan: SleepPlan, places: Place[]): boolean {
+  if (plan.name || plan.origin_rotation_id) return false;
+  return plan.target_type === "home" || (plan.target_type === "place" && placeSize(places, plan.target_id) !== 1);
+}
+
+/** The frames a plan holds asleep right now: it is switched on, one of its windows is open and the backend names it. */
+function restingFrames(plan: SleepPlan, sleep: SleepState, now: Date): SleepState["frames"] {
+  const m = minutesOf(now);
+  if (!plan.enabled || !plan.windows.some((w) => sleepWindowSpans(w, weekdayOf(now)).some((x) => m >= x.start && m < x.end))) return [];
+  return sleep.frames.filter((f) => f.asleep && f.plan_ids.includes(plan.id));
+}
+
+/** A plan rests right now, whether or not the backend knows when that ends. */
+export const planRestsNow = (plan: SleepPlan, sleep: SleepState, now: Date): boolean => restingFrames(plan, sleep, now).length > 0;
+
 /** When a plan that rests right now lets its frames wake: the earliest `until` the backend reports for them, or null. */
 export function planActiveUntil(plan: SleepPlan, sleep: SleepState, now: Date): Date | null {
-  const m = minutesOf(now);
-  if (!plan.enabled || !plan.windows.some((w) => sleepWindowSpans(w, weekdayOf(now)).some((x) => m >= x.start && m < x.end))) return null;
-  const ends = sleep.frames.filter((f) => f.asleep && f.plan_ids.includes(plan.id) && f.until).map((f) => Date.parse(f.until!));
+  const ends = restingFrames(plan, sleep, now).flatMap((f) => (f.until ? [Date.parse(f.until)] : []));
   return ends.length ? new Date(Math.min(...ends)) : null;
 }
 
@@ -185,7 +186,7 @@ const ownerKey = (o: Owner): string => (o.kind === "plan" ? `plan:${o.id}` : o.k
  */
 function owners(sleep: SleepState, deviceId: string, places: Place[], now: Date): (Owner | null)[] {
   const day = weekdayOf(now);
-  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayStart = homeInstant(homeDay(now)).getTime();
   const nowMs = now.getTime();
   const holds = sleep.holds.filter((h) => reaches(h, deviceId, places));
   const covered = (h: SleepHold, at: number): boolean => at >= Date.parse(h.created_at) && (h.until === null || at < Date.parse(h.until));
@@ -221,36 +222,21 @@ export interface DayLineInput {
   sleep: SleepState;
   names: Names;
   now: Date;
-}
-
-/** Planned changes of one frame from `from` up to (not including) `to`, as the schedules would send them without any sleep. */
-export function plannedBetween(deviceId: string, rotations: Rotation[], places: Place[], from: Date, to: Date): number {
-  const mine = rotations.filter((r) => isRunning(r) && targetFrameIds(r, places, rotations).includes(deviceId));
-  let n = 0;
-  const first = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-  for (let day = first.getTime(); day < to.getTime(); day += DAY_MS) {
-    const date = new Date(day);
-    const dayStart = date.getTime();
-    for (const r of mine) {
-      for (const c of plannedChanges(r, weekdayOf(date))) {
-        const at = dayStart + c.at * MIN_MS;
-        if (at > from.getTime() && at < to.getTime()) n++;
-      }
-    }
-  }
-  return n;
+  /** What Home Assistant says about each rotation: one with a lost condition draws nothing. */
+  status?: Record<string, RotationStatus>;
 }
 
 /** The figure of one frame in the column of the day line. */
 function figureOf(mode: SleepMode, fs: FrameSleep | undefined, deviceId: string, input: DayLineInput): Figure {
   const { rotations, places, sleep, now } = input;
+  const battery = input.frames.find((f) => f.info.device_id === deviceId)?.status?.battery;
   if (mode === "away") {
     const until = awayHold(sleep, now)?.until;
-    return { kind: "away", n: until ? plannedBetween(deviceId, rotations, places, now, new Date(until)) : 0 };
+    return { kind: "away", n: until ? plannedBetween(deviceId, rotations, places, now, new Date(until), battery) : 0 };
   }
   if (mode === "hold") {
     const since = new Date(openHold(sleep, now)!.created_at);
-    return { kind: "hold", n: plannedBetween(deviceId, rotations, places, since, now) };
+    return { kind: "hold", n: plannedBetween(deviceId, rotations, places, since, now, battery) };
   }
   if (!fs) return { kind: "none" };
   if (fs.dead_rotation_ids.length > 0) return { kind: "never" };
@@ -290,9 +276,9 @@ export function dayLineRows(input: DayLineInput): DayLineRow[] {
         ...(o.kind === "hold" ? { short: t("sched.sleep.tlHold") } : {}),
       });
     });
-    const mine = rotations.filter((r) => isRunning(r) && targetFrameIds(r, places, rotations).includes(id));
+    const mine = rotations.filter((r) => isRunning(r) && brokenConditions(input.status?.[r.id], r).length === 0 && targetFrameIds(r, places, rotations).includes(id));
     const runs = mergeSpans(subtractSpans(mergeSpans(mine.flatMap((r) => activeSpans(r, day).map((a) => a.span))), rests));
-    const ticks = [...new Set(mine.flatMap((r) => plannedChanges(r, day, rests).map((c) => c.at)))].sort((a, b) => a - b);
+    const ticks = [...new Set(mine.flatMap((r) => ticksOf(r, frame, { ...input, rotationStatus: input.status ?? {} }, rests)))].sort((a, b) => a - b);
     const fs = sleep.frames.find((f) => f.device_id === id);
     return { deviceId: id, name: names.frame(id), rests, names: named.filter((n) => n.label !== ""), runs, ticks, figure: figureOf(mode, fs, id, input) };
   });
@@ -318,8 +304,6 @@ export function totals(rows: DayLineRow[]): Totals {
   return { skipped, planned };
 }
 
-const dayMonth = (d: Date): string => dateFormat(dateLocale(), { day: "numeric", month: "long" }).format(d);
-
 /** A return date as the banner and the wall line name it: "Sonntag, 28. Dezember". */
 export function holdDate(until: Date): string {
   return dateFormat(dateLocale(), { weekday: "long", day: "numeric", month: "long" }).format(until);
@@ -327,7 +311,7 @@ export function holdDate(until: Date): string {
 
 /** Date of the away return: "28. Dezember". */
 export function returnDate(hold: SleepHold): string {
-  return dayMonth(new Date(hold.until ?? hold.created_at));
+  return dateFormat(dateLocale(), { day: "numeric", month: "long" }).format(new Date(hold.until ?? hold.created_at));
 }
 
 /** The total in one sentence under the day line. */
@@ -335,6 +319,8 @@ export function summaryLine(mode: SleepMode, rows: DayLineRow[], sleep: SleepSta
   const sum = totals(rows);
   if (mode === "away") return t("sched.sleep.totalAway", { date: returnDate(awayHold(sleep, now)!), n: sum.skipped });
   if (mode === "hold") return t("sched.sleep.totalHoldSince", { time: formatClock(openHold(sleep, now)!.created_at), n: sum.skipped });
+  // no slideshow plans a change: a total of none says nothing
+  if (sum.planned === 0) return "";
   return t(sum.skipped === 0 ? "sched.sleep.totalNone" : "sched.sleep.total", { skipped: sum.skipped, n: sum.planned });
 }
 
@@ -356,10 +342,10 @@ export function spanText(low: number, high: number | null): string {
 
 /** "Mitte Februar 2027": the third of the month, the year only when it differs from the current one. */
 export function thirdText(date: Date, now: Date): string {
-  const d = date.getDate();
+  const { day: d, year } = homeDate(date);
   const month = dateFormat(dateLocale(), { month: "long" }).format(date);
   const text = t(`sched.sleep.third.${d <= 10 ? 0 : d <= 20 ? 1 : 2}`, { month });
-  return date.getFullYear() === now.getFullYear() ? text : `${text} ${date.getFullYear()}`;
+  return year === homeDate(now).year ? text : `${text} ${year}`;
 }
 
 /** The battery line of one frame that skips changes, or null where the frame card speaks. */

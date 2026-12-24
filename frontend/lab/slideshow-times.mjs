@@ -297,7 +297,7 @@ const STEPS = [
     await j.shot("editor-broken");
     await j.at(`${COND} af-entity-picker .trigger`).click();
     await j.page.waitForTimeout(700);
-    const picker = `${COND} af-entity-picker af-sheet`;
+    const picker = `${COND} af-entity-picker af-choice-panel`;
     await j.says("the picker lists Gästemodus, Fenster Küche and Wochenende", picker, "Gästemodus", "Fenster Küche", "Wochenende");
     await j.check("the picker has no „Suchen“", lacks("Suchen"), j.text(picker));
     await j.shot("entity-picker");

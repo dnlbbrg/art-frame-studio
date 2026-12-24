@@ -96,12 +96,11 @@ describe("time_format", () => {
   });
 
   it("reaches the gap fix of the sleep editor", async () => {
-    await import("../src/views/schedules/sleep-editor");
-    const editor = document.createElement("af-sleep-editor") as unknown as { clock(minutes: number): string };
+    const { clock } = await import("../src/views/schedules/sleep-editor-result");
     setLanguage("en", "12");
-    expect(editor.clock(450)).toBe("7:30 AM");
+    expect(clock(450)).toBe("7:30 AM");
     setLanguage("de", "24");
-    expect(editor.clock(450)).toBe("7:30");
+    expect(clock(450)).toBe("7:30");
   });
 
   it("reaches the hour marks of the day line", async () => {

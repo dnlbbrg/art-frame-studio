@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import type { DeliveryEntry, DeliveryPhase, ImageEntry } from "../src/api/contract";
+import type { Album, DeliveryEntry, DeliveryPhase, ImageEntry } from "../src/api/contract";
 import { createMockTransport } from "../src/data/mock";
 import { localisePlace, RESIGN_AFTER_MS, SEARCH_REFRESH_MS, Store } from "../src/data/store";
 import { setLanguage } from "../src/i18n";
@@ -56,6 +56,34 @@ describe("store", () => {
     expect(store.state.appConnection).toBe("needs_login");
     store.applyEvent({ type: "app_connection", state: "ok" });
     expect(store.state.appConnection).toBe("ok");
+  });
+
+  it("a refused album rename takes back that name only, not what arrived meanwhile", async () => {
+    const store = new Store();
+    const mock = createMockTransport({ delayScale: 0, fixture: "default" });
+    const real = mock.call.bind(mock);
+    let refuse = (): void => undefined;
+    mock.call = ((type: string, payload: never) => (type === "artframe_studio/album/update" ? new Promise((_, no) => (refuse = () => no(new Error("nope")))) : real(type as never, payload))) as never;
+    await store.start(mock);
+    const [a, b] = store.state.albums as [Album, Album];
+    const rename = async (elsewhere: Album[]): Promise<Album[]> => {
+      const saving = store.actions.updateAlbum(a.id, { name: "Neu" });
+      expect(store.state.albums.find((x) => x.id === a.id)!.name).toBe("Neu");
+      store.applyEvent({ type: "albums", albums: elsewhere });
+      refuse();
+      await expect(saving).rejects.toThrow("nope");
+      return store.state.albums;
+    };
+    expect(
+      await rename([
+        { ...a, name: "Neu" },
+        { ...b, name: "Anderswo" },
+      ]),
+    ).toEqual([a, { ...b, name: "Anderswo" }]);
+    // renamed elsewhere, or gone: nothing comes back
+    expect(await rename([{ ...a, name: "Fremd" }])).toEqual([{ ...a, name: "Fremd" }]);
+    store.applyEvent({ type: "albums", albums: [a, b] });
+    expect(await rename([b])).toEqual([b]);
   });
 
   it("reads app_connection from the bootstrap of the appNeedsLogin fixture", async () => {

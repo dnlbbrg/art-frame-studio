@@ -12,5 +12,5 @@
   "loggers": ["custom_components.artframe_studio"],
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.4.1"
+  "version": "0.5.0"
 }

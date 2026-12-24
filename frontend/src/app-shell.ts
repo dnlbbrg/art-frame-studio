@@ -13,9 +13,9 @@ import { DOCK_EVENT, DOCK_HEIGHT_EVENT, MODAL_EVENT, sizeContext, sizeForWidth, 
 import { frameLook } from "./data/frame-specs";
 import { Store, storeContext } from "./data/store";
 import type { Transport } from "./data/transport";
-import { uploadFiles } from "./data/upload-files";
+import { droppedFiles, uploadFiles } from "./data/upload-files";
 import { openTransport } from "./data/open-transport";
-import { countdownText, currentLanguage, formatPercent, LocalizeController, setLanguage, t } from "./i18n";
+import { currentLanguage, LocalizeController, setLanguage, t } from "./i18n";
 import { classify, isEditorRoute, REAUTH_HREF, layerKey, navCurrent, neighbours, parseRoute, sameRoute, SECTIONS, sectionHref, type NavDirection, type ParsedRoute, type RouteId } from "./nav";
 import { baseStyles, tokenStyles } from "./styles/base";
 import { crossFade, isLowEnd, ReducedMotionController } from "./styles/motion";
@@ -23,13 +23,13 @@ import { TOOLBAR_EVENT, type ToolbarSpec } from "./views/mobile/chrome";
 import { mobileView } from "./views/mobile/registry";
 import { VIEWS, type ViewDef } from "./views/registry";
 import { hasOwnName, loadProgress, shouldAutoShow } from "./views/onboarding/logic";
+import { shellBanner } from "./app-shell-banner";
 import { shellStyles } from "./app-shell-styles";
-import "./components/af-banner";
 import "./components/af-help";
 import "./components/af-bottom-nav";
 import "./components/af-button";
 import "./components/af-icon-button";
-import "./components/af-dialog-shortcuts";
+import { pageHasSearch } from "./components/af-dialog-shortcuts";
 import "./components/af-dock";
 import "./components/af-icon";
 import "./components/af-empty";
@@ -79,6 +79,7 @@ export class ArtframeStudioPanel extends LitElement {
   @state() private shortcutsOpen = false;
   /** Files are dragged over the panel (any screen but Library, which has its own dropzone). */
   @state() private dropping = false;
+  @state() private claimed = false;
   private dragDepth = 0;
   /** Title and actions the narrow view handed to the toolbar (views/mobile/chrome.ts). */
   @state() private toolbarSpec: ToolbarSpec | null = null;
@@ -320,7 +321,11 @@ export class ArtframeStudioPanel extends LitElement {
     // The view's route guard (the studio with unsaved changes) may hold the navigation for its question.
     const guard = this.leaveGuard(href);
     if (guard) {
-      void guard.then((ok) => ok && this.navigate(href, mode));
+      void guard.then((ok) => {
+        if (ok) this.navigate(href, mode);
+        // staying drops a Details request too, or a later tap on this page would reveal instead of scrolling up
+        else this.revealDue = false;
+      });
       return;
     }
     const prefix = this.basePath;
@@ -331,7 +336,7 @@ export class ArtframeStudioPanel extends LitElement {
       const next = href.slice(prefix.length) || "/wall";
       // the same page with another query (a ticket's Details on this frame's log) is a new target
       if (sameRoute(parseRoute(next), this.parsed)) {
-        this.outlet?.scrollActiveToTop(true);
+        if (!this.reveal()) this.outlet?.scrollActiveToTop(true);
         return;
       }
       const step = live && (mode === "back" || mode === "leave") ? stepBackTo(prefix, href) : null;
@@ -381,8 +386,20 @@ export class ArtframeStudioPanel extends LitElement {
   private onDeliveryDetails = (e: CustomEvent<{ id: string }>): void => {
     e.stopPropagation();
     const d = this.store.state.deliveries.find((x) => x.id === e.detail.id);
-    if (d) this.navigate(`${sectionHref(this.basePath, "activity")}/${encodeURIComponent(d.device_id)}?delivery=${encodeURIComponent(d.id)}`);
+    if (!d) return;
+    this.revealDue = true;
+    this.navigate(`${sectionHref(this.basePath, "activity")}/${encodeURIComponent(d.device_id)}?delivery=${encodeURIComponent(d.id)}`);
   };
+
+  /** A ticket's Details still waits for its page: a kept page whose address did not change hears nothing otherwise. */
+  private revealDue = false;
+
+  /** Tell the shown page to bring the asked job forward. True when there was a request and a page to take it. */
+  private reveal(): boolean {
+    const view = this.revealDue ? this.outlet?.activeView : null;
+    this.revealDue = false;
+    return !!view?.dispatchEvent(new CustomEvent("af-reveal"));
+  }
 
   private onNavigateEvent = (e: CustomEvent<string> & Partial<NavigateEvent>): void => {
     e.stopPropagation();
@@ -425,7 +442,8 @@ export class ArtframeStudioPanel extends LitElement {
     outlet.keepAlive = isLowEnd() ? 2 : 4;
     const from = fromOf(route);
     outlet.origin = from ? layerKey(parseRoute(from)) : "";
-    void outlet.show({ key: layerKey(route), def, route, basePath: this.basePath }, { direction, instant: fresh });
+    const shown = outlet.show({ key: layerKey(route), def, route, basePath: this.basePath }, { direction, instant: fresh });
+    if (route.query.delivery) void shown.then(() => this.reveal());
   }
 
   /** afSeq of the history entry the panel shows, when the panel lives under its URL. */
@@ -562,15 +580,16 @@ export class ArtframeStudioPanel extends LitElement {
   };
   private onDragOver = (e: DragEvent): void => {
     if (!this.dropping) return;
+    this.claimed = e.defaultPrevented; // a zone of the page takes these files itself (tray, wall photo): no panel card over it
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
   };
   private onDrop = (e: DragEvent): void => {
     if (!this.dropping) return;
+    const taken = e.defaultPrevented; // by such a zone (the frame picker ends the drag with a bare event); a drop without a file is still said here, no zone says it
     e.preventDefault();
-    this.dragDepth = 0;
-    this.dropping = false;
-    void this.uploadFiles([...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name)));
+    [this.dragDepth, this.dropping] = [0, false];
+    if (e.dataTransfer) void droppedFiles(e.dataTransfer).then((files) => (!files.length ? void this.store.toast(t("toast.folderEmpty")) : taken ? undefined : this.uploadFiles(files)));
   };
 
   private uploadFiles(files: File[]): Promise<void> {
@@ -581,33 +600,7 @@ export class ArtframeStudioPanel extends LitElement {
   /* ------------------------------------------------------------ render */
 
   private renderBanner(): TemplateResult {
-    const banner = this.store.banner();
-    let text = "";
-    let action: TemplateResult | typeof nothing = nothing;
-    if (banner) {
-      switch (banner.kind) {
-        case "lost":
-          text = t("banner.lost");
-          break;
-        case "exhausted":
-          text = t("banner.exhausted.text", { time: countdownText() });
-          if (this.store.state.isAdmin)
-            action = html`<af-button slot="action" variant="quiet" size="sm" @click=${() => this.navigate(sectionHref(this.basePath, "settings"))}>${t("banner.exhausted.action")}</af-button>`;
-          action = html`${action}<af-help slot="action" topic="help.repair.budgetExhausted" about=${t("term.budgetExhausted")}></af-help>`;
-          break;
-        case "budget":
-          text = t("banner.budget", { percent: formatPercent(banner.percent ?? 0) });
-          action = html`<af-button slot="action" variant="quiet" size="sm" @click=${() => this.navigate(sectionHref(this.basePath, "settings"))}>${t("banner.details")}</af-button
-            ><af-help slot="action" topic="help.budget.states" about=${t("term.budget")}></af-help>`;
-          break;
-        case "appAuth":
-          text = t("banner.appAuth");
-          action = html`<af-button slot="action" variant="quiet" size="sm" @click=${() => this.navigate(REAUTH_HREF)}>${t("banner.appAuthAction")}</af-button
-            ><af-help slot="action" topic="help.error.appLoginExpired"></af-help>`;
-          break;
-      }
-    }
-    return html`<af-banner ?open=${!!banner} tone=${banner?.tone ?? "yellow"} text=${text} size=${this.size}>${action}</af-banner>`;
+    return shellBanner(this.store, this.size, sectionHref(this.basePath, "settings"), (href) => this.navigate(href));
   }
 
   private loggedFailure: string | null = null;
@@ -623,8 +616,8 @@ export class ArtframeStudioPanel extends LitElement {
     const def = this.viewDef(route);
     if (state.status === "booting" || state.status === "starting") {
       // The frames are being asked (or the integration still starts after a restart, the store asks again by
-      // itself): words and one thin line, inside the gate (150 ms, then at least 300 ms).
-      // shortcut: the gate unmounts the moment bootstrap data arrives, so its 300 ms minimum does not hold here; keep it mounted around the view if a boot flicker shows.
+      // itself): words and one thin line, inside the gate (300 ms, then at least 400 ms).
+      // shortcut: the gate unmounts the moment bootstrap data arrives, so its 400 ms minimum does not hold here; keep it mounted around the view if a boot flicker shows.
       const words = t(state.status === "starting" ? "load.starting" : "load.frames");
       return html`<div class="boot">
         <div class="column fill centre">
@@ -756,14 +749,21 @@ export class ArtframeStudioPanel extends LitElement {
         ${narrow ? html`<af-bottom-nav .items=${items} current=${sectionId} label=${t("nav.main")} ?hidden=${hideNav}></af-bottom-nav>` : nothing}
       </div>
       ${
-        this.dropping
+        this.dropping && !this.claimed
           ? html`<div class="drop" aria-hidden="true">
               <div class="drop-card"><af-icon name="upload" size="28"></af-icon><strong>${t("shell.drop.title")}</strong><span>${t("shell.drop.hint")}</span></div>
             </div>`
           : nothing
       }
       <af-toast-host style="--af-toast-bottom:${toastBottom}"></af-toast-host>
-      <af-dialog-shortcuts section=${route.section} ?open=${this.shortcutsOpen} @af-close=${() => (this.shortcutsOpen = false)}></af-dialog-shortcuts>
+      <af-dialog-shortcuts
+        section=${route.section}
+        .isAdmin=${this.store.state.isAdmin}
+        .hasSearch=${pageHasSearch(this.outlet?.activeView)}
+        .hasPlaces=${this.store.state.places.length > 0}
+        ?open=${this.shortcutsOpen}
+        @af-close=${() => (this.shortcutsOpen = false)}
+      ></af-dialog-shortcuts>
       <input
         type="file"
         multiple

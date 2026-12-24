@@ -3,20 +3,14 @@
  * Re-exported by `shows-logic.ts`.
  */
 import type { Album, FrameEntry, FrameSleep, RotationStatus } from "../../api/contract";
-import { formatClock, t } from "../../i18n";
-import { whenPhrase } from "../schedules/describe";
+import { t } from "../../i18n";
+import { clockOrWhen } from "../schedules/describe";
 import { brokenConditions } from "../schedules/row-when";
 import { slideshowConflict } from "./logic";
 import { albumIdsOf, effectiveRotation, missingAlbumIds, quote, sourcePool, type Shows } from "./shows-logic";
 import "./nobody-home-strings";
 import "../schedules/rules-strings";
 import "./shows-strings";
-
-/** "bis 18:00" today, "bis morgen um 7:00" later: the clock time of an end. */
-function untilText(at: Date, now: Date): string {
-  const same = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
-  return same ? formatClock(at) : whenPhrase(at, now).replace(/^um /, "");
-}
 
 type NoticeKind = "deletedAll" | "deletedSome" | "empty" | "broken" | "ended" | "never" | "budget" | "asleep" | "nobodyHome" | "off" | "offline" | "slideshow";
 
@@ -78,7 +72,7 @@ export function showsNotices(i: NoticeInput): ShowsNotice[] {
   // nobody home has no end of its own, so it is told before the sleep time that would otherwise promise a wake
   if (runs && i.sleep?.reasons.includes("nobody_home")) out.push({ kind: "nobodyHome", tone: "neutral", text: t("nobody.state"), action: null });
   else if (runs && i.sleep?.asleep) {
-    out.push({ kind: "asleep", tone: "neutral", text: i.sleep.until ? t("shows.state.asleep", { when: untilText(new Date(i.sleep.until), i.now) }) : t("shows.state.asleepOpen"), action: null });
+    out.push({ kind: "asleep", tone: "neutral", text: i.sleep.until ? t("shows.state.asleep", { when: clockOrWhen(new Date(i.sleep.until), i.now) }) : t("shows.state.asleepOpen"), action: null });
   }
   // a manual pause is noticed by the frame page itself (schedule_paused), not repeated here
   if (r && r.mode === "rotate" && !r.enabled) out.push({ kind: "off", tone: "neutral", text: t("shows.state.paused"), action: i.isAdmin ? "resume" : null });

@@ -1,7 +1,7 @@
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
-import type { FrameEntry, SleepEntityIds, SleepPlan } from "../../api/contract";
+import type { FrameEntry, Place, SleepEntityIds, SleepPlan } from "../../api/contract";
 import "../../components/af-button";
 import "../../components/af-disclosure";
 import "../../components/af-help";
@@ -10,6 +10,7 @@ import "../../components/af-progress-line";
 import "../../components/af-sheet";
 import { t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
+import { planName, type Names } from "./sleep-logic";
 import "./strings";
 
 const YAML = `triggers:
@@ -35,8 +36,8 @@ interface IdRow {
 
 /**
  * The automation sheet (ruhezeiten v2 4.3): the switches and the sensor Home Assistant gets, the two services and
- * one example. The entity ids come from Home Assistant's registry, never from a name. Ids break only after the
- * domain's dot.
+ * one example. The entity ids come from Home Assistant's registry, never from a name. Ids break after a dot or an
+ * underscore, anywhere only when one part is still too long.
  */
 @customElement("af-sleep-automation")
 export class AfSleepAutomation extends AfElement {
@@ -73,7 +74,7 @@ export class AfSleepAutomation extends AfElement {
       code {
         font: var(--af-type-code);
         color: var(--af-text);
-        overflow-wrap: normal;
+        overflow-wrap: anywhere;
       }
       .id {
         min-width: 0;
@@ -99,6 +100,8 @@ export class AfSleepAutomation extends AfElement {
   @property({ type: Boolean }) open = false;
   @property({ attribute: false }) frames: FrameEntry[] = [];
   @property({ attribute: false }) plans: SleepPlan[] = [];
+  @property({ attribute: false }) places: Place[] = [];
+  @property({ attribute: false }) names!: Names;
   @property({ attribute: false }) copy!: (text: string) => void;
   /** Reads the entity ids Home Assistant registered (they follow the server's language, not the panel's). */
   @property({ attribute: false }) load!: () => Promise<SleepEntityIds>;
@@ -129,7 +132,7 @@ export class AfSleepAutomation extends AfElement {
     const frame = first ? ids.frames[first] : undefined;
     const rows: (IdRow | null)[] = [
       ids.home ? { id: ids.home, meta: t("sched.sleep.autoHome") } : null,
-      ...this.plans.map((p) => (ids.plans[p.id] ? { id: ids.plans[p.id]!, meta: t("sched.sleep.autoPlan", { name: p.name ?? p.id }) } : null)),
+      ...this.plans.map((p) => (ids.plans[p.id] ? { id: ids.plans[p.id]!, meta: t("sched.sleep.autoPlan", { name: planName(p, this.names, this.places) }) } : null)),
       frame?.sleep ? { id: frame.sleep, meta: t("sched.sleep.autoFrame") } : null,
       frame?.asleep ? { id: frame.asleep, meta: t("sched.sleep.autoSensor") } : null,
     ];
@@ -142,7 +145,7 @@ export class AfSleepAutomation extends AfElement {
         (r) =>
           html`<li>
             <div class="id">
-              <code>${r.id.split(".")[0]}.<wbr />${r.id.split(".")[1]}</code>
+              <code>${r.id.split(/(?<=[._])/).map((part, i) => html`${i ? html`<wbr />` : nothing}${part}`)}</code>
               <p>${r.meta}</p>
             </div>
             <af-icon-button icon="copy" size="sm" label=${t("sched.sleep.copyId", { id: r.id })} @click=${() => this.copy(r.id)}></af-icon-button>

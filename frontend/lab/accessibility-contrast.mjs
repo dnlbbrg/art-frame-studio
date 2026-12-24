@@ -184,6 +184,15 @@ export const CONTRAST_HELPERS = () => {
       }
     return out;
   };
+  const plainOf = ({ el: _el, node: _node, ...l }) => ({ ...l, rects: l.rects.map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height })) });
+  /** A measured line once more, in the middle of whatever scrolls it; null when it is gone. */
+  const centred = (id) => {
+    const node = window.__contrastNodes[id];
+    (node instanceof Element ? node : node.parentElement)?.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    settle();
+    const l = lines().find((x) => x.node === node);
+    return l ? plainOf(l) : null;
+  };
   /** Lines fully in view that are not measured yet: plain data for node. Lines still below the fold are scrolled to. */
   const next = () => {
     window.__contrastDone ??= new WeakSet();
@@ -203,8 +212,7 @@ export const CONTRAST_HELPERS = () => {
           (window.__contrastSkipped ??= []).push(`${l.path} "${l.text}"`);
           continue;
         }
-        const { el: _el, node: _node, ...plain } = l;
-        ready.push({ ...plain, rects: l.rects.map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height })) });
+        ready.push({ ...plainOf(l), id: (window.__contrastNodes ??= []).push(l.node) - 1 });
       } else {
         const tries = window.__contrastTries.get(l.node) ?? 0;
         if (tries >= 3) {
@@ -232,7 +240,7 @@ export const CONTRAST_HELPERS = () => {
       if (!on && has) root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== window.__textSheet);
     }
   };
-  window.__contrast = { next, hideText };
+  window.__contrast = { next, centred, hideText };
 };
 
 const channel = (c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -295,15 +303,20 @@ export async function contrastFindings(page, label) {
   await page.evaluate(() => window.scrollTo(0, 0));
   let lines = 0;
   let skipped = [];
+  const shots = async () => {
+    const painted = decodePng(await page.screenshot({ animations: "disabled" }));
+    await page.evaluate(() => window.__contrast.hideText(true));
+    const shot = decodePng(await page.screenshot({ animations: "disabled" }));
+    await page.evaluate(() => window.__contrast.hideText(false));
+    return [painted, shot];
+  };
+  const suspects = [];
   for (let pass = 0; pass < 40; pass += 1) {
     const state = await page.evaluate(() => window.__contrast.next());
     const { ready, more } = state;
     skipped = [...new Set([...skipped, ...state.skipped])];
     if (ready.length) {
-      const painted = decodePng(await page.screenshot({ animations: "disabled" }));
-      await page.evaluate(() => window.__contrast.hideText(true));
-      const shot = decodePng(await page.screenshot({ animations: "disabled" }));
-      await page.evaluate(() => window.__contrast.hideText(false));
+      const [painted, shot] = await shots();
       for (const line of ready) {
         // a line whose pixels do not change when its glyphs go is not painted at all (covered by the dock or a toast, clipped): nothing to read
         if (!seesText(painted, shot, line)) {
@@ -313,10 +326,22 @@ export async function contrastFindings(page, label) {
         lines += 1;
         const worst = lineRatio(shot, line);
         const need = line.large ? 3 : 4.5;
-        if (worst && worst.ratio < need) found.push({ label, path: line.path, text: line.text, ratio: worst.ratio, need, fg: hex(worst.fg), bg: hex(worst.bg), large: line.large });
+        if (worst && worst.ratio < need) suspects.push({ line, worst, need });
       }
     } else if (!more) break;
     await page.waitForTimeout(60);
+  }
+  // the arrow of a scrolling tab row or the edge of the window can lie in a line's box: what fails is measured again where it scrolls clear
+  for (const { line, worst, need } of suspects) {
+    await page.evaluate((id) => window.__contrast.centred(id), line.id);
+    await page.waitForTimeout(120);
+    const again = await page.evaluate((id) => window.__contrast.centred(id), line.id);
+    let last = worst;
+    if (again) {
+      const [painted, shot] = await shots();
+      if (seesText(painted, shot, again)) last = lineRatio(shot, again) ?? worst;
+    }
+    if (last.ratio < need) found.push({ label, path: line.path, text: line.text, ratio: last.ratio, need, fg: hex(last.fg), bg: hex(last.bg), large: line.large });
   }
   return { found, lines, skipped };
 }

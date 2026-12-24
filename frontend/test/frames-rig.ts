@@ -4,7 +4,7 @@ import { expect, vi } from "vitest";
 import type { FrameEntry } from "../src/api/contract";
 import { createMockTransport } from "../src/data/mock";
 import { Store, storeContext } from "../src/data/store";
-import type { Transport } from "../src/data/transport";
+import { PanelError, type Transport } from "../src/data/transport";
 import type { AfFrameDetail } from "../src/views/frames/frame-detail";
 import "../src/views/frames/frame-detail";
 
@@ -24,7 +24,7 @@ export async function rig(options: { deleteError?: string; onDelete?: (payload: 
     call: (async (type: string, payload: unknown) => {
       calls.push({ type, payload });
       if (type === DELETE) {
-        if (options.deleteError) throw new Error(options.deleteError);
+        if (options.deleteError) throw new PanelError(options.deleteError, "x");
         return options.onDelete ? options.onDelete(payload) : {};
       }
       return mock.call(type as never, payload as never);

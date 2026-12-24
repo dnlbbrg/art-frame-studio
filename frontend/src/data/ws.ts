@@ -2,7 +2,7 @@
 import { BACKGROUND_UPLOAD_URL, SUBSCRIBE_COMMAND, UPLOAD_URL, type BackgroundEntry, type CommandMap, type CommandName, type HassLike, type LiveEvent, type UploadedEntry } from "../api/contract";
 import { browserDeps, needsShrink, shrink, type Decoded, type ShrinkDeps } from "./shrink";
 import { t } from "../i18n";
-import { ApiError, type ErrorTranslation, type Transport, type UploadOptions } from "./transport";
+import { ApiError, PanelError, type ErrorTranslation, type Transport, type UploadOptions } from "./transport";
 
 async function accessToken(hass: HassLike): Promise<string | undefined> {
   const auth = hass.auth as { data?: { access_token?: string }; accessToken?: string; expired?: boolean; refreshAccessToken?: () => Promise<void> } | undefined;
@@ -12,7 +12,7 @@ async function accessToken(hass: HassLike): Promise<string | undefined> {
 
 /** A cancelled upload must not start another request: an abort that came before the listener was set never fires. */
 function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new ApiError(t("transport.cancelled"), "aborted");
+  if (signal?.aborted) throw new PanelError(t("transport.cancelled"), "aborted");
 }
 
 /** POST a multipart form by XHR (fetch has no upload progress); resolves with the body once `ok` holds. */
@@ -26,8 +26,8 @@ async function postForm<T>(hass: HassLike, url: string, form: FormData, options:
     xhr.upload.onprogress = (e): void => {
       if (e.lengthComputable) options.onProgress?.(e.loaded / e.total);
     };
-    xhr.onerror = (): void => reject(new ApiError(t("transport.network"), "network"));
-    xhr.onabort = (): void => reject(new ApiError(t("transport.cancelled"), "aborted"));
+    xhr.onerror = (): void => reject(new PanelError(t("transport.network"), "network"));
+    xhr.onabort = (): void => reject(new PanelError(t("transport.cancelled"), "aborted"));
     xhr.onload = (): void => {
       try {
         const body = JSON.parse(xhr.responseText) as T & { message?: string; code?: string; errors?: Record<string, unknown>[] };
@@ -35,9 +35,10 @@ async function postForm<T>(hass: HassLike, url: string, form: FormData, options:
         const first = body.errors?.[0];
         const code = body.code ?? (first?.error as string | undefined);
         if (xhr.status >= 200 && xhr.status < 300 && ok(body)) resolve(body);
-        else reject(new ApiError(body.message ?? code ?? t("transport.uploadFailed", { status: xhr.status }), code ?? String(xhr.status), body.code ? body : (first ?? {})));
+        else if (body.message || code) reject(new ApiError(body.message ?? code!, code ?? String(xhr.status), body.code ? body : (first ?? {})));
+        else reject(new PanelError(t("transport.uploadFailed", { status: xhr.status }), String(xhr.status)));
       } catch {
-        reject(new ApiError(t("transport.uploadFailed", { status: xhr.status }), String(xhr.status)));
+        reject(new PanelError(t("transport.uploadFailed", { status: xhr.status }), String(xhr.status)));
       }
     };
     options.signal?.addEventListener("abort", () => xhr.abort(), { once: true });
@@ -84,14 +85,16 @@ export function wsError(err: unknown): ApiError {
         ...(e.translation_placeholders ? { placeholders: e.translation_placeholders } : {}),
       }
     : undefined;
-  return new ApiError(e.message ?? t("transport.requestFailed"), e.code ?? "unknown", {}, translation);
+  // without a message (a lost connection rejects so) there is nothing of the backend to translate
+  if (!e.message) return new PanelError(t("transport.requestFailed"), e.code ?? "unknown", {}, translation);
+  return new ApiError(e.message, e.code ?? "unknown", {}, translation);
 }
 
 export function createWsTransport(getHass: () => HassLike, shrinkDeps: ShrinkDeps<Decoded> = browserDeps as ShrinkDeps<Decoded>): Transport {
   return {
     async call<K extends CommandName>(type: K, payload: CommandMap[K]["req"]): Promise<CommandMap[K]["res"]> {
       const hass = getHass();
-      if (!hass.callWS) throw new ApiError(t("transport.notReady"), "not_ready");
+      if (!hass.callWS) throw new PanelError(t("transport.notReady"), "not_ready");
       try {
         return await hass.callWS<CommandMap[K]["res"]>({ type, ...payload });
       } catch (err) {
@@ -101,7 +104,7 @@ export function createWsTransport(getHass: () => HassLike, shrinkDeps: ShrinkDep
 
     async subscribe(handler: (event: LiveEvent) => void): Promise<() => void> {
       const hass = getHass();
-      if (!hass.connection) throw new ApiError(t("transport.notReady"), "not_ready");
+      if (!hass.connection) throw new PanelError(t("transport.notReady"), "not_ready");
       const unsub = await hass.connection.subscribeMessage<LiveEvent>(handler, { type: SUBSCRIBE_COMMAND });
       // after a restart the server may no longer know this subscription: its refusal is not an error
       return () => void Promise.resolve(unsub()).catch(() => undefined);

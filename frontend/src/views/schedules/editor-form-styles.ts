@@ -69,6 +69,9 @@ export const formStyles = [
       color: var(--af-text-2);
       font-variant-numeric: tabular-nums;
     }
+    af-skeleton-gate > .helper:first-child {
+      margin-top: 0;
+    }
     af-skeleton[line] {
       display: block;
       --af-skeleton-w: 70%;

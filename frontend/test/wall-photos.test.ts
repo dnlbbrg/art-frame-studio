@@ -6,6 +6,7 @@ import { sizeContext } from "../src/data/layout";
 import { createMockTransport } from "../src/data/mock";
 import { Store, storeContext } from "../src/data/store";
 import { cropStyle, defaultCrop, measuredWidth, moveBox, OWN_PHOTO_MM, resizeBox } from "../src/views/wall/geometry";
+import { photoDeleteText } from "../src/views/wall/delete-text";
 import type { AfWallBackgrounds } from "../src/views/wall/wall-panels";
 import { draftOf, measureOf, PHOTO_ACCEPT, type AfWallPhotos } from "../src/views/wall/wall-photos";
 import type { AfViewWall } from "../src/views/wall/wall-view";
@@ -397,45 +398,37 @@ describe("deleting an own photo", () => {
     const own = await store.actions.uploadBackground(jpeg(), "Flur");
     await store.actions.updatePlace("place-slats", { background_id: own.id });
     await store.actions.updatePlace("place-attic", { background_id: own.id });
-    photos.askDelete(own.id);
-    await settle(photos);
-    const confirm = $<HTMLElement & { heading: string; text: string; confirmLabel: string }>(photos, "af-confirm")!;
-    expect(confirm.hasAttribute("open")).toBe(true);
-    expect([confirm.heading, confirm.text, confirm.confirmLabel]).toEqual([
-      "Delete wall photo “Flur”?",
-      "Esszimmer and Dachboden then show the wall “Sideboard with mirror”. Your frames move onto free wall there.",
-      "Delete wall photo",
-    ]);
+    expect(photoDeleteText(store.state, own.id)).toBe("Esszimmer and Dachboden then show the wall “Sideboard with mirror”. Your frames move onto free wall there.");
     const gone: unknown[] = [];
     photos.addEventListener("wall-photo-deleted", (e) => gone.push((e as CustomEvent).detail));
-    confirm.dispatchEvent(new CustomEvent("af-confirm"));
+    await photos.deletePhoto(own.id);
     await settle(photos);
     expect(store.background(own.id)).toBeUndefined();
     expect(store.state.places.filter((p) => ["place-slats", "place-attic"].includes(p.id)).map((p) => p.background_id)).toEqual(["wand-sideboard", "wand-sideboard"]);
     expect(store.state.toasts.at(-1)?.text).toBe("Wall photo “Flur” deleted. Esszimmer and Dachboden now show the wall “Sideboard with mirror”.");
     expect(gone).toEqual([{ id: own.id, moved: ["place-slats", "place-attic"] }]);
-    expect($(photos, "af-confirm")!.hasAttribute("open")).toBe(false);
   });
 
-  it("says when no place uses it, and cancelling keeps the photo", async () => {
+  it("holds the button in the editor, with what it does beside it, and closes the editor of the deleted photo", async () => {
     const { photos, store } = await chooser();
     const own = await store.actions.uploadBackground(jpeg(), "Flur");
-    photos.askDelete(own.id);
+    photos.edit(own.id);
     await settle(photos);
-    const confirm = $<HTMLElement & { text: string }>(photos, "af-confirm")!;
-    expect(confirm.text).toBe("The photo is removed. No place uses it.");
-    confirm.dispatchEvent(new CustomEvent("af-cancel"));
+    const button = $(photos, "af-hold-button.delete")!;
+    expect(button.hasAttribute("irreversible")).toBe(true);
+    expect(button.closest(".editor")!.textContent).toContain("The photo is removed. No wall uses it.");
+    button.dispatchEvent(new CustomEvent("af-hold"));
     await settle(photos);
-    expect(store.background(own.id)).toBeDefined();
-    expect($(photos, "af-confirm")!.hasAttribute("open")).toBe(false);
+    expect(store.background(own.id)).toBeUndefined();
+    expect($(photos, "af-dialog")!.hasAttribute("open")).toBe(false);
   });
 
-  it("never offers to delete or edit a shipped wall", async () => {
-    const { photos } = await chooser();
-    photos.askDelete("wand-sideboard");
+  it("never deletes or edits a shipped wall", async () => {
+    const { photos, store } = await chooser();
+    await photos.deletePhoto("wand-sideboard");
     photos.edit("wand-sideboard");
     await settle(photos);
-    expect($(photos, "af-confirm")!.hasAttribute("open")).toBe(false);
+    expect(store.background("wand-sideboard")).toBeDefined();
     expect($(photos, "af-dialog")!.hasAttribute("open")).toBe(false);
   });
 });
@@ -447,7 +440,7 @@ describe("own photos from the place's menu", () => {
     const { el: view, store } = await host<MenuView>("af-view-wall", (v) => (v.route = { section: "wall", params: [], path: "/wall", query: {} }));
     await settle(view);
     const ids = () => (view as unknown as { moreItems(): { id: string; label: string }[] }).moreItems().map((i) => `${i.id}: ${i.label}`);
-    expect(ids()).toContain("photo-upload: Upload your own wall photo");
+    expect(ids()).toContain("photo-upload: Upload your own photo");
     expect(ids().some((i) => i.startsWith("photo-edit"))).toBe(false);
     const own = await store.actions.uploadBackground(jpeg(), "Flur");
     await store.actions.updatePlace(store.state.places[0]!.id, {

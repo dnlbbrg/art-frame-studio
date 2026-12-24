@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DeliveryEntry } from "../src/api/contract";
 import { failureReason, phaseText } from "../src/data/delivery";
-import { ApiError } from "../src/data/transport";
+import { ApiError, PanelError } from "../src/data/transport";
 import { problemText, uploadErrorText } from "../src/data/upload-errors";
 import { setLanguage, t } from "../src/i18n";
 
@@ -20,7 +20,7 @@ describe("upload size messages", () => {
   it("gives the toasts the same sentence as the grid", () => {
     setLanguage("en");
     expect(uploadErrorText(new ApiError("disk_full", "disk_full"))).toBe("There is not enough free space on the server. The picture was not saved.");
-    expect(uploadErrorText(new ApiError("Network error", "network"))).toBe("Network error");
+    expect(uploadErrorText(new PanelError("Network error", "network"))).toBe("Network error");
   });
 });
 

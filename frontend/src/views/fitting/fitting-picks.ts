@@ -3,6 +3,7 @@ import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import type { FittingPreview, ImageEntry, RotationDraft } from "../../api/contract";
 import { errorReason, StoreController } from "../../data/store";
+import { haToday } from "../../data/store-rules";
 import { t } from "../../i18n";
 import { AfElement } from "../../styles/base";
 import { formStyles } from "../schedules/editor-form-styles";
@@ -125,6 +126,11 @@ export class AfFittingPicks extends AfElement {
     return looks(this.store.value.state.timeZone, this.store.value.now(), this.south);
   }
 
+  /** The shown look is at today's date, as "this evening" is. */
+  private isToday(look: Look): boolean {
+    return look.day === haToday(this.store.value.state.timeZone, this.store.value.now());
+  }
+
   /** The source is albums and none is chosen: there is nothing to ask, the backend refuses such a draft. */
   private noAlbum(): boolean {
     const { source = "albums", album_ids, album_id } = this.rotation;
@@ -211,7 +217,7 @@ export class AfFittingPicks extends AfElement {
   private renderPicture(pick: FittingPreview["picks"][number], first: boolean, words: boolean): TemplateResult {
     const image = this.pictures[pick.image_id];
     const title = image?.title || t("fit.untitled");
-    const why = words ? reasonWords(pick.reason, this.shown!.day, this.shown!.id === "now") : "";
+    const why = words ? reasonWords(pick.reason, this.shown!.day, this.isToday(this.shown!)) : "";
     return html`<li>
       <div class="pic">
         <af-image src=${image?.thumb_url ?? ""} alt=${title} avg-color=${image?.avg_color ?? ""} .focal=${image?.focal ?? [0.5, 0.5]} eager></af-image>
@@ -224,9 +230,11 @@ export class AfFittingPicks extends AfElement {
     const p = this.preview;
     if (this.noAlbum()) return html`<p class="count" role="status">${t("fit.pickAlbum")}</p>`;
     if (this.error) return html`<af-inline-error headline=${t("fit.failed")} message=${this.error} retry-label=${t("fit.retry")} @af-retry=${() => this.ask(0)}></af-inline-error>`;
-    if (!p || !this.shown) {
-      return html`<p class="count" role="status"><span class="sr-only">${t("fit.loading")}</span><af-skeleton line></af-skeleton></p>
-        <ol class="picks" aria-hidden="true">
+    const ready = p && this.shown ? this.renderPicks(p, this.shown) : nothing;
+    return html`<af-skeleton-gate ?loading=${ready === nothing}>
+      <div slot="skeleton">
+        <p class="count"><af-skeleton line></af-skeleton></p>
+        <ol class="picks">
           ${Array.from(
             { length: PICKS },
             () =>
@@ -234,11 +242,16 @@ export class AfFittingPicks extends AfElement {
                 <div class="pic"><af-skeleton></af-skeleton></div>
               </li>`,
           )}
-        </ol>`;
-    }
+        </ol>
+      </div>
+      ${ready}
+    </af-skeleton-gate>`;
+  }
+
+  private renderPicks(p: NonNullable<typeof this.preview>, shown: Look): TemplateResult {
     // one of the household's days: one reason for all, said once under the large picture; two days on a date name theirs each
     const once = p.picks.every((x) => x.reason.kind === "own_day" && x.reason.value === p.picks[0]!.reason.value);
-    return html`<p class="count" aria-live="polite">${countLine(p, this.shown.id === "now", (id) => this.store.value.album(id))}</p>
+    return html`<p class="count" aria-live="polite">${countLine(p, shown.id === "now", (id) => this.store.value.album(id), this.isToday(shown))}</p>
       ${
         p.picks.length > 0
           ? html`<ol class="picks" aria-label=${t("fit.picks")} aria-busy=${String(this.busy)}>

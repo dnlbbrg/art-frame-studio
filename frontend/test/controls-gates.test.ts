@@ -44,7 +44,7 @@ describe("active-states gate", () => {
   });
 
   it("fails when a chosen menu item gets a fill; hover and press take the row layer", () => {
-    const ctx = broken("af-menu", (s) => s.replace('.item[aria-checked="true"] {', '.item[aria-checked="true"] { background-color: var(--af-layer-hover);'));
+    const ctx = broken("af-menu-styles", (s) => s.replace('.item[aria-checked="true"] {', '.item[aria-checked="true"] { background-color: var(--af-layer-hover);'));
     const fails = activeStates.checkSource(ctx);
     expect(fails).toHaveLength(1);
     expect(fails[0]).toMatch(/af-menu.*aria-checked.*paints a fill in a state/);
@@ -62,8 +62,8 @@ describe("buttons gate", () => {
   });
 
   it("fails when a button underlines on hover again", () => {
-    const ctx = broken("af-button", (s) => s.replace(/:hover([^{]*)\{/, ":hover$1{ text-decoration: underline;"));
-    expect(buttons.checkSource(ctx).join("\n")).toMatch(/af-button: hover underlines/);
+    const ctx = broken("af-button-styles", (s) => s.replace(/:hover([^{]*)\{/, ":hover$1{ text-decoration: underline;"));
+    expect(buttons.checkSource(ctx).join("\n")).toMatch(/af-button-styles: hover underlines/);
   });
 
   it("fails when the confirm button goes back to an alias rank", () => {

@@ -11,6 +11,7 @@ import { Store, storeContext } from "../src/data/store";
 import { dictionaries, setLanguage, t } from "../src/i18n";
 import { helpUrl } from "../src/data/help";
 import "../src/views/schedules/settings-view";
+import { settingsViewStyles } from "../src/views/schedules/settings-view-styles";
 import { settingsViewStylesMore } from "../src/views/schedules/settings-view-styles-more";
 import { q, qa, settle } from "./support/schedules-components";
 
@@ -122,5 +123,26 @@ describe("settings exhausted budget: the action reads like the other external li
 
   it("spaces the sentence by the section flow, not by a padding of its own", () => {
     expect(cssOf(settingsViewStylesMore)).toMatch(/\.budget af-empty\[tier="section"\] \{[^}]*padding-block: 0[^}]*margin-bottom: var\(--af-info-flow\)/);
+  });
+});
+
+describe("connection details on a narrow screen", () => {
+  it("lets a long value wrap under its label instead of running out of the card", () => {
+    const css = cssOf(settingsViewStyles);
+    expect(css).toMatch(/\.fact \{[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/\n\s*\.fact \.r \{[^}]*flex: 0 1 auto;[^}]*min-width: 0;/);
+    expect(css.lastIndexOf("flex: 0 1 auto")).toBeGreaterThan(css.indexOf(".rowx .r,"));
+  });
+
+  it.each(["appauth", "default", "lost"] as const)("%s: the help mark is a column beside the value, never a word that can wrap away from it", async (name) => {
+    const { view } = await settings(name, "narrow");
+    q<HTMLElement>(view, "af-list-item[expandable]")!.setAttribute("open", "");
+    await settle(view);
+    const mark = q<HTMLElement>(view, ".fact .r > af-help")!;
+    const value = mark.parentElement!;
+    const loose = [...value.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent !== "");
+    expect(loose, "no text or space of its own beside the mark").toEqual([]);
+    expect(mark.previousElementSibling?.tagName).toBe("SPAN");
+    expect(cssOf(settingsViewStyles)).toMatch(/\n\s*\.fact \.r \{[^}]*display: flex;/);
   });
 });

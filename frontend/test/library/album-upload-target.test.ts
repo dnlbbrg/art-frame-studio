@@ -118,6 +118,18 @@ describe("files dragged over the page of an open album", () => {
     expect(view.shadowRoot!.querySelector(".mains")!.classList.contains("drop")).toBe(false);
   });
 
+  it("admin: a dropped folder without files is answered, on the page and on an album row", async () => {
+    const { view, store } = await mountLibrary("/library/album/album-natur");
+    const row = view.shadowRoot!.querySelector("lib-rail")!.shadowRoot!.querySelector<HTMLElement>('.row[data-album="album:album-reisen"]')!;
+    for (const target of [view, row]) {
+      fileEvent("dragenter", window);
+      fileEvent("drop", target, []);
+      await settle(view, 3);
+    }
+    expect(toasts(store).filter((text) => text === "Der Ordner enthält keine Dateien.")).toHaveLength(2);
+    expect(view.jobs).toHaveLength(0);
+  });
+
   it("admin: in the library the frame stays the ink frame and the line says to release", async () => {
     const { view } = await mountLibrary("/library");
     fileEvent("dragenter", window);

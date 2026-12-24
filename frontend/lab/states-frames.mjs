@@ -94,7 +94,7 @@ export default [
         await album("af-frame-album af-notice.trash-note")(page);
         await press(page.locator("af-frame-album af-notice.trash-note af-button"));
         await page.waitForTimeout(500);
-        await press(page.locator("af-frame-album af-confirm af-button[variant=destructive]"));
+        await page.locator("af-frame-album af-confirm af-hold-button").first().click({ force: true, delay: 1600 }); // held, not clicked
         await page.waitForTimeout(700);
       },
     }),

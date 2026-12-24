@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
+import { ContextProvider } from "@lit/context";
 import { afterEach, describe, expect, it } from "vitest";
 import type { BackgroundEntry } from "../src/api/contract";
+import type { AfMenu } from "../src/components/af-menu";
 import type { AfThumb } from "../src/components/af-thumb";
+import { createMockTransport } from "../src/data/mock";
+import { Store, storeContext } from "../src/data/store";
 import { AfWallBackgrounds } from "../src/views/wall/wall-panels";
 
 const walls: BackgroundEntry[] = ["a", "b"].map((id) => ({ id, name: `Wall ${id}`, shipped: true, url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", default_slots: [] }));
@@ -63,5 +67,26 @@ describe("AfWallBackgrounds upload tile face", () => {
     expect(face).toContain("var(--af-line-strong)");
     expect(face).toContain("color: var(--af-text)");
     expect(face).not.toContain("surface-sunken");
+  });
+});
+
+describe("deleting an own photo from the choice", () => {
+  it("says what goes on the first render already, naming the walls on it", async () => {
+    const store = new Store();
+    await store.start(createMockTransport({ delayScale: 0, fixture: "default" }));
+    const [place] = store.state.places;
+    const own: BackgroundEntry = { id: place!.background_id, name: "Mine", shipped: false, url: walls[0]!.url, default_slots: [] };
+    const unused: BackgroundEntry = { ...own, id: "unused" };
+    const host = document.createElement("div");
+    new ContextProvider(host, { context: storeContext, initialValue: store });
+    const el = document.createElement("af-wall-backgrounds") as AfWallBackgrounds;
+    el.manage = true;
+    el.backgrounds = [own, unused];
+    host.append(el);
+    document.body.append(host);
+    await el.updateComplete;
+    const hints = [...el.shadowRoot!.querySelectorAll<AfMenu>("af-menu.own-menu")].map((m) => m.items.find((i) => i.id === "delete")!.hint);
+    expect(hints[0]).toContain(place!.name);
+    expect(hints[1]).toBe("The photo is removed. No wall uses it.");
   });
 });

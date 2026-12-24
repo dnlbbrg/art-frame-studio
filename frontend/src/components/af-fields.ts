@@ -4,11 +4,10 @@ import { customElement } from "../define";
 import { AfElement, baseStyles, emit } from "../styles/base";
 import { formatNumber, t } from "../i18n";
 import { fieldStyles } from "./af-field-styles";
-import { switchStyles } from "./af-switch-styles";
 import "./af-checkbox"; // registered here: a view with fields has its options too
 import "./af-icon";
 import "./af-icon-button";
-import "./af-spinner";
+import "./af-switch"; // a view with fields has its switches too
 
 let uid = 0;
 const nextId = (p: string): string => `${p}-${++uid}`;
@@ -52,6 +51,8 @@ export class AfField extends AfElement {
   @property({ type: Number }) step = 1;
   /** Suffix after the figure ("min", "%"). */
   @property() unit = "";
+  /** The last figure inside min and max: an emptied or unreadable entry steps and goes back from here, never from 0 or a half deleted figure. */
+  private figure?: number;
   /** The value when the field got focus: inline Escape puts it back. */
   private entered = "";
   @property() autocomplete = "off";
@@ -65,9 +66,29 @@ export class AfField extends AfElement {
     this.renderRoot.querySelector("input")?.focus();
   }
 
+  /** The figure the minus and plus count from. */
+  private get now(): number {
+    return Number(this.value || this.figure) || 0;
+  }
+
+  protected override willUpdate(): void {
+    const n = this.value.trim() === "" ? NaN : Number(this.value);
+    if (n >= (this.min ?? -Infinity) && n <= (this.max ?? Infinity)) this.figure = n;
+  }
+
+  /**
+   * A stepper left empty, with no error that says why, shows its last figure again. No af-input: nobody entered that
+   * figure, and a host would take it as typed (the wall scale comes rounded and would rescale the wall to it).
+   */
+  private restore(input: HTMLInputElement): void {
+    if (this.value !== "" || this.error || this.figure === undefined) return;
+    this.value = String(this.figure);
+    input.value = this.type === "decimal" ? this.shown() : this.value;
+  }
+
   /** Moves a number by `dir` steps inside min and max; the result is a plain input event. */
   private nudge(dir: 1 | -1): void {
-    const now = Number(this.value) || 0;
+    const now = this.now;
     // rounded so a decimal step (0.1) does not leave float noise; whole steps are unchanged
     const next = Math.min(this.max ?? Infinity, Math.max(this.min ?? -Infinity, Number((now + dir * this.step).toFixed(6))));
     this.value = String(next);
@@ -83,16 +104,31 @@ export class AfField extends AfElement {
 
   /** Decimal mode: a typed "1,5" or "1.5" becomes the plain number; anything else is an empty value. */
   private onChange(e: Event): void {
-    if (this.type !== "decimal") return;
+    const input = e.target as HTMLInputElement;
+    if (this.type !== "decimal") {
+      if (this.stepper && this.type === "number") this.restore(input);
+      return;
+    }
     // a shown "+12" or "−1,5" types back: the sign, the typographic minus and the unit are read as written
-    const text = (e.target as HTMLInputElement).value.trim().replace(this.unit, "").replace("\u2212", "-").replace(/^\+/, "").replace(",", ".").trim();
+    const text = input.value.trim().replace(this.unit, "").replace("\u2212", "-").replace(/^\+/, "").replace(",", ".").trim();
     const n = text === "" ? NaN : Number(text);
     this.value = Number.isFinite(n) ? String(Math.min(this.max ?? Infinity, Math.max(this.min ?? -Infinity, n))) : "";
-    (e.target as HTMLInputElement).value = this.shown();
+    input.value = this.shown();
     emit(this, "af-input", this.value);
+    // a task later: the host has had its turn to set `error`
+    if (this.stepper && this.value === "") setTimeout(() => this.restore(input));
   }
 
   private onKey(e: KeyboardEvent): void {
+    // a search with a word in it keeps its Escape: the word goes first; a sheet or page around it sees the key as taken
+    if (this.variant === "search" && e.key === "Escape") {
+      const field = e.target as HTMLInputElement;
+      if (!field.value) return;
+      e.preventDefault();
+      this.value = field.value = "";
+      emit(this, "af-input", "");
+      return;
+    }
     if (this.variant !== "inline" && this.variant !== "value") return;
     const input = e.target as HTMLInputElement;
     if (e.key === "Enter") {
@@ -128,7 +164,7 @@ export class AfField extends AfElement {
                 size="sm"
                 icon="minus"
                 label=${t("action.decrease")}
-                ?disabled=${this.disabled || (this.min !== undefined && Number(this.value) <= this.min)}
+                ?disabled=${this.disabled || (this.min !== undefined && this.now <= this.min)}
                 @click=${() => this.nudge(-1)}
               ></af-icon-button>`
             : nothing
@@ -168,7 +204,7 @@ export class AfField extends AfElement {
                 size="sm"
                 icon="plus"
                 label=${t("action.increase")}
-                ?disabled=${this.disabled || (this.max !== undefined && Number(this.value) >= this.max)}
+                ?disabled=${this.disabled || (this.max !== undefined && this.now >= this.max)}
                 @click=${() => this.nudge(1)}
               ></af-icon-button>`
             : nothing
@@ -191,54 +227,6 @@ export class AfField extends AfElement {
         }
       </div>
       ${this.helper ? html`<div class="helper" id="${this.fid}-h" role=${this.error ? "alert" : nothing}>${this.helper}</div>` : nothing}`;
-  }
-}
-
-/**
- * Switch: a setting that takes effect the moment it flips and stays. A 36 x 20 outlined track with a square knob (look
- * in af-switch-styles), label on the left, the whole row is the hit area. `busy`: the change is being saved, input is
- * ignored and a spinner takes the knob's place. `error`: the last change was not saved, the track edge turns red and
- * "Nicht gespeichert" is added to the description; the next click clears it.
- */
-@customElement("af-switch")
-export class AfSwitch extends AfElement {
-  static override styles = [baseStyles, switchStyles];
-
-  @property({ type: Boolean, reflect: true }) checked = false;
-  @property({ type: Boolean, reflect: true }) disabled = false;
-  @property() label = "";
-  /** A second line under the label, in the meta style. */
-  @property() description = "";
-
-  /** The change is being saved: clicks are ignored, a spinner replaces the knob. */
-  @property({ type: Boolean, reflect: true }) busy = false;
-  /** The last change was not saved. */
-  @property({ type: Boolean, reflect: true }) error = false;
-
-  private toggle(): void {
-    if (this.disabled || this.busy) return;
-    this.error = false;
-    this.checked = !this.checked;
-    emit(this, "af-change", this.checked);
-    this.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
-  }
-
-  override render(): TemplateResult {
-    const described = this.description !== "" || this.error;
-    return html`<button
-      type="button"
-      role="switch"
-      part="control"
-      aria-checked=${String(this.checked)}
-      aria-disabled=${this.disabled ? "true" : "false"}
-      aria-busy=${this.busy ? "true" : nothing}
-      aria-describedby=${described ? "d" : nothing}
-      @click=${this.toggle}
-    >
-      <span class="text">${this.label}<slot></slot></span>
-      <span class="track" aria-hidden="true">${this.busy ? html`<af-spinner class="spin"></af-spinner>` : html`<span class="knob"></span>`}</span>
-      ${described ? html`<span class="desc" id="d">${this.description}${this.error ? html`<span class="sr-only">${t("switch.notSaved")}</span>` : nothing}</span>` : nothing}
-    </button>`;
   }
 }
 
@@ -382,7 +370,6 @@ export class AfSlider extends AfElement {
 declare global {
   interface HTMLElementTagNameMap {
     "af-field": AfField;
-    "af-switch": AfSwitch;
     "af-slider": AfSlider;
   }
 }

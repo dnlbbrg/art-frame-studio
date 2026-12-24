@@ -191,9 +191,9 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
                 await self._finish(other, DeliveryPhase.CANCELLED, "superseded")
         self._ensure_open()
         if priority >= PRIORITY_MANUAL and not temporary_seconds and source != SOURCE_RESTORE:
-            # The choice is made at submit: a newer manual choice invalidates the restore
-            # token now, so a restore that comes due while it is pending cannot override it.
-            self._clear_restore()
+            # The choice is made at submit: a newer manual choice ends a temporary show now,
+            # so a restore that comes due while it is pending cannot override it.
+            self._end_show()
         now = dt_util.utcnow()
         delivery = Delivery(
             id=uuid.uuid4().hex,

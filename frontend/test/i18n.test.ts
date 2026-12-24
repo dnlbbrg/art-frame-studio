@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dictionaries, resolveLanguage, setLanguage, t } from "../src/i18n";
+import "../src/views/library/strings";
 
 describe("i18n", () => {
   it("falls back to en and has identical key sets", () => {
@@ -58,5 +59,13 @@ describe("number to unit gap in the editor", () => {
     for (const f of ["controls.ts", "engine.ts"]) {
       expect(readFileSync(new URL(`../src/editor/${f}`, import.meta.url), "utf8")).not.toContain(" ");
     }
+  });
+});
+
+describe("the drop instruction", () => {
+  it.each(["de", "en"] as const)("is worded the same on the shell and in the library (%s)", (lang) => {
+    setLanguage(lang, "24");
+    expect(t("shell.drop.title")).toBe(t("lib.drop.release"));
+    setLanguage("de", "24");
   });
 });

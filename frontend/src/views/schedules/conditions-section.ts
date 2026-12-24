@@ -108,7 +108,7 @@ class AfScheduleConditions extends AfElement {
       this.state === "failed"
         ? this.failed()
         : !this.candidates
-          ? html`<af-skeleton line></af-skeleton>`
+          ? nothing
           : persons.length === 0
             ? html`<p class="helper err">${t("cond.presence.none")}</p>`
             : html`<div class="group">
@@ -131,7 +131,7 @@ class AfScheduleConditions extends AfElement {
         ${this.radio("away", t("cond.presence.away"), t("cond.presence.awayMeta"), c.state === "away", () => this.patch(i, { state: "away" }))}
       </div>
       <div class="label">${t("cond.presence.who")}</div>
-      ${who}`;
+      <af-skeleton-gate ?loading=${who === nothing}>${who}<af-skeleton slot="skeleton" line></af-skeleton></af-skeleton-gate>`;
   }
 
   private renderEntity(c: RotationCondition, i: number): TemplateResult {

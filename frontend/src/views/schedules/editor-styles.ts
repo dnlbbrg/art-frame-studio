@@ -34,6 +34,9 @@ export const editorStyles = [
       color: var(--af-text);
       max-width: var(--af-measure);
     }
+    .start {
+      margin-top: var(--af-space-3);
+    }
     .helper {
       margin-top: var(--af-space-2);
       font: var(--af-type-meta);
@@ -199,12 +202,14 @@ export const editorStyles = [
     }
     .actions {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: flex-end;
       gap: var(--af-space-2);
     }
+    /* a failed save says why in a sentence: it takes a row of its own above the buttons */
     .actions .err {
-      flex: 1;
+      flex: 1 1 100%;
       margin: 0;
       font: var(--af-type-meta);
       color: var(--af-danger-text);
@@ -215,11 +220,7 @@ export const editorStyles = [
     /* the sheet footer on a phone (af-sheet): Abbrechen and Speichern in equal halves, an error on its own row */
     @media (width < 600px) {
       .actions {
-        flex-wrap: wrap;
         gap: var(--af-space-3);
-      }
-      .actions .err {
-        flex: 1 1 100%;
       }
       .actions af-button {
         flex: 1 1 calc((100% - var(--af-space-3)) / 2);

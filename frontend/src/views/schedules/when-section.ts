@@ -91,9 +91,14 @@ class AfScheduleWhen extends AfElement {
     return [...this.renderRoot.querySelectorAll<AfRuleCard>("af-rule-card")];
   }
 
+  /** A rule draws from an album that still exists: a deleted one is left out on saving. */
+  private ownAlbum(rules: TimeRule[]): boolean {
+    return rules.some((r) => this.albums.some((a) => a.id === r.album_id));
+  }
+
   private send(rules: TimeRule[], immediate = false): void {
     // the last album of a rule is gone: the choice "Bilder aus …" goes with it
-    const reset = this.outside === "source" && !rules.some((r) => r.album_id !== "");
+    const reset = this.outside === "source" && !this.ownAlbum(rules);
     this.said = reset ? t("when.outsideReset") : "";
     emit(this, "af-rules", { rules, outside: reset ? "hold" : this.outside, immediate });
   }
@@ -139,23 +144,26 @@ class AfScheduleWhen extends AfElement {
     const p = this.preview;
     const today = p?.today ?? this.today;
     const lines = [...(p?.next ?? [])].sort((a, b) => Number(b.now) - Number(a.now));
-    let body: TemplateResult;
+    let body: TemplateResult | typeof nothing = nothing;
     if (this.state === "failed") body = html`<p class="helper">${t("when.nextFailed")} <af-button variant="link" @click=${() => emit(this, "af-retry")}>${t("cond.retry")}</af-button></p>`;
-    else if (!p) body = html`<af-skeleton line></af-skeleton><af-skeleton line></af-skeleton>`;
-    else if (lines.length === 0) body = html`<p class="helper">${t("when.ended")}</p>`;
-    else
+    else if (p && lines.length === 0) body = html`<p class="helper">${t("when.ended")}</p>`;
+    else if (p)
       body = html`<ul class="next">
         ${lines.map((o) => html`<li>${occurrenceWords(o, today)}${o.added ? t("when.added") : ""}</li>`)}
       </ul>`;
     return html`<div class="next-block" aria-live="polite">
       <div class="sub">${t("when.next")}</div>
-      ${body} ${this.endsNow ? html`<p class="helper text">${t("when.endsNow")}</p>` : nothing}
+      <af-skeleton-gate ?loading=${body === nothing}
+        >${body}
+        <div slot="skeleton"><af-skeleton line></af-skeleton><af-skeleton line></af-skeleton></div
+      ></af-skeleton-gate>
+      ${this.endsNow ? html`<p class="helper text">${t("when.endsNow")}</p>` : nothing}
     </div>`;
   }
 
   private renderOutside(): TemplateResult | typeof nothing {
     if (this.source === "frame") return nothing;
-    const some = this.rules.some((r) => r.album_id !== "");
+    const some = this.ownAlbum(this.rules);
     const set = (outside: Outside): void => {
       this.said = "";
       emit(this, "af-rules", { rules: this.rules, outside, immediate: false });
@@ -163,7 +171,7 @@ class AfScheduleWhen extends AfElement {
     return html`<div>
       <div class="sub">${t("when.outside")}</div>
       <div class="group" role="radiogroup" aria-label=${t("when.outside")}>
-        ${this.row("hold", t("when.outsideHold"), t("when.outsideHoldMeta"), this.outside === "hold", () => set("hold"))}
+        ${this.row("hold", t("when.outsideHold"), t("when.outsideHoldMeta"), this.outside === "hold" || !some, () => set("hold"))}
         ${this.row(
           "source",
           t("when.outsideSource", { source: this.sourceWords }),

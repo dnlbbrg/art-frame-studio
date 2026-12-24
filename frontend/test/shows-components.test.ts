@@ -108,7 +108,7 @@ describe("af-frame-shows", () => {
 });
 
 describe("af-shows-editor", () => {
-  const metaSk = (root: ShadowRoot): number => root.querySelectorAll("af-list-item[radio] af-skeleton").length;
+  const metaSk = (root: ShadowRoot): number => [...root.querySelectorAll("af-list-item[radio] af-skeleton-gate")].filter((g) => g.shadowRoot?.querySelector(".skeleton")).length;
 
   it("interval rows show a skeleton only while the preview is in flight", async () => {
     const r = await rig("sourceOwnAlbums", () => new Promise(() => {}));

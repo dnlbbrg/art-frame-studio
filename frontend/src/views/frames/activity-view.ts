@@ -13,11 +13,10 @@ import { t } from "../../i18n";
 import type { ParsedRoute } from "../../nav";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { SIZE } from "../../styles/sizes";
-import { animate, DUR, EASE, SHIFT } from "../../styles/motion";
+import { animate, DUR, EASE, prefersReducedMotion, SHIFT } from "../../styles/motion";
 import type { AfField } from "../../components/af-fields";
 import type { RegisterOption } from "../../components/af-filter-register";
 import "../../components/af-button";
-import "../../components/af-disclosure";
 import "../../components/af-empty";
 import "../../components/af-fields";
 import "../../components/af-help";
@@ -27,9 +26,11 @@ import "../../components/af-frame";
 import "../../components/af-icon-button";
 import "../../components/af-page-header";
 import "../../components/af-sheet";
+import type { AfActivityRow } from "./activity-row";
 import "./activity-row";
+import { automationBlock } from "./activity-examples";
 import { automationStyles } from "./activity-styles";
-import { activityFact, automationExamples, countByResult, filterDeliveries, groupByDay, RESULT_FILTERS, resultOf, type ActivityFilter, type ResultFilter } from "./logic";
+import { activityFact, countByResult, filterDeliveries, groupByDay, RESULT_FILTERS, resultOf, type ActivityFilter, type ResultFilter } from "./logic";
 import { copyText, scrollHost } from "./ui";
 import "./strings";
 
@@ -219,12 +220,14 @@ export class AfViewActivity extends AfElement {
     super.connectedCallback();
     this.watchFill();
     this.addEventListener("af-shortcut", this.onShortcut as EventListener);
+    this.addEventListener("af-reveal", this.onReveal);
   }
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.fillObserver?.disconnect();
     this.fillObserver = undefined;
     this.removeEventListener("af-shortcut", this.onShortcut as EventListener);
+    this.removeEventListener("af-reveal", this.onReveal);
   }
 
   /** Keep `--_fill` at the height of the content area inside the column, so a page empty state centres in the free area. */
@@ -243,6 +246,29 @@ export class AfViewActivity extends AfElement {
     if (e.detail === "/") this.searchField?.focus();
   };
 
+  /** The job the address names (a ticket's Details) must show: filters that would hide it are cleared. */
+  private unfilter(): void {
+    const id = this.route?.query.delivery;
+    const job = this.store.value.state.deliveries.find((d) => d.id === id);
+    if (!job || filterDeliveries([job], { result: this.result, frame: this.frame, query: this.search }).length) return;
+    this.result = "all";
+    this.search = "";
+    this.frame = job.device_id === this.routeFrame ? this.routeFrame : "all";
+  }
+
+  /** Details pressed again for an address this page already has: the route does not change, so the shell says so. */
+  private onReveal = async (): Promise<void> => {
+    this.unfilter();
+    await this.updateComplete;
+    const rows = [...this.renderRoot.querySelectorAll<AfActivityRow>("af-activity-row")];
+    const row = rows.find((r) => r.dataset.id === this.route?.query.delivery);
+    if (!row) return;
+    // opening scrolls the row into view by itself; an open one only needs the scroll
+    if (row.open) row.scrollIntoView?.({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    else row.open = true;
+    await row.focusRevealed();
+  };
+
   protected override willUpdate(changed: PropertyValues<this>): void {
     // `/activity/<device id>` opens the log filtered to that frame (link "Alle anzeigen" on the frame detail).
     const wanted = this.route?.params[0] ?? "";
@@ -250,6 +276,7 @@ export class AfViewActivity extends AfElement {
       this.routeFrame = wanted;
       this.frame = wanted && this.store.value.frame(wanted) ? wanted : "all";
     }
+    if (changed.has("route")) this.unfilter();
   }
 
   protected override updated(): void {
@@ -440,39 +467,6 @@ export class AfViewActivity extends AfElement {
     </af-empty>`;
   }
 
-  private examples(): TemplateResult {
-    const state = this.store.value.state;
-    const frame = state.frames.find((f) => f.info.device_id === this.frame) ?? state.frames[0];
-    const image = state.deliveries.find((d) => d.device_id === frame?.info.device_id)?.image_id ?? state.deliveries[0]?.image_id;
-    const list = automationExamples(frame, state.albums[0], image);
-    return html`<af-disclosure class="auto" heading=${t("activity.auto.title")}>
-      <p>${t("activity.auto.text")} <af-help topic="help.automation.show"></af-help></p>
-      <div class="examples">
-        ${list.map(
-          (ex) =>
-            html`<div class="example">
-              <div class="example-head">
-                <h3>
-                  ${t(`activity.auto.${ex.id}`)}
-                  <af-help
-                    topic=${ex.id === "temporary" ? "help.automation.temporary" : ex.id === "random" ? "help.automation.random" : "help.automation.events"}
-                    about=${t(`activity.auto.${ex.id}`)}
-                  ></af-help>
-                </h3>
-                <div class="copy">
-                  <span class="done ${this.copied === ex.id ? "on" : ""}" aria-live="polite">${this.copied === ex.id ? t("activity.copied") : ""}</span>
-                  <af-icon-button size="sm" icon=${this.copied === ex.id ? "check" : "copy"} label=${t("action.copy")} @click=${() => void this.copy(ex.id, ex.yaml)}></af-icon-button>
-                </div>
-              </div>
-              <div class="code">
-                <pre><code>${ex.yaml}</code></pre>
-              </div>
-            </div>`,
-        )}
-      </div>
-    </af-disclosure>`;
-  }
-
   override render(): TemplateResult {
     const store = this.store.value;
     const all = store.state.deliveries;
@@ -539,7 +533,7 @@ export class AfViewActivity extends AfElement {
                       )
                 }`
         }
-        ${this.examples()}
+        ${automationBlock(this.store.value.state, this.frame, this.copied, (id, yaml) => void this.copy(id, yaml))}
       </div>
     </div>`;
   }

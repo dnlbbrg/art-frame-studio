@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AfSendButton, glyphOf, type SendTarget } from "../src/components/af-send-button";
 import { setLanguage } from "../src/i18n";
+import { DUR } from "../src/styles/motion";
 
 const BUERO: SendTarget = { id: "bl", name: "Büro links", orientation: "portrait" };
 const SOFA: SendTarget = { id: "sofa", name: "Sofa", orientation: "landscape" };
@@ -46,9 +47,9 @@ describe("af-send-button label", () => {
 
   it("lets only the name give way: the words around it are separate spans, the name ellipsizes", async () => {
     const el = await mount({ targets: [LANG] });
-    const spans = [...root(el).querySelectorAll(".cell > span:not([data-off]) > span")];
+    const spans = [...root(el).querySelectorAll(".cell > span:not([data-off]) .words, .cell > span:not([data-off]) .name")];
     expect(spans.map((s) => s.className)).toEqual(["words", "name", "words"]);
-    expect(spans.map((s) => s.textContent)).toEqual(["An ", LANG.name, " senden"]);
+    expect(spans.map((s) => s.textContent)).toEqual(["An ", LANG.name, "senden"]);
     const css = [(AfSendButton.styles as unknown[]).flat(Infinity)]
       .flat()
       .map((s) => (s as { cssText?: string }).cssText ?? "")
@@ -58,9 +59,16 @@ describe("af-send-button label", () => {
 
   it("keeps the target named while busy and keeps both labels in one grid cell so the width cannot change", async () => {
     const idle = await mount();
-    const busy = await mount({ busy: true });
+    const long = async (el: AfSendButton): Promise<AfSendButton> => {
+      // the look of work waits 300 ms
+      expect(root(el).querySelector(".run")).toBeNull();
+      await new Promise((ok) => setTimeout(ok, DUR.wait + 20));
+      await el.updateComplete;
+      return el;
+    };
+    const busy = await long(await mount({ busy: true }));
     expect(visibleLabel(busy)).toBe("Sendet an Büro links …");
-    expect(root(busy).querySelector("af-spinner")).not.toBeNull();
+    expect(root(busy).querySelector(".run")).not.toBeNull();
     // both layers exist in both states (the hidden one reserves the width), so the cell is as wide as the wider label
     for (const el of [idle, busy]) {
       const cell = root(el).querySelector(".cell")!;
@@ -69,11 +77,11 @@ describe("af-send-button label", () => {
       expect(cell.textContent).toContain("An Büro links senden");
       expect(cell.textContent).toContain("Sendet an Büro links");
     }
-    // the spinner sits in the glyph's box, so the lead is as wide as before
+    // the glyph stays while the line runs, so the lead is as wide as before
     expect(root(idle).querySelector(".lead")).not.toBeNull();
     expect(root(busy).querySelector(".lead")).not.toBeNull();
     expect(busy.hasAttribute("busy")).toBe(true);
-    expect(group(await mount({ busy: true, targets: [BUERO, SOFA] })).querySelector(".cell > span:not([data-off])")!.textContent).toBe("Sendet an 2 Rahmen …");
+    expect(group(await long(await mount({ busy: true, targets: [BUERO, SOFA] }))).querySelector(".cell > span:not([data-off])")!.textContent).toBe("Sendet an 2 Rahmen …");
   });
 });
 
@@ -192,8 +200,8 @@ describe("af-send-button when the name is cut on a phone", () => {
 
   it("draws the fixed words at full width and lets only the name shrink and ellipsize", () => {
     // a shrinkable .words would let the name overprint "An" (seen at 390 px)
-    expect(rule(".words")).toMatch(/flex:\s*none/);
-    expect(rule(".words")).not.toMatch(/min-width/);
+    expect(rule(".head > .words")).toMatch(/flex:\s*none/);
+    expect(rule(".head > .words")).not.toMatch(/min-width/);
     expect(rule(".name")).toMatch(/overflow:\s*hidden/);
     expect(rule(".name")).toMatch(/text-overflow:\s*ellipsis/);
   });

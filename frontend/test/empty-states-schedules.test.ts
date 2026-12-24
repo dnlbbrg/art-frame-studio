@@ -291,7 +291,7 @@ describe("empty-states-schedules", () => {
 
   it("H3: no requests yet today: the sentence, the axis and no line", async () => {
     const { view } = await mount("af-view-settings", "schedNoCalls");
-    expect(q(view, ".calm")?.textContent).toBe("Heute noch keine Abrufe. Der Zähler beginnt um 0:00 bei null.");
+    expect(q(view, ".calm")?.textContent).toBe("Heute noch keine Abrufe. Der Zähler beginnt um Mitternacht bei null.");
     const curve = q<LitElement>(view, "af-day-curve")!;
     await settle(curve);
     expect(q(curve, ".axis")).not.toBeNull();
@@ -300,7 +300,7 @@ describe("empty-states-schedules", () => {
     setLanguage("en", "24");
     view.requestUpdate();
     await settle(view);
-    expect(q(view, ".calm")?.textContent).toBe("No requests yet today. The count starts at zero at 0:00.");
+    expect(q(view, ".calm")?.textContent).toBe("No requests yet today. The count starts at zero at midnight.");
   });
 
   it("H4: numbers unavailable: the cause and Erneut versuchen", async () => {
@@ -327,16 +327,21 @@ describe("empty-states-schedules", () => {
     expect(shareLinks()).toHaveLength(0);
   });
 
-  it("H6: no connection to Home Assistant: the time of the last values", async () => {
+  it("H6: no connection to Home Assistant: the page adds only the time of its values, the banner says the rest", async () => {
     const { view, store } = await mount("af-view-settings", "default");
     store.setConnected(false);
     await settle(view);
     const section = q(view, "section[aria-label='Verbindung'] af-empty[tier='section']")!;
-    expect(attr(section, "headline")).toMatch(/^Keine Verbindung zu Home Assistant\. Neuer Versuch läuft\. Die Werte unten sind von \d{1,2}:\d{2}\.$/);
+    expect(attr(section, "headline")).toMatch(/^Die Werte unten sind von \d{1,2}:\d{2}\.$/);
     expect(section.querySelector("af-button")).toBeNull();
     setLanguage("en", "24");
     view.requestUpdate();
     await settle(view);
-    expect(attr(q(view, "af-empty[tier='section']"), "headline")).toMatch(/^No connection to Home Assistant\. Retrying\. The values below are from \d{1,2}:\d{2}\.$/);
+    expect(attr(q(view, "af-empty[tier='section']"), "headline")).toMatch(/^The values below are from \d{1,2}:\d{2}\.$/);
+  });
+
+  it("H10: the connection line wraps, so a signed out app account is read whole on a narrow screen", async () => {
+    const { view } = await mount("af-view-settings", "default", { size: "narrow" });
+    expect(q(view, "section[aria-label='Verbindung'] af-list-item")!.hasAttribute("wrap")).toBe(true);
   });
 });

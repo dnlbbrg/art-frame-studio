@@ -12,14 +12,15 @@ import { times, window } from "./support/rules";
 /** Wednesday 16 December 2026, 11:00 on the clock of the machine running the test. */
 const NOW = new Date(2026, 11, 16, 11, 0).getTime();
 
-/** A store on the mock with the slideshow fixture; `sent` lists every command in order. */
+/** A store on the mock with the slideshow fixture; `sent` lists every command but the bootstrap in order. */
 async function started(): Promise<{ store: Store; sent: { type: CommandName; payload: Record<string, unknown> }[] }> {
   const mock = createMockTransport({ delayScale: 0, fixture: "slideshowTimes", now: () => NOW });
   const sent: { type: CommandName; payload: Record<string, unknown> }[] = [];
   const transport: Transport = {
     ...mock,
     call: (type, payload) => {
-      sent.push({ type, payload: payload as Record<string, unknown> });
+      // the store reads the next changes again by itself after a sleep event: no command of the person
+      if (type !== "artframe_studio/bootstrap") sent.push({ type, payload: payload as Record<string, unknown> });
       return mock.call(type, payload);
     },
   };

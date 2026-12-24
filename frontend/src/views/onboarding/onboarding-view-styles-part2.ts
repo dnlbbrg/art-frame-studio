@@ -8,8 +8,8 @@ export const onboardingViewStylesPart2 = css`
     align-content: center;
     gap: var(--af-space-1);
     /* as high as one square tile beside it: two columns less the gap, halved */
-    height: calc((100cqi - var(--_gap)) / 2);
-    min-height: var(--af-thumb-lg);
+    /* a minimum: where the words need more room than that, the card grows with them */
+    min-height: max(var(--af-thumb-lg), (100cqi - var(--_gap)) / 2);
     padding: var(--af-space-3) var(--af-space-4);
     border: var(--af-border-dashed);
     border-radius: var(--af-radius-sm);
@@ -95,6 +95,8 @@ export const onboardingViewStylesPart2 = css`
   /* ------------------------------------------------ chapter 4 */
   .auto {
     display: grid;
+    /* one column no wider than the page: WebKit otherwise takes the code examples' longest line as its width */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--af-space-12);
   }
   :host([narrow]) .auto {
@@ -310,8 +312,12 @@ export const onboardingViewStylesPart2 = css`
   :host([narrow]) .foot .skip-note {
     display: none;
   }
+  /* a narrow phone has no room for both labels on one line: the next button then takes a line of its own */
+  :host([narrow]) .foot {
+    flex-wrap: wrap;
+  }
   :host([narrow]) .foot af-button.next {
-    flex: 1;
+    flex: 1 0 auto;
   }
   @media (prefers-reduced-motion: reduce) {
     .rule span::after {

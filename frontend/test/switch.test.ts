@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { AfSwitch } from "../src/components/af-fields";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { AfSwitch } from "../src/components/af-switch";
 import { setLanguage } from "../src/i18n";
+import { DUR } from "../src/styles/motion";
 
 const read = (p: string): string => readFileSync(join(__dirname, "..", p), "utf8");
 
@@ -79,7 +80,8 @@ describe("af-switch behaviour", () => {
     expect(button(el).disabled).toBe(false);
   });
 
-  it("ignores clicks while busy, sets aria-busy and shows the spinner in place of the knob", async () => {
+  it("ignores clicks while busy, sets aria-busy and shows the spinner in place of the knob only when saving takes longer", async () => {
+    vi.useFakeTimers();
     const el = await mount({ busy: true, checked: true });
     let n = 0;
     el.addEventListener("af-change", () => n++);
@@ -88,10 +90,18 @@ describe("af-switch behaviour", () => {
     expect(el.checked).toBe(true);
     expect(n).toBe(0);
     expect(button(el).getAttribute("aria-busy")).toBe("true");
+    expect(el.shadowRoot!.querySelector(".knob")).not.toBeNull();
+    vi.advanceTimersByTime(DUR.wait);
+    await el.updateComplete;
     expect(el.shadowRoot!.querySelector(".track af-spinner")).not.toBeNull();
     expect(el.shadowRoot!.querySelector(".knob")).toBeNull();
     el.busy = false;
     await el.updateComplete;
+    // what shows stays long enough to be seen
+    expect(el.shadowRoot!.querySelector("af-spinner")).not.toBeNull();
+    vi.advanceTimersByTime(DUR.waitMin);
+    await el.updateComplete;
+    vi.useRealTimers();
     expect(el.shadowRoot!.querySelector(".knob")).not.toBeNull();
     expect(el.shadowRoot!.querySelector("af-spinner")).toBeNull();
   });
@@ -214,7 +224,8 @@ describe("af-switch look", () => {
   it("lets the knob jump under reduced motion while the colours still ease", () => {
     const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
     expect(block).toContain(".knob { transition: var(--af-state-transition); }");
-    expect(block).not.toContain("transform");
+    expect(block).not.toMatch(/transition: [^;]*transform/);
+    expect(block).not.toContain("scale");
   });
 
   it("lets forced colours reach the track", () => {

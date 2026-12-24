@@ -257,7 +257,7 @@ Tell the frame how it hangs: in the frame settings turn on Mounted upside down, 
 
 ### Frame is offline
 
-The cloud reports the frame offline. Check the power or battery and the Wi-Fi, then use Check again. After a day offline a repair in Home Assistant names the frame. A picture you send meanwhile still goes to the cloud. The frame shows it as soon as it checks in. A first generation frame may only be asleep, so with the app account Art Frame Studio tries to wake it up to twice per picture.
+The cloud reports the frame offline. Check the power or battery and the Wi-Fi, then use Check again. After a day offline a repair in Home Assistant names the frame. A picture you send meanwhile still goes to the cloud. The frame shows it as soon as it checks in. A first generation frame may only be asleep, so with the app account Art Frame Studio tries to wake it up to twice per picture. When the cloud stores a picture you sent without selecting it, it is sent once more first.
 
 ### HEIC is refused
 
@@ -401,7 +401,7 @@ Show only for a while, pause or resume the slideshow, download the current image
 
 With an app account the panel lists the pictures stored on the frame, at most ten. A tap on one opens its library copy ("Open in the library") and the way back leads to the frame. A picture that is in the library trash but still on the frame is dimmed and marked.
 
-Administrators get a "…" menu on every picture (on a touch screen a tap on the picture opens it): "Open in the library" and "Delete from frame". Before a picture leaves the frame, Art Frame Studio checks its copy in the library, and the copy stays there. The picture on display is never deleted ("On display right now. Send another picture first."). A frame that is asleep lets go at its next wake: the picture is dimmed with a moon until then, and the panel says so instead of claiming it is gone. When pictures lie in the trash but are still on the frame, the notice under the strip offers "Delete from the frame too", which deletes them one after the other and says how many are left if one fails. Pictures that take a place on the frame but are in no album are only counted in a notice and are never deleted. Trashing the library's copy of a frame picture offers the same, unchecked: "Delete from <frames> too".
+Administrators get a "…" menu on every picture (on a touch screen a tap on the picture opens it): "Open in the library" and "Delete from frame". Deleting is held, not tapped: keep pressing until the entry is filled. Before a picture leaves the frame, Art Frame Studio checks its copy in the library, and the copy stays there. The picture on display is never deleted ("On display right now. Send another picture first."). A frame that is asleep lets go at its next wake: the picture is dimmed with a moon until then, and the panel says so instead of claiming it is gone. When pictures lie in the trash but are still on the frame, the notice under the strip offers "Delete from the frame too", which deletes them one after the other and says how many are left if one fails. Pictures that take a place on the frame but are in no album are only counted in a notice and are never deleted. Trashing the library's copy of a frame picture offers the same, unchecked: "Delete from <frames> too".
 
 ### History
 
@@ -664,7 +664,7 @@ If the entity of a condition is gone from Home Assistant, the slideshow waits, i
 
 In the settings of a frame, "Pause when nobody is home" (off by default) stops every change of that frame while nobody is home: the frame keeps its picture and is not woken. As soon as someone comes home, it carries on with at most one change. "Counts" names the persons that count; "Change" opens "Who counts?", one list for all frames, saved on each tap, and with nobody picked every person counts. "Nobody home" is decided after 15 minutes without anyone home.
 
-A picture that an automation sends to such a frame in the meantime is kept: the newest one per frame is sent when someone comes home, and the action answers that it was held. Pictures you send from the panel go out at once. Under the switch the frame settings count the changes skipped in the last 30 days. The switch is disabled until Home Assistant knows a person with a device tracker.
+A picture that an automation sends to such a frame in the meantime is kept: the newest one per frame is sent when someone comes home, and the action answers that it was held. Pictures you send from the panel go out at once. A picture sent later wins over an older kept one, whether you or an automation sent it, and a picture you send by hand wins over the automatic changes of a slideshow. A kept picture does not cut a temporary show short: it is shown when the show ends. Under the switch the frame settings count the changes skipped in the last 30 days. The switch is disabled until Home Assistant knows a person with a device tracker.
 
 ### Shuffled or in order
 
@@ -691,7 +691,7 @@ At least 15 minutes, longer with more frames: max(15, ceil(n × 7.5 / 5) × 5) m
 
 ### When the request budget is not enough
 
-A change costs up to 11 requests (a status read, the upload, the confirmation checks and the delete of the picture it replaces), 3 when it only steps on the frame's own pictures. The editor warns when a slideshow would use more than the share. A slideshow with schedules is counted by its busiest day, not by the average of the week.
+A change usually costs up to 11 requests (a status read, the upload, the confirmation checks and the delete of the picture it replaces), 3 when it only steps on the frame's own pictures. Now and then the cloud passes a picture over on a first generation frame with a SwitchBot app account: it is then sent once more and that change costs up to about 20. An upload the cloud reports as failed is tried again and counts each time. The estimates leave these rare cases out. The editor warns when a slideshow would use more than the share. A slideshow with schedules is counted by its busiest day, not by the average of the week.
 
 ### The suggestion to start with
 

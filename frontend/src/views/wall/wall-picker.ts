@@ -4,9 +4,8 @@ import { wallPickerGridStyles } from "./wall-picker-grid-styles";
 import { wallPickerStripStyles } from "./wall-picker-strip-styles";
 import { customElement } from "../../define";
 import type { ImageEntry } from "../../api/contract";
-import { uploadErrorText } from "../../data/upload-errors";
-import { StoreController, errorMessage, type LibraryQuery } from "../../data/store";
-import { uploadable } from "../frames/frame-picker";
+import { StoreController, errorReason, type LibraryQuery } from "../../data/store";
+import { uploadAll } from "../frames/upload-all";
 import { TickController } from "../../data/ticker";
 import { budgetExhaustedText, t } from "../../i18n";
 import { AfElement, baseStyles, emit, FrameRead, shimmerStyles } from "../../styles/base";
@@ -244,7 +243,7 @@ export class AfWallPicker extends AfElement {
   private readonly tick = new TickController(this);
   private observer?: IntersectionObserver;
   private searchTimer = 0;
-  @state() private uploading = false;
+  @state() private uploaded: number | null = null;
   @query("input[type=file]") private fileInput?: HTMLInputElement;
 
   override connectedCallback(): void {
@@ -313,27 +312,15 @@ export class AfWallPicker extends AfElement {
 
   /** The empty library's upload: into the album on screen, then the strip loads again. */
   private async upload(files: readonly File[]): Promise<void> {
-    const images = uploadable(files);
-    if (!this.store.value.state.isAdmin || !images.length || this.uploading) return;
+    if (!this.store.value.state.isAdmin || !files.length || this.uploaded !== null) return;
     const store = this.store.value;
-    this.uploading = true;
-    let done = 0;
-    let failure = "";
-    for (const file of images) {
-      try {
-        await store.actions.upload(file, { albumId: this.album === ALL ? null : this.album });
-        done += 1;
-      } catch (err) {
-        failure = uploadErrorText(err);
-      }
-    }
-    this.uploading = false;
-    if (done) {
-      store.toast(t("toast.uploaded", { n: done }), { tone: "green" });
+    this.uploaded = 0;
+    const done = await uploadAll(store, files, this.album === ALL ? null : this.album, (share) => (this.uploaded = share));
+    this.uploaded = null;
+    if (done.length) {
       store.invalidateLibrary(this.libraryQuery);
       void store.loadLibrary(this.libraryQuery);
     }
-    if (failure) store.toast(t("toast.uploadFailed", { reason: failure }), { tone: "red" });
   }
 
   /** Send an image to a frame (also used by the drop on the wall). */
@@ -347,7 +334,7 @@ export class AfWallPicker extends AfElement {
       emit(this, "wall-sent", { imageId, deviceId });
       return true;
     } catch (err) {
-      store.toast(t("wall.sendFailed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("wall.sendFailed", { reason: errorReason(err) }), { tone: "red" });
       return false;
     } finally {
       this.sending = false;
@@ -618,7 +605,13 @@ export class AfWallPicker extends AfElement {
         return html`<af-empty tier=${tier} headline=${t("wall.albumEmpty", { name: albumName })} text=${admin ? t("wall.albumEmptyText") : ""}>
           ${
             admin
-              ? html`<af-button variant="primary" icon="upload" ?loading=${this.uploading} loading-label=${t("wall.uploading")} @click=${() => this.fileInput?.click()}
+              ? html`<af-button
+                  variant="primary"
+                  icon="upload"
+                  ?loading=${this.uploaded !== null}
+                  .progress=${this.uploaded}
+                  loading-label=${t("wall.uploading")}
+                  @click=${() => this.fileInput?.click()}
                   >${t("wall.uploadImages")}</af-button
                 >`
               : nothing
@@ -630,7 +623,9 @@ export class AfWallPicker extends AfElement {
       if (!admin) return html`<af-empty tier=${tier} headline=${t("wall.noImages")}></af-empty>`;
       const frame = this.frameId ? store.frameName(this.frameId) : "";
       return html`<af-empty tier=${tier} headline=${t("wall.noImages")} text=${frame ? t("wall.noImagesText", { frame }) : t("wall.noImagesTextAny")}>
-        <af-button variant="primary" icon="upload" ?loading=${this.uploading} loading-label=${t("wall.uploading")} @click=${() => this.fileInput?.click()}>${t("wall.uploadImages")}</af-button>
+        <af-button variant="primary" icon="upload" ?loading=${this.uploaded !== null} .progress=${this.uploaded} loading-label=${t("wall.uploading")} @click=${() => this.fileInput?.click()}
+          >${t("wall.uploadImages")}</af-button
+        >
         ${this.uploadInput()}
       </af-empty>`;
     }

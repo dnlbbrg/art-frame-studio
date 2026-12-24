@@ -123,8 +123,18 @@ export class AfBottomNav extends AfElement {
       a:active:not([aria-current="page"]) {
         color: var(--af-text);
       }
+      /* until the travelling mark is placed the current item draws its own, as wide as its label */
+      nav:not([data-placed]) a[aria-current="page"] .ring::before {
+        content: "";
+        position: absolute;
+        top: calc(-1 * (var(--af-space-2) + var(--af-line-w)));
+        inset-inline: var(--af-space-1);
+        height: var(--af-mark-w);
+        background: var(--af-place-mark);
+      }
       /* the ring hugs icon and label, never the whole cell */
       .ring {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;

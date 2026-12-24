@@ -22,11 +22,8 @@ NAMES = {"ServiceValidationError", "HomeAssistantError", "ConfigEntryNotReady"}
 # (file, start of the text) -> how many raises may use it.
 PROGRAMMER_GUARDS: Counter[tuple[str, str]] = Counter(
     {
-        # Device and area ids come from the registry, the panel never types them.
+        # Device ids come from the registry, the panel never types them.
         ("house.py", "Frame {} has no device in Home Assistant"): 1,
-        ("house.py", "Unknown area {}"): 1,
-        # The view is only registered with an app connection.
-        ("http_album.py", "The app connection is not configured"): 1,
         # Shapes the websocket schema already checked.
         ("places.py", "{} needs x, y, w and h"): 1,
         ("places.py", "A measure needs x1, y1, x2, y2 and mm"): 1,
@@ -34,13 +31,6 @@ PROGRAMMER_GUARDS: Counter[tuple[str, str]] = Counter(
         ("places.py", "rotation must be one of {}"): 1,
         ("runtime.py", "frame_color {} does not exist for {}"): 1,
         ("runtime.py", "size_class {} does not exist for {}"): 1,
-        ("scheduler_windows.py", "Invalid time {}, expected HH:MM"): 2,
-        ("scheduler.py", "Rotation {} not found"): 1,
-        ("sleep.py", "A {} plan needs a target id"): 1,
-        ("sleep_windows.py", "A window needs days, start and end"): 1,
-        ("sleep.py", "Sleep plan {} not found"): 1,
-        ("sleep.py", "The whole home has no target id"): 1,
-        ("sleep_windows.py", "Window days must be 0 (Monday) to 6 (Sun"): 1,
     }
 )
 

@@ -11,9 +11,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import EVENT_SLEEP_ENDED, EVENT_SLEEP_STARTED, PRIORITY_AUTOMATION
-from .models import DeliveryPhase, log_id
+from .delivery_restore import SOURCE_RESTORE, SOURCE_SCHEDULE, SOURCE_TURN
+from .models import Delivery, DeliveryPhase, log_id
 from .models_schedule import Rotation
-from .scheduler_windows import DeliveryQueueLike, window_source
+from .scheduler_windows import NOT_ON_FRAME, DeliveryQueueLike, window_source
 
 if TYPE_CHECKING:
     from .sleep import SleepManager
@@ -120,15 +121,30 @@ class WakeMixin:
         """Send the picture an automation sent while nobody was home, now that the frame is awake.
 
         It is the frame's one change at wake: a rotation due at the same minute only restarts its
-        dwell. Like any hand send it pauses the rotation for one dwell.
+        dwell. Like any hand send it pauses the rotation for one dwell. A picture sent to the
+        frame for good since it was kept, by a person or an automation, replaces it. A temporary
+        show is never cut short: the kept picture becomes what follows it. While a hand send
+        newer than it is still on its way, it waits: only one that reaches the frame replaces it.
         """
-        if (kept := await self._sleep.take_kept(device_id)) is None:
+        queue = self._queues[device_id]
+        if not self._sleep.keeps_picture(device_id) or queue.show_starting():
+            return
+        sends = self._hand_sends(queue)
+        at = self._sleep.kept_at(device_id)
+        if any(not d.phase.is_final and (at is None or d.created_at >= at) for d in sends):
+            return
+        chosen = max((d.created_at for d in sends if d.phase not in NOT_ON_FRAME), default=None)
+        if (kept := await self._sleep.take_kept(device_id, chosen)) is None:
             return
         image_id, fit = kept
+        seen = {d.id for d in sends}
+        if any(d.id not in seen for d in self._hand_sends(queue)):
+            return  # sent while the take was stored: the later one wins
         try:
-            await self._queues[device_id].submit(
-                image_id, fit=fit, priority=PRIORITY_AUTOMATION, source="service"
-            )
+            if await queue.restore_to(image_id, fit):
+                self._sleep.changed()  # the panel names the picture that follows the show
+                return
+            await queue.submit(image_id, fit=fit, priority=PRIORITY_AUTOMATION, source="service")
         except HomeAssistantError as err:
             _LOGGER.warning(
                 "The picture kept for %s while nobody was home could not be sent: %s",
@@ -138,6 +154,24 @@ class WakeMixin:
             return
         if (sent := self._wake_sent.get(device_id)) is not None:
             sent.add("kept")
+
+    @staticmethod
+    def _hand_sends(queue: DeliveryQueueLike) -> list[Delivery]:
+        """Return the pictures sent for good to this queue by a person or an automation.
+
+        A temporary show, its restore, a rotation's change and a picture sent again after a turn
+        choose nothing.
+
+        shortcut: reads the delivery history, which keeps the last sends only; keep the time in
+        the queue's store if that many rotation changes can follow a send before a wake.
+        """
+        return [
+            d
+            for d in [queue.current(), *queue.history()]
+            if d
+            and not d.temporary_seconds
+            and d.source not in (SOURCE_SCHEDULE, SOURCE_RESTORE, SOURCE_TURN)
+        ]
 
     def _grid_slots(
         self, rotation: Rotation, device_id: str, start: datetime, end: datetime

@@ -24,9 +24,15 @@ export class AfToolGroup extends AfElement {
         background: var(--af-surface-raised);
         /* square inner corners: the hover fill of a child reaches the dividers */
         --af-control-radius: 0;
-        /* the cluster clips its children: focus rings go inside */
+        /* neighbours stand flush: focus rings go inside */
         --af-focus-offset: calc(-1 * var(--af-rule-w));
         --af-focus-ring: none;
+      }
+      /* on touch the buttons themselves are 44 px wide: a hit area wider than its button would take the neighbour's edge */
+      @media (pointer: coarse) {
+        :host {
+          --af-icon-button-w: var(--af-target-min);
+        }
       }
       :host([tone="plain"]) {
         background: transparent;
@@ -42,8 +48,17 @@ export class AfToolGroup extends AfElement {
       .clip {
         display: inline-flex;
         align-items: stretch;
-        overflow: hidden;
         border-radius: inherit;
+      }
+      /* the end children round their own outer corners: nothing here clips, so a 44 px hit area may reach above and below */
+      ::slotted(:first-child) {
+        --af-control-radius: var(--af-radius-sm) 0 0 var(--af-radius-sm);
+      }
+      ::slotted(:last-child) {
+        --af-control-radius: 0 var(--af-radius-sm) var(--af-radius-sm) 0;
+      }
+      ::slotted(:first-child:last-child) {
+        --af-control-radius: var(--af-radius-sm);
       }
       ::slotted(*:not(:first-child)) {
         border-left: var(--af-border-strong);

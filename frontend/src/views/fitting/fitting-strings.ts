@@ -29,7 +29,6 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   "fit.pickAlbum": ["Sobald du ein Album wählst, siehst du hier, welche Bilder zum Tag passen.", "As soon as you choose an album, you see here which pictures fit the day."],
   "fit.failed": ["Die Vorschau ließ sich nicht laden.", "The preview could not be loaded."],
   "fit.retry": ["Erneut versuchen", "Try again"],
-  "fit.loading": ["Vorschau lädt", "Loading the preview"],
 
   // the reason below a picture
   "fit.why.yearsAgo.now": ["Heute vor {years} Jahren", "{years} years ago today"],
@@ -110,6 +109,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   "days.legend": ["Eure Tage", "Your days"],
   "days.help": ["An diesen Tagen laufen nur Bilder aus dem Album dazu, in jeder passenden Diashow.", "On these days only pictures from their album run, in every fitting slideshow."],
   "days.add": ["Tag hinzufügen", "Add a day"],
+  "days.save": ["Tag speichern", "Save day"],
   "days.full": ["Mehr als {max} Tage gehen nicht.", "{max} days is the most there can be."],
   "days.name": ["Name", "Name"],
   "days.name.hint": ["Hochzeitstag", "Wedding anniversary"],
@@ -125,7 +125,18 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   "days.undo": ["Rückgängig", "Undo"],
   "days.today": ["heute", "today"],
   "days.albumGone": ["Das Album gibt es nicht mehr", "The album no longer exists"],
+  "days.pending": ["Der angefangene Tag wird nicht gespeichert.", "The day you started is not saved."],
+  "days.pending.unfinished": [
+    "Der angefangene Tag unter „{mode}“ ist noch nicht gespeichert. Vervollständige ihn oder brich ihn ab.",
+    "The day you started under “{mode}” is not saved yet. Complete or cancel it.",
+  ],
+  "days.pending.unsaved": [
+    "Der Tag unter „{mode}“ ist noch nicht gespeichert. Speichere ihn dort mit „Tag speichern“ oder brich ihn ab.",
+    "The day under “{mode}” is not saved yet. Save it there with “Save day” or cancel it.",
+  ],
+  "days.elsewhere": ["Dieser Tag wurde woanders gelöscht. Mit „Tag speichern“ legst du ihn neu an.", "This day was deleted elsewhere. “Save day” creates it again."],
   "days.need.name": ["Gib dem Tag einen Namen.", "Give the day a name."],
+  "days.need.day": ["Gib den Tag an.", "Enter the day."],
   "days.need.date": ["Dieses Datum gibt es nicht.", "This date does not exist."],
   "days.need.year": ["Das Jahr liegt zwischen 1900 und heute.", "The year is between 1900 and now."],
   "days.need.album": ["Wähl ein Album.", "Pick an album."],

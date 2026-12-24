@@ -345,8 +345,8 @@ export function checkSource(ctx) {
       .filter((r) => /:hover/.test(r.selector) && re.test(r.selector))
       .map((r) => r.body)
       .join(";");
-  if (!/background-color: var\(--af-layer-hover\)/.test(hov("components/af-menu.ts", /\.item/))) fails.push("af-menu: an item does not take the hover layer");
-  if (!/text-decoration-color: currentColor/.test(hov("components/af-button.ts", /variant="link"/))) fails.push("af-button: a text link is not underlined on hover");
+  if (!/background-color: var\(--af-layer-hover\)/.test(hov("components/af-menu-styles.ts", /\.item/))) fails.push("af-menu: an item does not take the hover layer");
+  if (!/text-decoration-color: currentColor/.test(hov("components/af-button-styles.ts", /variant="link"/))) fails.push("af-button: a text link is not underlined on hover");
   // an icon button takes the hover layer and keeps its ink: fill plus ink were two cues (owner 2026-12-14, the wall tray's magnifier)
   const icon = hov("components/af-icon-button.ts", /button:hover/);
   if (!/background-color: var\(--af-layer-hover\)/.test(icon) || /(^|[^-])color:/.test(icon)) fails.push("af-icon-button: an icon button does not take the hover layer alone");

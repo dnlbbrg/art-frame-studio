@@ -31,7 +31,9 @@ BLOCK_BUFFER = timedelta(minutes=30)
 # Local waits after the 1st and 2nd refusal without Retry-After; the 3rd waits for midnight.
 REFUSAL_STEPS = (timedelta(minutes=15), timedelta(hours=1))
 # One rotation step: a status read, the upload, the confirmation polls and the delete of
-# the image it replaces.
+# the image it replaces. The most a change usually costs, not a hard limit: a second upload
+# after the cloud passed one over (delivery_resend) and upload retries come on top. They are
+# rare, so the estimates leave them out.
 CALLS_PER_ROTATION = 1 + 1 + 8 + 1
 # One step on the frame's own pictures: the next command, the status poll right after it and
 # the regular poll the shorter interval after a command adds (the upload path counts it too).
@@ -101,7 +103,8 @@ class LoadEstimates:
         One change is a status read, the upload, the confirmation polls and the delete of
         the image it replaces (three calls for a step on the frame's own pictures). A rotation
         with rules counts its busiest day, plus the change at each opening; sleep, conditions
-        and the battery dwell are ignored (an upper bound). A static rotation costs nothing.
+        and the battery dwell are ignored: the changes are an upper bound, the calls of one are the
+        usual most (see CALLS_PER_ROTATION). A static rotation costs nothing.
         The day is Home Assistant's today and its zone unless the caller passes them.
         """
         today = today or dt_util.now().date()

@@ -6,7 +6,7 @@
 import type { DeliveryEntry, FrameEntry, FrameSyncState, FrameSyncStatus, Home, ImageEntry } from "../../api/contract";
 import { EMPTY_HOME } from "../../data/house";
 import { storedChip, type TileChip } from "./copies";
-import { formatClock, formatNumber, t } from "../../i18n";
+import { formatClock, formatNumber, t, untilMidnight } from "../../i18n";
 import { SIZE } from "../../styles/sizes";
 import type { LibraryQuery, LibraryView } from "../../data/store";
 import type { MenuItem } from "../../components/af-menu";
@@ -845,11 +845,9 @@ export function isTransferring(phase: string): boolean {
   return TRANSFERRING.has(phase);
 }
 
-/** Seconds until the next local midnight ("Bis 0:00"). */
+/** Seconds until Home Assistant's next midnight ("Bis Mitternacht"). */
 export function secondsUntilMidnight(now: Date): number {
-  const next = new Date(now);
-  next.setHours(24, 0, 0, 0);
-  return Math.max(60, Math.round((next.getTime() - now.getTime()) / 1000));
+  return Math.max(60, Math.round(untilMidnight(now) / 1000));
 }
 
 /* ---------------------------------------------------------------- upload */

@@ -4,7 +4,7 @@
  */
 import { FINAL_PHASES, type DeliveryEntry } from "../../api/contract";
 import { formatSpan, isSuperseded } from "../../data/delivery";
-import { dateFormat, dateLocale, t } from "../../i18n";
+import { dateFormat, dateLocale, homeDay, homeInstant, t } from "../../i18n";
 import "./strings";
 
 /** "active": not finished yet (waiting, uploading, the frame fetching), so every entry has exactly one option besides "all". */
@@ -50,11 +50,7 @@ export interface DayGroup {
   items: DeliveryEntry[];
 }
 
-export const startOfDay = (ms: number): number => {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
+export const startOfDay = (ms: number): number => homeInstant(homeDay(ms)).getTime();
 
 /** Day heading: "Heute", "Gestern", then "Montag, 7. Dezember". */
 function dayLabel(dayStart: number, nowMs: number): string {

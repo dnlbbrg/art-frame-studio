@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../src/data/transport";
 import "../../src/editor/strings";
 import { defaultRecipe, type RecipeV2 } from "../../src/editor/recipe";
 import { deferred, mountRig, pressDialog, settle, stubStudioEnvironment } from "../support/editor-rig";
@@ -84,6 +85,18 @@ describe("a save that is still running", () => {
     await settle();
     expect(r.d.S.save).toBe("saved");
     expect(r.d.S.rev).toBe(5);
+  });
+});
+
+describe("a save the server refuses", () => {
+  it("says why in the panel's language, with one full stop", async () => {
+    const r = await slowRig();
+    r.$("#btnSave").click();
+    r.pending[0]!.reject(new ApiError("Timeout", "timeout"));
+    await settle();
+    const text = r.root.textContent + [...r.root.querySelectorAll("*")].map((el) => el.shadowRoot?.textContent ?? "").join(" ");
+    expect(text).toContain("Speichern ging nicht: Die Antwort hat zu lange gedauert. Versuch es noch einmal.");
+    expect(text).not.toContain("einmal..");
   });
 });
 

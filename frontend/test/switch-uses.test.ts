@@ -19,6 +19,7 @@ function sources(dir: string): string[] {
 const SWITCH_FILES = [
   "editor/engine.ts",
   "views/frames/frame-settings.ts",
+  "views/kit-interactions.ts",
   "views/kit-switches.ts",
   "views/kit-view.ts",
   "views/onboarding/ob-frame-setup.ts",

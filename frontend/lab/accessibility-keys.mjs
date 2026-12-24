@@ -150,6 +150,13 @@ async function sheets(browser, { port, viewports }) {
           await page.evaluate(() => {
             window.__focusLog = [];
             document.addEventListener("focusin", (e) => window.__focusLog.push(e.composedPath()[0]), true);
+            // a focus move inside one shadow tree never reaches the document: ask at the click as well; an entry of an
+            // open menu sheet closes with it, there the menu's own button is the opener
+            const atClick = () => {
+              const a = window.__a11y.deepActive();
+              if (a && !window.__a11y.sheetOf(a)) window.__focusLog.push(a);
+            };
+            document.addEventListener("click", atClick, true);
           });
           if ((await sheet.open(page, "de")) === false) {
             found.push(`${label}: the opener was not found`);
@@ -163,7 +170,7 @@ async function sheets(browser, { port, viewports }) {
           }
           const hasOpener = await page.evaluate(() => {
             const log = window.__focusLog;
-            const opener = [...log].reverse().find((el) => el.isConnected && !window.__a11y.sheetOf(el));
+            const opener = [...log].reverse().find((el) => el !== document.body && el.isConnected && !window.__a11y.sheetOf(el));
             window.__opener = opener ?? null;
             window.__openerPath = opener ? window.__a11y.path(opener) : "";
             return !!opener;

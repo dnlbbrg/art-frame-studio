@@ -43,7 +43,10 @@ const setStatus = (r: Rig, id: string, s: RotationStatus): void => {
 };
 /** The backend's next change of the frame, which the line shows while the slideshow runs. */
 const planNext = (r: Rig, at: string): void => {
-  r.store.state = { ...r.store.state, frames: r.store.state.frames.map((f) => (f.info.device_id === SOFA ? { ...f, next_change: { at, title: null } } : f)) };
+  r.store.state = {
+    ...r.store.state,
+    frames: r.store.state.frames.map((f) => (f.info.device_id === SOFA ? { ...f, next_change: { at, title: null, rotation_id: r.store.state.rotations.find((x) => x.target_id === SOFA)!.id } } : f)),
+  };
 };
 const nobodyHome = (device_id: string): FrameSleep => ({
   device_id,

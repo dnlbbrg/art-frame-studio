@@ -2,7 +2,6 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { Album } from "../../api/contract";
 import { frameState } from "../../data/frame-state";
 import { dateLocale, formatNumber, listFormat, t } from "../../i18n";
-import { emit } from "../../styles/base";
 import "../../components/af-button";
 import "../../components/af-disclosure";
 import "../../components/af-empty";
@@ -20,12 +19,46 @@ import "./shows-strings";
 import { whenWords } from "./shows-when";
 import { AfShowsEditorDraft, MAX_PAGE, type Draft, type ModeId } from "./shows-editor-draft";
 
+/** How long the line that says the mode switched stays (ms). */
+const SWITCHED_MS = 4000;
+
 /** The mode and source pieces of the shows editor sheet (live sentence, mode, picture, albums, source). */
 export class AfShowsEditorSource extends AfShowsEditorDraft {
+  private setMode(id: ModeId): void {
+    if (id === "static") this.patch({ mode: "static" });
+    else this.patch({ mode: "rotate", order: id });
+  }
+
+  private setSource(source: Draft["source"]): void {
+    if (source === "frame") {
+      const was = this.draft.mode === "rotate" && this.draft.order !== "sequential";
+      this.patch({ source, order: "sequential" });
+      if (was) this.flagSwitched();
+      return;
+    }
+    this.patch({ source });
+  }
+
+  private flagSwitched(): void {
+    this.switched = true;
+    window.clearTimeout(this.switchedTimer);
+    this.switchedTimer = window.setTimeout(() => (this.switched = false), SWITCHED_MS);
+  }
+
+  private toggleAlbum(id: string): void {
+    const ids = this.draft.album_ids.includes(id) ? this.draft.album_ids.filter((x) => x !== id) : [...this.draft.album_ids, id];
+    this.patch({ album_ids: ids, album_id: ids[0] ?? "" });
+  }
+
+  private removeAlbum(id: string): void {
+    const ids = this.draft.album_ids.filter((x) => x !== id);
+    this.patch({ album_ids: ids, album_id: ids[0] ?? "" });
+  }
+
   protected renderLive(): TemplateResult {
     const store = this.store.value;
     const entry = store.frame(this.deviceId);
-    const sentence = showsSentence(this.draft, this.albums(), !!entry?.reported_may_lag, whenWords(store.state.timeZone, Date.now(), this.names, store.state.rotationStatus[this.origin.ownId ?? ""]));
+    const sentence = showsSentence(this.draft, this.albums(), !!entry?.reported_may_lag, whenWords(store.state.timeZone, Date.now(), this.names, store.state.rotationStatus[this.liveId() ?? ""]));
     const name = store.frameName(this.deviceId);
     const shows = this.origin.shows;
     const inherit =
@@ -100,7 +133,7 @@ export class AfShowsEditorSource extends AfShowsEditorDraft {
     return img ? html`<af-image class="cover" slot="leading" thumb=${img.thumb_url} avg-color=${img.avg_color} edge-light eager></af-image>` : html`<span class="cover" slot="leading"></span>`;
   }
 
-  protected async albumFromAll(): Promise<void> {
+  protected async albumFromAll(): Promise<boolean | void> {
     const store = this.store.value;
     if (this.creatingAlbum) return;
     this.creatingAlbum = true;
@@ -116,6 +149,7 @@ export class AfShowsEditorSource extends AfShowsEditorDraft {
       this.patch({ album_ids: [album.id], album_id: album.id });
     } catch {
       this.error = t("sched.ed.albumFromAllFailed");
+      return false;
     } finally {
       this.creatingAlbum = false;
     }
@@ -132,8 +166,8 @@ export class AfShowsEditorSource extends AfShowsEditorDraft {
         <af-empty tier="section" headline=${t("shows.album.none")}>
           ${
             total > 0
-              ? html`<af-button icon="plus" ?loading=${this.creatingAlbum} @click=${() => void this.albumFromAll()}>${t("shows.album.fromAll")}</af-button>`
-              : html`<af-button icon="upload" @click=${() => emit(this, "af-navigate", `${this.basePath}/library`)}>${t("shows.album.upload")}</af-button>`
+              ? html`<af-button icon="plus" ?loading=${this.creatingAlbum} .action=${() => this.albumFromAll()}>${t("shows.album.fromAll")}</af-button>`
+              : html`<af-button icon="upload" @click=${() => this.leaveTo(`${this.basePath}/library`)}>${t("shows.album.upload")}</af-button>`
           }
         </af-empty>
       </div>`;

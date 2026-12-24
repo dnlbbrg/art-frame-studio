@@ -9,6 +9,8 @@ import { StoreController } from "../data/store";
 import { TickController } from "../data/ticker";
 import { t } from "../i18n";
 import { AfElement, baseStyles, emit, swatchStyles } from "../styles/base";
+import { deepActiveElement, focusQuietly, showsFocusRing } from "../styles/focus";
+import { within } from "./sheet-focus";
 import { afterLanding, landing } from "./drag-landing";
 import { animate, DUR, EASE, ReducedMotionController, SHIFT } from "../styles/motion";
 import { dockStyles } from "./af-dock-styles";
@@ -81,6 +83,8 @@ export class AfDock extends AfElement {
   private autoTimer = 0;
   /** Expanded by the dock itself (own new send), so it may also close itself. */
   private autoOpen = false;
+  /** The sends the dock last opened itself for: a view that takes them over (onboarding) learns their id a moment later. */
+  private poppedFor: string[] = [];
   private hovering = false;
   /** Bumped on every open or close so a finished close animation never hides a reopened popover. */
   private generation = 0;
@@ -101,6 +105,12 @@ export class AfDock extends AfElement {
 
   /** A ticket's Details leads to the activity log (the shell navigates): the dock folds away first. */
   private onDetails = (): void => {
+    // the focused Details button goes with the popover: its bar takes the focus, never the page body
+    const active = deepActiveElement();
+    if (this.pop && this.summaryEl && within(this.pop, active)) {
+      if (showsFocusRing(active)) this.summaryEl.focus();
+      else focusQuietly(this.summaryEl);
+    }
     this.sheetOpen = false;
     this.setExpanded(false);
   };
@@ -216,22 +226,29 @@ export class AfDock extends AfElement {
   /** Open for a delivery the user just started here, then fold back unless the pointer is on it. */
   private watchOwnSends(list: readonly DeliveryEntry[]): void {
     const now = this.tick.now;
-    let fresh = false;
+    const fresh: string[] = [];
     for (const d of list) {
       if (this.seen.has(d.id)) continue;
       this.seen.add(d.id);
-      if (isOwnNewSend(d, now)) fresh = true;
+      if (isOwnNewSend(d, now)) fresh.push(d.id);
     }
-    if (!fresh || this.size.value === "narrow" || this.expanded) return;
+    if (!fresh.length || this.size.value === "narrow" || this.expanded) return;
     // a picture dropped on a frame is still landing: the dock would slide over it, so it opens after the landing
     if (landing()) {
-      void afterLanding().then(() => !this.expanded && this.isConnected && this.popOwn());
+      void afterLanding().then(() => !this.expanded && this.isConnected && this.popOwn(fresh));
       return;
     }
-    this.popOwn();
+    this.popOwn(fresh);
   }
 
-  private popOwn(): void {
+  /** Whether a view tells every send the dock would open for: then it has nothing to add. */
+  private told(ids: readonly string[]): boolean {
+    return ids.every((id) => id === this.store.value.state.hosted);
+  }
+
+  private popOwn(ids: string[]): void {
+    if (this.told(ids)) return;
+    this.poppedFor = ids;
     this.generation++;
     this.expanded = true;
     this.popVisible = true;
@@ -257,7 +274,7 @@ export class AfDock extends AfElement {
       return;
     }
     this.watchOwnSends(list);
-    if (list.length === 0 && this.expanded) {
+    if (this.expanded && (list.length === 0 || (this.autoOpen && this.told(this.poppedFor)))) {
       window.clearTimeout(this.autoTimer);
       this.autoTimer = 0;
       this.expanded = false;
@@ -328,7 +345,15 @@ export class AfDock extends AfElement {
         </af-sheet>`;
     }
 
+    // the tickets follow their button in the DOM, so Tab from the open summary goes into them
     return html`<div role="region" aria-label=${t("delivery.dock")}>
+      <button class="summary" type="button" aria-expanded=${String(this.expanded)} aria-controls="dock-pop" @click=${() => this.setExpanded(!this.expanded)}>
+        <span class="thumbs">${list.slice(0, 3).map((d) => html`<af-image src=${d.image_thumb_url ?? ""} avg-color=${d.image_avg_color ?? ""} alt="" eager></af-image>`)}</span>
+        ${text}
+        <span class="time">${formatElapsed(top, this.tick.now)}</span>
+        <af-icon class="chevron" name="chevron-up" size="18"></af-icon>
+        ${line}
+      </button>
       <div class="pop" id="dock-pop" ?hidden=${!this.popVisible}>
         <div class="pop-list">
           ${
@@ -342,13 +367,6 @@ export class AfDock extends AfElement {
           }
         </div>
       </div>
-      <button class="summary" type="button" aria-expanded=${String(this.expanded)} aria-controls="dock-pop" @click=${() => this.setExpanded(!this.expanded)}>
-        <span class="thumbs">${list.slice(0, 3).map((d) => html`<af-image src=${d.image_thumb_url ?? ""} avg-color=${d.image_avg_color ?? ""} alt="" eager></af-image>`)}</span>
-        ${text}
-        <span class="time">${formatElapsed(top, this.tick.now)}</span>
-        <af-icon class="chevron" name="chevron-up" size="18"></af-icon>
-        ${line}
-      </button>
     </div>`;
   }
 }

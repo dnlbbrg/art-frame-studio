@@ -5,12 +5,14 @@ import { t } from "../i18n";
 import { AfElement, baseStyles, emit } from "../styles/base";
 import "./af-button";
 import "./af-fields";
+import "./af-hold-button";
 import "./af-sheet";
 
 /**
- * Confirmation for irreversible actions. The title states the consequence
- * as a question, the body what cannot be undone and what stays. "Abbrechen" has default focus;
- * Enter never triggers the danger button unless it has focus. `typed` asks for the count first.
+ * The question before a final action that needs more than one line: what goes (a picture, a count, a choice) and what
+ * stays. The title asks, the body answers. "Abbrechen" has default focus; the red button is held, not clicked
+ * (`irreversible`: longer). `plain` is for a question that deletes nothing (leaving an unsaved form): a normal click.
+ * Where the consequence fits beside the button, use `af-hold-button` alone and no question. `typed` asks for the count.
  */
 @customElement("af-confirm")
 export class AfConfirm extends AfElement {
@@ -38,11 +40,22 @@ export class AfConfirm extends AfElement {
   /** When set, the user must type this value (a count) before the danger button works. */
   @property() typed = "";
   @property({ type: Boolean }) busy = false;
+  /** Nothing brings the thing back: the hold takes longer. */
+  @property({ type: Boolean }) irreversible = false;
+  /** Nothing is deleted: the answer is a click. */
+  @property({ type: Boolean }) plain = false;
+  /** What the question is about (an id): a hold that began for something else ends. */
+  @property() about = "";
   @state() private entry = "";
 
   private ready(): boolean {
     return !this.typed || this.entry.trim() === this.typed;
   }
+
+  private readonly confirm = (e: Event): void => {
+    e.stopPropagation();
+    if (this.ready()) emit(this, "af-confirm");
+  };
 
   override render(): TemplateResult {
     return html`<af-dialog
@@ -58,7 +71,13 @@ export class AfConfirm extends AfElement {
       <slot></slot>
       ${this.typed ? html`<af-field label=${this.typed} .value=${this.entry} @af-input=${(e: CustomEvent<string>) => (this.entry = e.detail)}></af-field>` : nothing}
       <af-button slot="footer" variant="quiet" @click=${() => emit(this, "af-cancel")} autofocus>${this.cancelLabel || t("action.cancel")}</af-button>
-      <af-button slot="footer" variant="destructive" ?disabled=${!this.ready()} ?loading=${this.busy} @click=${() => this.ready() && emit(this, "af-confirm")}>${this.confirmLabel}</af-button>
+      ${
+        this.plain
+          ? html`<af-button slot="footer" variant="destructive" ?disabled=${!this.ready()} ?loading=${this.busy} @click=${this.confirm}>${this.confirmLabel}</af-button>`
+          : html`<af-hold-button slot="footer" about=${this.about} ?irreversible=${this.irreversible} ?disabled=${!this.ready()} ?loading=${this.busy} @af-hold=${this.confirm}
+              >${this.confirmLabel}</af-hold-button
+            >`
+      }
     </af-dialog>`;
   }
 }

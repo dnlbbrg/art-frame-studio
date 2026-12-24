@@ -2,7 +2,7 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import { arrivalFor, hairlineFor, orientationFor } from "../../data/delivery";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { frameState } from "../../data/frame-state";
 import { TickController } from "../../data/ticker";
 import type { BatteryRuntime } from "../../api/contract";
@@ -265,7 +265,7 @@ export class AfFrameUnit extends AfElement {
     try {
       await this.store.value.actions.frameCommand(this.deviceId, command);
     } catch (err) {
-      this.store.value.toast(t("frames.commandFailed", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("frames.commandFailed", { reason: errorReason(err) }), { tone: "red" });
     } finally {
       this.busy = false;
     }

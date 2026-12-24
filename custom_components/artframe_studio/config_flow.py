@@ -32,7 +32,7 @@ from .config_flow_errors import (
     openapi_error_key,
 )
 from .config_flow_options import ArtFrameOptionsFlow
-from .config_flow_progress import _ProgressSteps
+from .config_flow_progress import _ProgressSteps, update_and_reload
 from .config_flow_schemas import (
     APP_PASSWORD_SCHEMA,
     APP_SCHEMA_OPTIONAL,
@@ -340,7 +340,7 @@ class ArtFrameConfigFlow(_ProgressSteps, ConfigFlow, domain=DOMAIN):
                     _LOGGER.error("Unexpected error while renewing the app login", exc_info=err)
             else:
                 await async_save_app_tokens(self.hass, email, tokens)
-                return self.async_update_reload_and_abort(entry, reason="reauth_app_successful")
+                return update_and_reload(self, entry, reason="reauth_app_successful")
         return self.async_show_form(
             step_id="reauth_app",
             data_schema=APP_PASSWORD_SCHEMA,
@@ -422,6 +422,4 @@ class ArtFrameConfigFlow(_ProgressSteps, ConfigFlow, domain=DOMAIN):
             for other in self._async_current_entries(include_ignore=False):
                 if other.entry_id != entry.entry_id and other.unique_id == unique_id:
                     return self.async_abort(reason="already_configured")
-        return self.async_update_reload_and_abort(
-            entry, unique_id=unique_id, data_updates=self._input
-        )
+        return update_and_reload(self, entry, unique_id=unique_id, data_updates=self._input)

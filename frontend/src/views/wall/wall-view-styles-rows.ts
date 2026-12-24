@@ -165,6 +165,17 @@ export const wallViewStylesRows = css`
   .edit-bar .save {
     padding: 0;
   }
+  /* a shrunk help mark would lose half its touch target under Fertig */
+  .edit-bar af-help {
+    flex: none;
+  }
+  /* a phone: only with this spacing does a 320 px row hold the tools, the full help mark, the save mark and Fertig */
+  @media (width < 480px) {
+    .edit-bar {
+      gap: var(--af-space-1);
+      padding-inline: var(--af-space-2);
+    }
+  }
   /* "Nicht gespeichert" and "Erneut versuchen" never fit between the tools and Fertig on a phone: a failed save takes a line
      of its own above the tools (the help mark waits, so the tools and Fertig keep one line down to 320 px) */
   .edit-bar.failed {

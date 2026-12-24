@@ -2,8 +2,9 @@
 import type { Album, ConditionCandidates, ImageEntry, Outside, Place, Rotation, RotationPreview, RotationSource, RotationStatus, RulesPreview, SleepState, TimeRule } from "../../api/contract";
 import type { Store } from "../../data/store";
 import { t } from "../../i18n";
-import { planName, reaches, type Names } from "./sleep-logic";
+import { planName, planNameIsPlural, reaches, type Names } from "./sleep-logic";
 import { listWords } from "./rules-logic";
+import { slideshowTitle } from "./editor-source";
 
 /** The cost of a draft as `rotation/preview_usage` answers it; the battery and the per interval figures are there only when the frame has a forecast. */
 export type Preview = Pick<RotationPreview, "projected" | "share"> & Partial<Pick<RotationPreview, "battery" | "per_interval" | "upper_bound" | "peak_day" | "limit" | "calls_per_change">>;
@@ -40,7 +41,7 @@ export function editorServices(s: Store, rotationId: string | null): Omit<Editor
     place: (id) => s.place(id)?.name ?? "",
     rotation: (id) => {
       const r = s.state.rotations.find((x) => x.id === id);
-      return r?.name || s.album(r?.album_id ?? "")?.name || "";
+      return r ? slideshowTitle(r, s.state.albums) : "";
     },
   };
   return {
@@ -57,17 +58,20 @@ export function editorServices(s: Store, rotationId: string | null): Omit<Editor
   };
 }
 
-/** "Ruhezeiten gehen vor: Nachtruhe halten Rahmen 1 an.": the sleep plans, the away hold and nobody home that reach a frame of the draft, or "" when none does. */
+/** "Ruhezeiten gehen vor: Nachtruhe hält Rahmen 1 an.": the sleep plans, the away hold and nobody home that reach a frame of the draft, or "" when none does. */
 export function sleepFirstNote(deps: EditorDeps, places: Place[], frameIds: readonly string[], now: number): { text: string; frames: string[] } | null {
   const { sleep, names } = deps;
   if (!sleep || !names || frameIds.length === 0) return null;
   const reach = (target: Parameters<typeof reaches>[0], id: string): boolean => reaches(target, id, places);
-  const sources: { name: string; frames: string[] }[] = [
-    ...sleep.plans.filter((p) => p.enabled).map((p) => ({ name: planName(p, names, places), frames: frameIds.filter((id) => reach(p, id)) })),
+  const sources: { name: string; plural?: boolean; frames: string[] }[] = [
+    ...sleep.plans.filter((p) => p.enabled).map((p) => ({ name: planName(p, names, places), plural: planNameIsPlural(p, places), frames: frameIds.filter((id) => reach(p, id)) })),
     ...sleep.holds.filter((h) => h.source === "away" && (h.until === null || Date.parse(h.until) > now)).map((h) => ({ name: t("sched.sleep.away"), frames: frameIds.filter((id) => reach(h, id)) })),
     { name: t("nobody.reason"), frames: frameIds.filter((id) => sleep.nobody_home?.device_ids.includes(id)) },
   ].filter((s) => s.frames.length > 0);
   if (sources.length === 0) return null;
   const frames = [...new Set(sources.flatMap((s) => s.frames))].map((id) => names.frame(id));
-  return { text: t("cond.sleepFirst", { names: listWords([...new Set(sources.map((s) => s.name))]), frames: listWords(frames) }), frames };
+  const named = [...new Set(sources.map((s) => s.name))];
+  // the verb is plural for several names, and for a single name that is one itself ("Alle Rahmen halten")
+  const n = named.length > 1 || sources.some((s) => s.plural) ? 2 : 1;
+  return { text: t("cond.sleepFirst", { n, names: listWords(named), frames: listWords(frames) }), frames };
 }

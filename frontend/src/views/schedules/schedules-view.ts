@@ -2,7 +2,7 @@ import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import { ActivityController } from "../../data/activity";
-import type { Album, ImageEntry, Rotation } from "../../api/contract";
+import type { Album, ImageEntry, Rotation, RotationDraft } from "../../api/contract";
 import "../../components/af-button";
 import "../../components/af-empty";
 import "../../components/af-fields";
@@ -18,7 +18,7 @@ import type { NoticeTone } from "../../components/af-notice";
 import "../../components/af-page-header";
 import "../../components/af-skeleton";
 import { SizeController } from "../../data/layout";
-import { StoreController } from "../../data/store";
+import { StoreController, errorReason } from "../../data/store";
 import { offlineTime } from "../frames/logic";
 import { formatClock, t } from "../../i18n";
 import type { ParsedRoute } from "../../nav";
@@ -26,20 +26,23 @@ import { AfElement, emit, swatchStyles } from "../../styles/base";
 import { TOOLBAR_EVENT, toolbarSignature, type ToolbarSpec } from "../mobile/chrome";
 import { animate, DUR, EASE, SCALE, SHIFT } from "../../styles/motion";
 import { schedulesViewStyles } from "./schedules-view-styles";
-import { joinNames, timeLabel, whenPhrase } from "./describe";
+import { joinNames, whenPhrase } from "./describe";
 import { editorServices, type EditorDeps } from "./editor-deps";
 import "./editor";
 import type { AfScheduleEditor } from "./editor";
+import { withoutDeleted } from "./editor-source";
 import { dayDistance, targetFrameIds } from "./logic";
 import { sleepMode } from "./sleep-logic";
-import { nextChangeFor, nextChanges, nextWho } from "./sleep-next";
+import { nextChanges, nextLine, nextWho } from "./sleep-next";
 import "./sleep-section";
 import { SaveMarks } from "./save-marks";
 import { renderRotationRow, RowNames, type RowContext } from "./schedules-row";
 import "./strings";
 import "./suggestion";
+import { adoptParts } from "./suggestion-adopt";
+import { clockOf } from "./sleep-time";
 import type { RecipeV2 } from "../../editor/recipe";
-import { buildSuggestion, canAdopt, PICK_ALL, suggestedPlan, suggestedRotation, suggestionAlbum, type Suggestion } from "./suggestion-logic";
+import { buildSuggestion, canAdopt, PICK_ALL, suggestionAlbum, type Suggestion } from "./suggestion-logic";
 
 /** The backend's largest library page (`MAX_PAGE` in websocket_library.py). */
 const MAX_PAGE = 200;
@@ -78,7 +81,6 @@ export class AfViewSchedules extends AfElement {
   private lastRotation: Rotation | null = null;
   private requested = new Set<string>();
   private toolbarSig = "";
-  @state() private adopting = false;
   /** Saved Bildstudio recipes of the preview's pictures, so each tile shows the crop the frame would get. */
   @state() private previewRecipes: Record<string, RecipeV2 | null> = {};
   private readonly recipeAsked = new Set<string>();
@@ -222,17 +224,32 @@ export class AfViewSchedules extends AfElement {
   /* ---------------------------------------------------------------- actions */
 
   private async toggle(r: Rotation, enabled: boolean): Promise<void> {
-    const saved = await this.marks.run(r.id, () => this.store.value.actions.setRotationEnabled(r.id, enabled));
-    if (!saved) this.store.value.toast(t("sched.toast.toggleFailed"), { tone: "red" });
+    let refusal: unknown;
+    const saved = await this.marks.run(r.id, () =>
+      this.store.value.actions.setRotationEnabled(r.id, enabled).catch((err: unknown) => {
+        refusal = err;
+        throw err;
+      }),
+    );
+    if (!saved) this.refused("sched.toast.toggleFailed", refusal);
+  }
+
+  /** A refused action says what did not work and why (for the request budget, with the way out). */
+  private refused(key: string, err: unknown): void {
+    this.store.value.toast(`${t(key)} ${errorReason(err)}`, { tone: "red" });
+  }
+
+  /** A stored slideshow as a new one, without the albums deleted since: the backend refuses an unknown album. */
+  private copyOf({ id: _id, ...copy }: Rotation): RotationDraft {
+    return withoutDeleted(copy, this.store.value.state.albums);
   }
 
   private async duplicate(r: Rotation): Promise<void> {
-    const { id: _id, ...copy } = r;
     try {
-      await this.store.value.actions.upsertRotation(copy);
+      await this.store.value.actions.upsertRotation(this.copyOf(r));
       this.store.value.toast(t("sched.toast.duplicated"));
-    } catch {
-      this.store.value.toast(t("sched.toast.saveFailed"), { tone: "red" });
+    } catch (err) {
+      this.refused("sched.toast.saveFailed", err);
     }
   }
 
@@ -250,18 +267,17 @@ export class AfViewSchedules extends AfElement {
       );
     try {
       await store.actions.deleteRotation(r.id);
-    } catch {
+    } catch (err) {
       row?.getAnimations().forEach((a) => a.cancel());
-      store.toast(t("sched.toast.deleteFailed"), { tone: "red" });
+      this.refused("sched.toast.deleteFailed", err);
       return;
     }
     if (this.selected === r.id) this.selected = "";
-    const { id: _id, ...copy } = r;
     store.toast(t("sched.toast.deleted"), {
       action: {
         label: t("action.undo"),
         run: () => {
-          void store.actions.upsertRotation(copy).catch(() => store.toast(t("sched.toast.saveFailed"), { tone: "red" }));
+          void store.actions.upsertRotation(this.copyOf(r)).catch((err: unknown) => this.refused("sched.toast.saveFailed", err));
         },
       },
     });
@@ -280,8 +296,8 @@ export class AfViewSchedules extends AfElement {
   private async resumeAll(): Promise<void> {
     try {
       await Promise.all(this.store.value.state.rotations.filter((r) => !r.enabled).map((r) => this.store.value.actions.setRotationEnabled(r.id, true)));
-    } catch {
-      this.store.value.toast(t("sched.toast.toggleFailed"), { tone: "red" });
+    } catch (err) {
+      this.refused("sched.toast.toggleFailed", err);
     }
   }
 
@@ -339,7 +355,7 @@ export class AfViewSchedules extends AfElement {
       const paused = s.frame(id)?.schedule_paused;
       const temp = s.frame(id)?.temporary;
       const until = paused?.until ?? temp?.until;
-      if (until && r.enabled) {
+      if (until && r.enabled && !r.ended) {
         out.push(
           this.notice(
             "warning",
@@ -430,6 +446,11 @@ export class AfViewSchedules extends AfElement {
     </div>`;
   }
 
+  /** Why the suggestion cannot be adopted today. */
+  private budgetNote(): string {
+    return t("sched.sug.budget", { time: clockOf("00:00") });
+  }
+
   /**
    * No schedule and no quiet time: the page shows what a schedule would do today, with the frames' own current
    * pictures and library pictures, marked as a preview. Admins pick the album on the page and adopt it at once, or
@@ -461,19 +482,12 @@ export class AfViewSchedules extends AfElement {
         isAdmin
           ? html`${this.renderSugAlbum()}
               <div class="sug-actions">
-                <af-button
-                  ?block=${narrow}
-                  variant="primary"
-                  icon="plus"
-                  ?loading=${this.adopting}
-                  ?disabled=${!ready}
-                  disabled-reason=${spent ? t("sched.sug.budget") : ""}
-                  @click=${() => void this.adopt(sug)}
+                <af-button ?block=${narrow} variant="primary" icon="plus" ?disabled=${!ready} disabled-reason=${spent ? this.budgetNote() : ""} .action=${() => this.adopt(sug)}
                   >${t("sched.sug.adopt")}</af-button
                 >
                 <af-button ?block=${narrow} @click=${() => this.go("/schedules/new")}>${t("sched.sug.manual")}</af-button>
               </div>
-              <p class="sug-note">${spent ? t("sched.sug.budget") : t("sched.sug.after")}</p>`
+              <p class="sug-note">${spent ? this.budgetNote() : t("sched.sug.after")}</p>`
           : html`<p class="sug-note">${t("sched.empty.nonAdmin.text")}</p>`
       }
       ${sug.offline.length ? html`<p class="sug-note">${t(sug.offline.length === 1 ? "sched.sug.offline.one" : "sched.sug.offline.many", { names: offline })}</p>` : nothing}`;
@@ -483,55 +497,20 @@ export class AfViewSchedules extends AfElement {
    * Stores the suggestion: the quiet time for the whole home, then one schedule per frame that answers, all from
    * the chosen album (made from the whole library first when no album holds an image).
    */
-  private async adopt(sug: Suggestion): Promise<void> {
-    if (this.adopting) return;
-    this.adopting = true;
+  private async adopt(sug: Suggestion): Promise<boolean | void> {
     const store = this.store.value;
     try {
       const album = suggestionAlbum(store.state.albums, this.sugAlbum) ?? (await this.albumFromAll());
-      await this.adoptParts(
+      await adoptParts(
+        store,
         album.id,
         sug.lanes.map((l) => l.deviceId),
         true,
       );
     } catch {
       store.toast(t("sched.toast.saveFailed"), { tone: "red" });
-    } finally {
-      this.adopting = false;
+      return false;
     }
-  }
-
-  /**
-   * Stores one schedule per frame, then the night. Every frame is tried; the night waits until a schedule stands, so a
-   * full failure leaves the suggestion on the page. What failed is named, with a retry of just that.
-   */
-  private async adoptParts(albumId: string, deviceIds: string[], withNight: boolean): Promise<void> {
-    const store = this.store.value;
-    const failed: string[] = [];
-    for (const id of deviceIds) {
-      try {
-        await store.actions.upsertRotation(suggestedRotation(albumId, id));
-      } catch {
-        failed.push(id);
-      }
-    }
-    const noneSaved = deviceIds.length > 0 && failed.length === deviceIds.length;
-    let nightFailed = withNight && noneSaved;
-    if (withNight && !noneSaved) {
-      try {
-        await store.actions.upsertSleepPlan(suggestedPlan());
-      } catch {
-        nightFailed = true;
-      }
-    }
-    if (failed.length === 0 && !nightFailed) {
-      store.toast(t("sched.toast.created"), { tone: "green" });
-      return;
-    }
-    const text = noneSaved
-      ? t("sched.toast.adoptFailed")
-      : [failed.length ? t("sched.toast.adoptFrames", { frames: joinNames(failed.map((id) => store.frameName(id))) }) : "", nightFailed ? t("sched.toast.adoptNight") : ""].filter(Boolean).join(" ");
-    store.toast(text, { tone: "red", action: { label: t("action.retry"), run: () => void this.adoptParts(albumId, failed, nightFailed) } });
   }
 
   /**
@@ -558,7 +537,7 @@ export class AfViewSchedules extends AfElement {
   /** "Heute ist kein Wechsel mehr geplant. Der nächste kommt morgen um 7:00 auf Sofa.", or "" while a change is still due today. */
   private noMoreToday(now: Date): string {
     const s = this.store.value;
-    const next = nextChanges(s.state.rotations, s.state.places, s.state.sleep, now);
+    const next = nextChanges(s.state, now);
     if (!next || dayDistance(next.at, now) < 1) return "";
     const frames = joinNames([...new Set(next.groups.flatMap((g) => g.deviceIds))].map((id) => s.frameName(id)));
     return t("sched.agenda.none", { when: whenPhrase(next.at, now), frames });
@@ -573,16 +552,19 @@ export class AfViewSchedules extends AfElement {
   private fact(): string {
     const s = this.store.value;
     const now = new Date(this.tick);
-    const next = nextChanges(s.state.rotations, s.state.places, s.state.sleep, now);
+    const next = nextChanges(s.state, now);
     if (!next) return "";
     const who = next.groups.map((g) => nextWho(g, joinNames(g.deviceIds.map((id) => s.frameName(id))), this.album(g.albumId)?.name)).join(", ");
-    return t("sched.sleep.next", { time: timeLabel(next.at, now), who });
+    return nextLine(next.at, now, who);
   }
 
   private renderEditor(): TemplateResult {
     const s = this.store.value;
     const id = this.editorId;
-    const open = !!id && s.state.isAdmin && (id === "new" || s.state.rotations.some((r) => r.id === id));
+    const editor = this.renderRoot.querySelector<AfScheduleEditor>("af-schedule-editor");
+    // deleted elsewhere while its editor is open: the sheet stays with what was typed and says so
+    const gone = !!editor?.open && editor.rotation?.id === id && !s.state.rotations.some((r) => r.id === id);
+    const open = !!id && s.state.isAdmin && (id === "new" || gone || s.state.rotations.some((r) => r.id === id));
     const rotation = id && id !== "new" ? (s.state.rotations.find((r) => r.id === id) ?? this.lastRotation) : id === "new" ? null : this.lastRotation;
     const deps: EditorDeps = {
       ...editorServices(s, id === "new" ? null : id),
@@ -593,6 +575,7 @@ export class AfViewSchedules extends AfElement {
     const frame = id === "new" ? this.route?.query.frame : undefined;
     return html`<af-schedule-editor
       ?open=${open}
+      ?gone=${gone}
       .rotation=${open && id === "new" ? null : rotation}
       .target=${frame && s.frame(frame) ? { type: "frame", id: frame } : null}
       .frames=${s.state.frames}

@@ -2,7 +2,7 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import type { InsightsState } from "../../api/contract";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { formatClock, formatNumber, t } from "../../i18n";
 import { AfElement } from "../../styles/base";
 import { formStyles } from "../schedules/editor-form-styles";
@@ -72,19 +72,31 @@ export class AfPictureReader extends AfElement {
   @state() private busy = false;
   @state() private error = "";
 
-  private async configure(entityId: string | null): Promise<void> {
+  private async configure(entityId: string | null): Promise<boolean | void> {
     this.busy = true;
     this.error = "";
     try {
       await this.store.value.actions.configureInsights(entityId);
       this.asking = "";
     } catch (err) {
-      this.error = errorMessage(err);
+      this.error = errorReason(err);
     }
     this.busy = false;
     await this.updateComplete;
     // the buttons of the question are gone, the switch stands for the answer
-    if (!this.asking) this.renderRoot.querySelector("af-switch")?.shadowRoot?.querySelector("button")?.focus();
+    if (this.error) return false;
+    if (!this.asking) this.focusSwitch();
+  }
+
+  private focusSwitch(): void {
+    this.renderRoot.querySelector("af-switch")?.shadowRoot?.querySelector("button")?.focus();
+  }
+
+  /** A no: nothing is sent, and the focus does not fall out of the sheet with the button that had it. */
+  private async dismiss(): Promise<void> {
+    this.asking = "";
+    await this.updateComplete;
+    this.focusSwitch();
   }
 
   private toggle(on: boolean): void {
@@ -98,8 +110,11 @@ export class AfPictureReader extends AfElement {
   }
 
   private renderWho(s: InsightsState, chosen: string): TemplateResult | typeof nothing {
-    if (s.candidates.length < 2 && s.candidates.some((c) => c.entity_id === chosen)) return nothing;
-    const known = s.candidates.some((c) => c.entity_id === chosen) ? s.candidates : [{ entity_id: chosen, name: s.entity_name ?? chosen }, ...s.candidates];
+    const listed = (id: string): boolean => s.candidates.some((c) => c.entity_id === id);
+    // the one that runs stays a choice while another is asked about, also when it is gone from Home Assistant
+    const extra = [...new Set([chosen, s.entity_id ?? chosen])].filter((id) => !listed(id));
+    const known = [...extra.map((id) => ({ entity_id: id, name: id === s.entity_id ? receiver(s) : id })), ...s.candidates];
+    if (known.length < 2 && listed(chosen)) return nothing;
     return html`<af-filter-select
       label=${t("read.who")}
       .options=${known.map((c) => ({ id: c.entity_id, label: c.name }))}
@@ -110,14 +125,11 @@ export class AfPictureReader extends AfElement {
 
   private renderAsk(s: InsightsState): TemplateResult {
     const name = s.candidates.find((c) => c.entity_id === this.asking)?.name ?? "";
-    return html`<div class="detail" role="group" aria-label=${t("read.switch")}>
-      ${this.renderWho(s, this.asking)}
-      <p class="ask" aria-live="polite">${t("read.ask", { name })}</p>
+    return html`<p class="ask" aria-live="polite">${t("read.ask", { name })}</p>
       <div class="actions">
-        <af-button class="agree" ?loading=${this.busy} @click=${() => void this.configure(this.asking)}>${t("read.agree")}</af-button>
-        <af-button class="no" variant="quiet" ?disabled=${this.busy} @click=${() => (this.asking = "")}>${t("action.cancel")}</af-button>
-      </div>
-    </div>`;
+        <af-button class="agree" ?loading=${this.busy} .action=${() => this.configure(this.asking)}>${t("read.agree")}</af-button>
+        <af-button class="no" variant="quiet" ?disabled=${this.busy} @click=${() => void this.dismiss()}>${t("action.cancel")}</af-button>
+      </div>`;
   }
 
   private renderRunning(s: InsightsState): TemplateResult {
@@ -125,10 +137,14 @@ export class AfPictureReader extends AfElement {
     const failed = s.failed > 0 ? t("read.failedPictures", { n: s.failed, failed: formatNumber(s.failed) }) : "";
     const words = [progressWords(s), failed].filter(Boolean).join(" ");
     const open = s.total > 0 && s.state !== "done";
-    return html`<div class="detail">
-      ${this.renderWho(s, s.entity_id ?? "")}
-      <p>${t("read.sent", { name: receiver(s) })}</p>
-      ${open ? html`<af-progress-line text=${progress(s)} .value=${s.read / s.total}></af-progress-line>` : nothing} ${words ? html`<p class="state" role="status">${words}</p>` : nothing}
+    return html`<p>${t("read.sent", { name: receiver(s) })}</p>
+      ${open ? html`<af-progress-line text=${progress(s)} .value=${s.read / s.total}></af-progress-line>` : nothing} ${words ? html`<p class="state" role="status">${words}</p>` : nothing}`;
+  }
+
+  /** The question and the running reader share one block, so the choice of the AI is one element through both and keeps its focus. */
+  private renderDetail(s: InsightsState): TemplateResult {
+    return html`<div class="detail" role=${this.asking ? "group" : nothing} aria-label=${this.asking ? t("read.switch") : nothing}>
+      ${this.renderWho(s, this.asking || (s.entity_id ?? ""))} ${this.asking ? this.renderAsk(s) : this.renderRunning(s)}
     </div>`;
   }
 
@@ -153,7 +169,7 @@ export class AfPictureReader extends AfElement {
           ?busy=${this.busy}
           @af-change=${(e: CustomEvent<boolean>) => this.toggle(e.detail)}
         ></af-switch>
-        ${this.asking ? this.renderAsk(s) : on ? this.renderRunning(s) : nothing}
+        ${this.asking || on ? this.renderDetail(s) : nothing}
       </div>
       ${this.error ? html`<p class="helper err" role="alert">${t("read.failed", { reason: this.error })}</p>` : nothing}
     </fieldset>`;

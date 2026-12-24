@@ -5,6 +5,7 @@ import "../../components/af-list-item";
 import { frameRef, houseOf } from "../../data/house";
 import { currentLanguage, t } from "../../i18n";
 import { joinNames } from "./describe";
+import { slideshowTitle } from "./editor-source";
 import { sharedWith } from "./logic";
 import "./strings";
 
@@ -28,7 +29,7 @@ function renderShared(v: TargetsView): TemplateResult | typeof nothing {
   if (!shared.length) return nothing;
   const ids = [...new Set(shared.flatMap((s) => s.deviceIds))];
   const frames = joinNames(ids.map((id) => v.frames.find((f) => f.info.device_id === id)?.info.name ?? id));
-  const names = joinNames(shared.map((s) => t("sched.ed.sharedName", { name: s.rotation.name || v.albums.find((a) => a.id === s.rotation.album_id)?.name || t("sched.row.noAlbum") })));
+  const names = joinNames(shared.map((s) => t("sched.ed.sharedName", { name: slideshowTitle(s.rotation, v.albums) || t("sched.row.noAlbum") })));
   return html`<div class="helper shared">${t("sched.ed.shared", { n: ids.length, frames, names })}</div>`;
 }
 

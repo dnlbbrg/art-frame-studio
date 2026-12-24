@@ -14,6 +14,7 @@ import pytest
 
 from custom_components.artframe_studio.api.app_frame import FrameStorage
 from custom_components.artframe_studio.api.errors import ApiUnavailableError
+from custom_components.artframe_studio.const import PRIORITY_SCHEDULE
 from custom_components.artframe_studio.delivery_arrival import (
     OFFLINE_WAKE_AGAIN_AFTER,
     OFFLINE_WAKES,
@@ -22,6 +23,7 @@ from custom_components.artframe_studio.models import DeliveryPhase
 
 from .delivery_support import Env, delivery_fast_sleep  # noqa: F401
 from .eviction_support import eviction_env, not_shown, send_one  # noqa: F401
+from .test_delivery_resend import passes_over
 
 
 async def _offline(env: Env, *, hears: bool = False) -> None:
@@ -192,3 +194,35 @@ async def test_a_full_frame_that_drops_out_only_waits(make: Any) -> None:
     await _offline(env)
     assert not await env.queue._arrived(done)
     assert env.queue._why_unproven(done) == "waiting"
+
+
+@pytest.mark.parametrize("asleep", [True, False])
+async def test_an_offline_frame_gets_a_second_upload_and_its_wakes(make: Any, asleep: bool) -> None:
+    """Issue #11: without a selection it was never woken, and never sent the picture again."""
+    env = await make(1, 3)
+    env.frame.online = False
+    env.frame.hears_offline = asleep
+    others = {e["id"] for e in env.frame.album}
+    passes_over(env, 1)
+    done = await send_one(env)
+    assert env.frame.upload_calls == 2
+    assert env.queue.arrivals()[-1]["resent"] is True
+    assert env.queue.arrivals()[-1]["offline_wakes"] == 1
+    if asleep:
+        assert done.phase is DeliveryPhase.SHOWN
+    else:
+        not_shown(done, "waiting")
+    # Only its own entry left the album, and the frame was not asked to let go of any picture.
+    assert others <= {e["id"] for e in env.frame.album}
+    assert env.frame.released == []
+
+
+async def test_a_slideshow_sends_once_to_an_offline_frame(make: Any) -> None:
+    """The next picture follows anyway, and a frame that is gone would double every upload."""
+    env = await make(1, 3)
+    env.frame.online = False
+    passes_over(env, 99)
+    sent = await env.send(1, priority=PRIORITY_SCHEDULE)
+    await env.settle()
+    not_shown(env.get(sent), "landed")
+    assert env.frame.upload_calls == 1

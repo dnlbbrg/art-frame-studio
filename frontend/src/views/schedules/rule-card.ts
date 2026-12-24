@@ -126,7 +126,7 @@ export class AfRuleCard extends AfElement {
     const first = this.keys()[0];
     if (first) return html`<span class="meta-err">${problemText(first)}</span>`;
     const f = this.facts();
-    if (!f) return this.loading ? html`<af-skeleton line></af-skeleton>` : nothing;
+    if (!f) return nothing;
     if (f.next?.now) return html`${t("rule.runningMeta", { end: runningUntil(f.next, this.today) })}`;
     if (f.ended) return html`${t("rule.endedMeta")}`;
     return f.next ? html`${t("rule.nextMeta", { when: occurrenceWords(f.next, this.today) })}` : nothing;
@@ -355,7 +355,9 @@ export class AfRuleCard extends AfElement {
         }}
       >
         ${sentence}
-        <span slot="meta">${this.meta()}</span>
+        <span slot="meta"
+          ><af-skeleton-gate ?loading=${this.loading && !this.keys()[0] && !this.facts()}>${this.meta()}<af-skeleton slot="skeleton" line></af-skeleton></af-skeleton-gate
+        ></span>
         ${own ? html`<span slot="meta">${t("rule.albumMeta", { album: this.albumName() })}</span>` : nothing} ${this.expanded ? this.renderDetail() : nothing}
       </af-list-item>
     </div>`;

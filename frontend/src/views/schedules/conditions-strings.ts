@@ -47,7 +47,8 @@ const CONDITION_STRINGS: Record<string, [de: string, en: string]> = {
   "cond.block.broken": ["Eine Bedingung fehlt in Home Assistant.", "A condition is missing in Home Assistant."],
   "cond.block.incomplete": ["Eine Bedingung ist noch nicht ausgefüllt.", "A condition is not filled in yet."],
   "cond.block.presence": ["Für Zu Hause braucht Home Assistant mindestens eine Person.", "Home needs at least one person in Home Assistant."],
-  "cond.sleepFirst": ["Ruhezeiten gehen vor: {names} halten {frames} an.", "Sleep times come first: {names} stop {frames}."],
+  "cond.sleepFirst.one": ["Ruhezeiten gehen vor: {names} hält {frames} an.", "Sleep times come first: {names} stops {frames}."],
+  "cond.sleepFirst.other": ["Ruhezeiten gehen vor: {names} halten {frames} an.", "Sleep times come first: {names} stop {frames}."],
   "cond.sleepLink": ["Ruhezeiten ansehen", "View sleep times"],
   "often.legend": ["Wie oft?", "How often?"],
   "often.15": ["Alle 15 Minuten", "Every 15 minutes"],
@@ -98,6 +99,9 @@ const CONDITION_STRINGS: Record<string, [de: string, en: string]> = {
   "leave.text": ["Deine Änderungen an dieser Diashow gehen verloren.", "Your changes to this slideshow will be lost."],
   "leave.discard": ["Verwerfen", "Discard"],
   "leave.keep": ["Weiter bearbeiten", "Keep editing"],
+  "elsewhere.gone": ["Diese Diashow wurde woanders gelöscht. Deine Eingaben sind noch hier.", "This slideshow was deleted elsewhere. Your entries are still here."],
+  "elsewhere.off": ["Diese Diashow wurde inzwischen ausgeschaltet. Sie bleibt aus.", "This slideshow was switched off meanwhile. It stays off."],
+  "elsewhere.create": ["Neu anlegen", "Create again"],
 };
 
 for (const [key, [de, en]] of Object.entries(CONDITION_STRINGS)) {

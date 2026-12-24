@@ -6,7 +6,7 @@ import { ContextProvider } from "@lit/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { AfEmpty, AfInlineError } from "../src/components/af-empty";
 import { AfNotice } from "../src/components/af-notice";
-import { AfSwitch } from "../src/components/af-fields";
+import { AfSwitch } from "../src/components/af-switch";
 import { AfDock } from "../src/components/af-dock";
 import { AfBottomNav } from "../src/components/af-bottom-nav";
 import { AfToolItem } from "../src/components/af-tool-item";

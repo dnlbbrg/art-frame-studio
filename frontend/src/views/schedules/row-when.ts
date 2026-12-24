@@ -4,12 +4,13 @@
  */
 import type { Rotation, RotationCondition, RotationStatus } from "../../api/contract";
 import type { Store } from "../../data/store";
-import { dateFormat, dateLocale, t } from "../../i18n";
+import { t } from "../../i18n";
 import { entityParts, type ConditionNames } from "./conditions-logic";
 import { whenPhrase } from "./describe";
 import { targetFrameIds } from "./logic";
-import { awayHold, reaches, sleepMode } from "./sleep-logic";
+import { awayHold, reaches, returnDate, sleepMode } from "./sleep-logic";
 import { nextChangeFor } from "./sleep-next";
+import "../frames/shows-strings";
 import "./rules-strings";
 import "./sleep-strings";
 import "./strings";
@@ -22,7 +23,7 @@ export interface WhenContext {
 }
 
 /** Why the slideshow does not change the picture now, or "next" when it does and the next change is known. */
-export type WhenKind = "off" | "ended" | "never" | "spent" | "away" | "hold" | "nobody" | "broken" | "waits" | "next" | "none";
+export type WhenKind = "static" | "off" | "ended" | "never" | "spent" | "away" | "hold" | "nobody" | "broken" | "waits" | "next" | "none";
 
 const paused = (kind: WhenKind, text: string): { text: string; cls: string; kind: WhenKind } => ({ text, cls: "paused", kind });
 
@@ -38,14 +39,17 @@ export function brokenConditions(status: RotationStatus | undefined, r: Pick<Rot
 }
 
 /**
- * The right column of a row, never blank, first match wins: off, over, "Nie" for a slideshow the sleep plans leave no
+ * The right column of a row, never blank, first match wins: "Aus" (no slideshow), paused, over, "Nie" for a slideshow the sleep plans leave no
  * minute, a used up budget (until midnight), away, an open hold, nobody home, a missing condition, a condition that does
- * not hold yet, else the next change. A used-up budget pauses every active slideshow until midnight. `onlyFrame` asks
- * for one frame of a wall (the frame page), else for every frame the slideshow reaches (the list).
+ * not hold yet, the next change, else that none is planned (no picture to show, fewer than two on the frame). A used-up
+ * budget pauses every active slideshow until midnight. `onlyFrame` asks for one frame of a wall (the frame page), else
+ * for every frame the slideshow reaches (the list).
  */
 export function rowWhen(ctx: WhenContext, r: Rotation, onlyFrame?: string): { text: string; cls: string; kind: WhenKind } {
   const s = ctx.store;
   const { now } = ctx;
+  // a slideshow that is off never runs, whatever its switch says
+  if (r.mode === "static") return paused("static", t("shows.mode.static"));
   if (!r.enabled) return paused("off", t("sched.row.off"));
   if (r.ended) return paused("ended", t("row.ended"));
   const sleep = s.state.sleep;
@@ -54,7 +58,7 @@ export function rowWhen(ctx: WhenContext, r: Rotation, onlyFrame?: string): { te
   if (s.budgetExhausted()) return { text: t("sched.row.spent"), cls: "spent", kind: "spent" };
   const away = awayHold(sleep, now);
   if (sleepMode(sleep, now) === "away" && away && ids.some((id) => reaches(away, id, s.state.places))) {
-    return paused("away", t("sched.sleep.planFrom", { time: dateFormat(dateLocale(), { day: "numeric", month: "long" }).format(new Date(away.until ?? now)) }));
+    return paused("away", t("sched.sleep.planFrom", { time: returnDate(away) }));
   }
   if (sleep.holds.some((h) => h.source !== "away" && (h.until === null || Date.parse(h.until) > now.getTime()) && ids.some((id) => reaches(h, id, s.state.places)))) {
     return paused("hold", t("sched.sleep.afterWake"));
@@ -65,8 +69,8 @@ export function rowWhen(ctx: WhenContext, r: Rotation, onlyFrame?: string): { te
   const waiting = status?.conditions.find((c) => !c.holds);
   if (waiting) return paused("waits", waitText(r.conditions?.[waiting.index], ctx.names));
   const next = ids
-    .map((id) => nextChangeFor(r, id, now, sleep.plans, s.state.places))
+    .map((id) => nextChangeFor(r, id, now, s.state))
     .filter((n) => n !== null)
     .sort((a, b) => a.at.getTime() - b.at.getTime())[0];
-  return next ? { text: t("row.next", { when: whenPhrase(next.at, now) }), cls: "", kind: "next" } : paused("none", t("sched.row.off"));
+  return next ? { text: t("row.next", { when: whenPhrase(next.at, now) }), cls: "", kind: "next" } : paused("none", t("row.none"));
 }

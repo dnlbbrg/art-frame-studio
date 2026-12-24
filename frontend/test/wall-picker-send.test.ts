@@ -70,7 +70,6 @@ describe("wall send without a chosen frame", () => {
     expect(dialog.open).toBe(true);
     expect(dialog.images.map((i) => i.id)).toEqual([tile.image.id]);
     // nothing is chosen yet and nothing floats over the dialog: the frames are listed in it
-    expect(dialog.shadowRoot?.querySelector("af-frame-targets")).toBeNull();
     expect(dialog.shadowRoot?.querySelectorAll("af-list-item[checkable]").length).toBeGreaterThan(1);
 
     dialog.dispatchEvent(new CustomEvent("lib-close"));

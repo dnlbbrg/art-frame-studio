@@ -23,8 +23,8 @@ export class AfIconButton extends AfElement {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: var(--af-control-h);
-        height: var(--af-control-h);
+        width: var(--af-icon-button-w, var(--af-control-h));
+        height: var(--af-icon-button-h, var(--af-control-h));
         padding: 0;
         border: 0;
         border-radius: var(--af-control-radius, var(--af-radius-sm));
@@ -35,16 +35,16 @@ export class AfIconButton extends AfElement {
         transition: var(--af-state-transition);
       }
       :host([size="sm"]) button {
-        width: var(--af-control-h-sm);
-        height: var(--af-control-h-sm);
+        width: var(--af-icon-button-w, var(--af-control-h-sm));
+        height: var(--af-icon-button-h, var(--af-control-h-sm));
       }
       button::after {
         /* keeps a 44 px hit area on touch pointers */
         content: "";
         position: absolute;
         inset: 50% auto auto 50%;
-        width: max(100%, var(--af-target-min));
-        height: max(100%, var(--af-target-min));
+        width: max(100%, var(--af-icon-button-hit, var(--af-target-min)));
+        height: max(100%, var(--af-icon-button-hit, var(--af-target-min)));
         transform: translate(-50%, -50%);
       }
       af-icon {

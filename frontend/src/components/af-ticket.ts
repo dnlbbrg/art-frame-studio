@@ -3,7 +3,7 @@ import { property, state } from "lit/decorators.js";
 import { customElement } from "../define";
 import { FINAL_PHASES, type DeliveryEntry } from "../api/contract";
 import { canCancel, deliveryLabel, elapsedSeconds, expectedMaxS, formatSpan, isStuck, isSuperseded, phaseText, waitsForWake } from "../data/delivery";
-import { RECEIPT_MS, StoreController } from "../data/store";
+import { RECEIPT_MS, StoreController, errorReason } from "../data/store";
 import { TickController } from "../data/ticker";
 import { formatClock, formatNumber, t } from "../i18n";
 import { AfElement, baseStyles, emit, swatchStyles } from "../styles/base";
@@ -288,7 +288,7 @@ export class AfTicket extends AfElement {
     try {
       await fn();
     } catch (err) {
-      this.store.value.toast(err instanceof Error ? err.message : String(err), { tone: "red" });
+      this.store.value.toast(errorReason(err), { tone: "red" });
     } finally {
       this.busy = false;
       this.requestUpdate();

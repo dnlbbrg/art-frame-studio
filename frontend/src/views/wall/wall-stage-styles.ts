@@ -238,6 +238,15 @@ export const wallStageStyles = css`
     --af-control-radius: 0;
     --af-focus-offset: calc(-1 * var(--af-space-0));
     --af-focus-ring: none;
+    /* the chips stand side by side: a hit area reaching past one would take a press from its neighbour */
+    --af-icon-button-hit: 0px;
+  }
+  /* on touch the chips are 44 px themselves: the cluster clips its corners, and with them any larger hit area */
+  @media (pointer: coarse) {
+    .chips af-icon-button {
+      --af-icon-button-w: var(--af-target-min);
+      --af-icon-button-h: var(--af-target-min);
+    }
   }
   .chips.below {
     bottom: auto;

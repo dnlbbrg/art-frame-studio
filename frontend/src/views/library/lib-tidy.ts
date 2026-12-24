@@ -3,7 +3,7 @@ import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import type { TidyGroup, TidyStatus } from "../../api/contract";
 import { SizeController } from "../../data/layout";
-import { StoreController, type Store } from "../../data/store";
+import { StoreController, type Store, errorReason } from "../../data/store";
 import { formatNumber, t } from "../../i18n";
 import { formatBytes } from "../schedules/logic";
 import { AfElement, baseStyles, emit } from "../../styles/base";
@@ -15,7 +15,10 @@ import "../../components/af-notice";
 import "../../components/af-progress-line";
 import "../../components/af-sheet";
 import "./tidy-strings";
+import { focusButton } from "../../styles/focus";
+import type { LibGrid } from "./lib-grid";
 import { dupeStyles, renderDupeGroup } from "./lib-dupes";
+import { tidySheetStyles } from "./lib-tidy-styles";
 import {
   actionLabel,
   announceKey,
@@ -38,7 +41,7 @@ async function tidyCall(store: Store, action: "status" | "check" | "apply" | "st
     await store.actions.tidy(action);
     return true;
   } catch (err) {
-    store.toast(t("tidy.error.call", { reason: err instanceof Error ? err.message : String(err) }), { tone: "red" });
+    store.toast(t("tidy.error.call", { reason: errorReason(err) }), { tone: "red" });
     return false;
   }
 }
@@ -64,6 +67,10 @@ export class LibTidyNotices extends AfElement {
       }
       .line.covered {
         display: none;
+      }
+      /* a title or file name without a space breaks instead of widening the page */
+      .line {
+        overflow-wrap: anywhere;
       }
     `,
   ];
@@ -99,8 +106,19 @@ export class LibTidyNotices extends AfElement {
   private act(action: NoticeAction): void {
     const status = this.store.value.state.tidy;
     if (action === "resume") void tidyCall(this.store.value, "apply");
-    else if (action === "dismiss" && status?.finished_at) this.markSeen(status.finished_at);
+    else if (action === "dismiss" && status?.finished_at) void this.dismiss(status.finished_at);
     else this.sheetOpen = true;
+  }
+
+  /** The notice goes with its button: the focus moves on to the next notice, else to the grid. */
+  private async dismiss(finishedAt: string): Promise<void> {
+    const held = this.shadowRoot?.activeElement;
+    this.markSeen(finishedAt);
+    await this.updateComplete;
+    if (!held || held.isConnected) return;
+    const next = this.renderRoot.querySelector<HTMLElement>("af-notice af-button");
+    if (next) focusButton(next);
+    else (this.getRootNode() as ParentNode).querySelector<LibGrid>(".main:not([inert]) lib-grid")?.focusStop();
   }
 
   private nearNotice(): TemplateResult | typeof nothing {
@@ -144,57 +162,7 @@ export class LibTidyNotices extends AfElement {
 /** The sheet "Bibliothek aufräumen": the check, the preview, the run, and what it did. Closing it never stops a run. */
 @customElement("lib-tidy-layer")
 export class LibTidyLayer extends AfElement {
-  static override styles = [
-    baseStyles,
-    dupeStyles,
-    css`
-      /* the sheet's own body is inset once: this one adds no padding, so the text stands on the heading's edge */
-      .body {
-        display: flex;
-        flex-direction: column;
-        gap: var(--af-space-8);
-      }
-      .lead,
-      .plain,
-      .detail {
-        margin: 0;
-        font: var(--af-type-body);
-        color: var(--af-text-2);
-      }
-      h3 {
-        margin: 0 0 var(--af-space-1);
-        font: var(--af-type-subhead);
-        color: var(--af-text);
-      }
-      .section p {
-        margin: 0 0 var(--af-space-2);
-        font: var(--af-type-body);
-      }
-      .titles {
-        display: flex;
-        flex-direction: column;
-        gap: var(--af-space-1);
-        margin: var(--af-space-2) 0;
-        padding: 0;
-        list-style: none;
-      }
-      .titles li {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--af-space-1);
-        font: var(--af-type-body);
-        color: var(--af-text);
-      }
-      .titles .before {
-        color: var(--af-text-2);
-      }
-      .titles af-icon {
-        flex: none;
-        color: var(--af-text-3);
-      }
-    `,
-  ];
+  static override styles = [baseStyles, dupeStyles, tidySheetStyles];
 
   @property({ type: Boolean, reflect: true }) open = false;
   /** What the hidden live region says now: the phase, then every full quarter of it. */
@@ -248,7 +216,7 @@ export class LibTidyLayer extends AfElement {
       for (const other of group.others) await store.actions.keepApart(group.keeper.id, other.id);
       await tidyCall(store, "status");
     } catch (err) {
-      store.toast(t("tidy.error.call", { reason: err instanceof Error ? err.message : String(err) }), { tone: "red" });
+      store.toast(t("tidy.error.call", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -300,7 +268,7 @@ export class LibTidyLayer extends AfElement {
         <h3>${t("tidy.plan.groupsHeading")}</h3>
         ${
           figures.n > 0
-            ? html`<p>${t("tidy.plan.groups", { n: figures.n, merged: figures.merged })}</p>
+            ? html`<p>${t("tidy.plan.groups", { n: figures.n, copies: t("tidy.plan.copies", { n: figures.merged }) })}</p>
                 ${groups.map((group) => {
                   const label = t("tidy.group.label", { keeper: group.keeper.title || t("common.untitled"), n: group.others.length });
                   const actions = html`<af-button size="sm" variant="link" data-action="keep-apart" aria-label=${`${label} ${t("tidy.plan.keepApart")}`} @click=${() => void this.keepApart(group)}

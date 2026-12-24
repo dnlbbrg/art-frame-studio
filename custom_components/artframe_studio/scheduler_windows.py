@@ -60,6 +60,18 @@ class DeliveryQueueLike(Protocol):
         """Return when a running temporary show ends and the image it restores."""
         ...
 
+    def show_until(self) -> datetime | None:
+        """Return when the running temporary show ends, also one without a way back."""
+        ...
+
+    def show_starting(self) -> bool:
+        """Return True while a temporary show is on its way and nothing says yet what comes back."""
+        ...
+
+    async def restore_to(self, image_id: str, fit: str) -> bool:
+        """Let a running temporary show give way to this picture; False without a running show."""
+        ...
+
 
 class AlbumSource(Protocol):
     """The part of Library the scheduler uses."""
@@ -83,9 +95,9 @@ def _minutes(value: str) -> int:
         hours, minutes = value.split(":")
         total = int(hours) * 60 + int(minutes)
     except ValueError:
-        raise ServiceValidationError(f"Invalid time {value!r}, expected HH:MM") from None
+        raise _refuse("invalid_sleep_plan") from None
     if not 0 <= total < 24 * 60 or not 0 <= int(minutes) < 60:
-        raise ServiceValidationError(f"Invalid time {value!r}, expected HH:MM")
+        raise _refuse("invalid_sleep_plan")
     return total
 
 

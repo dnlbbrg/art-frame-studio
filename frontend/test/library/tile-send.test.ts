@@ -9,6 +9,7 @@ import { Store, storeContext } from "../../src/data/store";
 import { setLanguage } from "../../src/i18n";
 import { parseRoute } from "../../src/nav";
 import "../../src/views/library/strings";
+import { PanelError } from "../../src/data/transport";
 
 beforeAll(async () => {
   globalThis.ResizeObserver ??= class {
@@ -80,7 +81,7 @@ describe("library view: sending one picture", () => {
 
   it("says a failed direct send in a toast", async () => {
     const { view, grid, first, send, toast } = await mount("tileSendOne");
-    send.mockRejectedValueOnce(new Error("kaputt"));
+    send.mockRejectedValueOnce(new PanelError("kaputt", "x"));
     grid.dispatchEvent(new CustomEvent("lib-send", { detail: [first.id], bubbles: true, composed: true }));
     await settle(view);
     expect(toast).toHaveBeenCalledWith("Senden fehlgeschlagen: kaputt", { tone: "red" });

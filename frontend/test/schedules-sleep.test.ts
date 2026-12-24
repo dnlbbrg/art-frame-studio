@@ -70,7 +70,7 @@ describe("sleep section", () => {
     await settle(editor);
     const labels = qa(editor, "af-button").map((b) => b.textContent!.trim());
     expect(labels).toContain("Abbrechen");
-    expect(labels).not.toContain("Ruhezeit löschen");
+    expect(qa(editor, "af-hold-button")).toHaveLength(0);
     expect(qa(section, "af-sleep-plan-row")).toHaveLength(rows);
     host.remove();
   });
@@ -82,7 +82,7 @@ describe("sleep section", () => {
     const editor = q<LitElement>(section, "af-sleep-editor")!;
     await settle(editor);
     const labels = qa(editor, "af-button").map((b) => b.textContent!.trim());
-    expect(labels).toContain("Ruhezeit löschen");
+    expect(qa(editor, "af-hold-button").map((b) => b.textContent!.trim())).toEqual(["Ruhezeit löschen"]);
     expect(labels).not.toContain("Abbrechen");
     host.remove();
   });
@@ -135,7 +135,7 @@ describe("sleep section", () => {
     const shorten = qa<HTMLElement>(editor, "af-button").find((b) => /kürzen/.test(b.textContent!));
     expect(shorten).toBeDefined();
     expect(shorten!.closest("[slot=footer]")).toBeNull();
-    expect(qa(editor, "af-button[slot=footer]").map((b) => b.textContent!.trim())).toEqual(["Fertig"]);
+    expect(qa(editor, "[slot=footer] af-button").map((b) => b.textContent!.trim())).toEqual(["Fertig"]);
     host.remove();
   });
 
@@ -336,7 +336,7 @@ describe("the Als Nächstes line of the page header", () => {
       enabled: true,
     });
     const sleep = { plans: [], holds: [], frames: [] } as unknown as SleepState;
-    const next = nextChanges([rotation("a", "f1"), rotation("b", "f2"), rotation("c", "f2")], [], sleep, new Date(2026, 11, 10, 12, 30));
+    const next = nextChanges({ frames: [], rotations: [rotation("a", "f1"), rotation("b", "f2"), rotation("c", "f2")], places: [], sleep, rotationStatus: {} }, new Date(2026, 11, 10, 12, 30));
     expect(next!.groups.map((g) => g.deviceIds)).toEqual([["f1", "f2"]]);
   });
 
@@ -357,15 +357,11 @@ describe("the Als Nächstes line of the page header", () => {
     };
     const sleep = { plans: [], holds: [], frames: [] } as unknown as SleepState;
     const now = new Date(2026, 11, 10, 12, 30);
-    const next = nextChanges(
-      [
-        { ...base, id: "a", source: "library" },
-        { ...base, id: "b", target_id: "f2", source: "frame" },
-      ],
-      [],
-      sleep,
-      now,
-    );
+    const rotations: Rotation[] = [
+      { ...base, id: "a", source: "library" },
+      { ...base, id: "b", target_id: "f2", source: "frame" },
+    ];
+    const next = nextChanges({ frames: [], rotations, places: [], sleep, rotationStatus: {} }, now);
     expect(next!.groups.map((g) => [g.source, g.deviceIds])).toEqual([
       ["library", ["f1"]],
       ["frame", ["f2"]],

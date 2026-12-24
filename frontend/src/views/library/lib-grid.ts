@@ -1,3 +1,4 @@
+import { findScroller } from "./scope-scroll";
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, query, state } from "lit/decorators.js";
 import { customElement } from "../../define";
@@ -42,9 +43,10 @@ import { fitSendButtons } from "./send-fit";
 import { changesNoTitle, fitTitles } from "./fit-title";
 import { beginDrag, pictureOf, rectOf, type DragSession, type DropHit } from "../../components/af-drag-ghost";
 import { problemText } from "../../data/upload-errors";
-import { canRetry, canSendToLibrary, type UploadJob } from "./uploads";
+import type { UploadJob } from "./uploads";
 import { libGridStyles } from "./lib-grid-styles";
 import { libGridStylesPart2 } from "./lib-grid-styles-part2";
+import { failActions, fileLabel, fitFailButtons, focusEmptyAction, renderedKey } from "./lib-grid-job";
 
 export type GridItem = { kind: "image"; key: string; image: ImageEntry } | { kind: "job"; key: string; job: UploadJob };
 
@@ -71,6 +73,8 @@ const MOVE_SLOP = 8;
 
 /** Long side of the mini frame in an on-frame chip, px. */
 const BADGE_PX = 16;
+/** Below this width a protected tile has no room for send, editor and menu side by side: send stays in the menu. */
+const TIGHT_CELL = 132;
 /** Skeleton cells shown at the end of the list while the next page loads. */
 const PLACEHOLDERS_MORE = 4;
 
@@ -193,8 +197,14 @@ export class LibGrid extends AfElement {
       if (this.scroller) this.onScroll();
     }
     if (changed.has("highlight") && this.highlight) this.scrollToId(this.highlight);
+    if (changed.has("items") && this.refocus !== null) {
+      const { keys, still } = this.refocus;
+      this.focusStop(still ? renderedKey(this.renderRoot, keys) : (keys.find((key) => this.items.some((i) => i.key === key)) ?? ""), still);
+      this.refocus = null;
+    }
     if (!changesNoTitle(changed)) fitTitles(this.renderRoot);
     fitSendButtons(this.renderRoot, this.sendFit);
+    fitFailButtons(this.renderRoot, this.takeIcons);
     this.syncTiles();
   }
 
@@ -262,7 +272,8 @@ export class LibGrid extends AfElement {
     if (i >= 0) this.scrollToIndex(i);
   }
 
-  scrollToIndex(index: number): void {
+  /** `partly`: a tile that itself shows in part (not only its margin or caption) is left where it is. */
+  scrollToIndex(index: number, partly = false): void {
     const s = this.scroller;
     const surface = this.surface;
     if (!s || !surface) return;
@@ -273,6 +284,7 @@ export class LibGrid extends AfElement {
     const view = { top: s.scrollTop, bottom: s.scrollTop + s.clientHeight };
     const y0 = gridTop + r.y - SIZE.tileCaption;
     const y1 = gridTop + r.y + r.h + this.layout.captionH + this.layout.rowGap;
+    if (partly && gridTop + r.y + r.h > view.top && gridTop + r.y < view.bottom) return;
     if (y0 < view.top) s.scrollTo({ top: Math.max(0, y0) });
     else if (y1 > view.bottom) s.scrollTo({ top: y1 - s.clientHeight });
   }
@@ -321,12 +333,44 @@ export class LibGrid extends AfElement {
     return [...(this.renderRoot.querySelectorAll<HTMLElement>(".cell[data-key]") ?? [])];
   }
 
-  /** Focus the tile with this key (after a dialog closes, for example). */
-  focusKeyed(key: string): void {
+  /** Failed tiles whose words did not fit, by key: the width they were cut at. */
+  private readonly cutAt = new Map<string, number>();
+
+  private readonly takeIcons = (key: string, width: number): void => {
+    this.cutAt.set(key, width);
+    this.requestUpdate();
+  };
+
+  /** The tiles to focus, first one there, once the items say what became of a job, whose button goes with its old state. */
+  private refocus: { keys: string[]; still?: boolean } | null = null;
+
+  /** A finished job's tile makes way for its picture: the focus on the tile goes along, else to a neighbour. The list does not scroll. */
+  handOn(job: UploadJob): void {
+    if ((job.state !== "done" && job.state !== "duplicate") || !this.renderRoot.querySelector(`.cell[data-key="job:${job.id}"]`)?.contains(this.shadowRoot!.activeElement)) return;
+    const at = this.items.findIndex((i) => i.key === `job:${job.id}`);
+    this.refocus = { keys: [job.image?.id ?? "", (this.items[at + 1] ?? this.items[at - 1])?.key ?? ""], still: true };
+  }
+
+  private jobAct(action: JobAction, item: GridItem, index: number): void {
+    this.refocus = { keys: [action === "retry" || action === "library" ? item.key : ((this.items[index + 1] ?? this.items[index - 1])?.key ?? "")] };
+    emit(this, "lib-job", { action, id: (item as Extract<GridItem, { kind: "job" }>).job.id });
+  }
+
+  /** Focus `want`, else the first tile (after a notice or a tile went); an emptied grid hands on to the empty state beside it. */
+  focusStop(want = this.focusKey, still = false): void {
+    const key = want && this.items.some((i) => i.key === want) ? want : this.items[0]?.key;
+    if (key) this.focusKeyed(key, false, still);
+    else focusEmptyAction(this);
+  }
+
+  /** Focus the tile with this key (after a dialog closes, for example). `partly` as in `scrollToIndex`; `still` never scrolls. */
+  focusKeyed(key: string, partly = false, still = false): void {
     const i = this.items.findIndex((it) => it.key === key);
     if (i < 0) return;
     this.focusKey = key;
-    this.scrollToIndex(i);
+    if (!still) this.scrollToIndex(i, partly);
+    // a far tile is not rendered yet, and the scroll event that would window it comes after the focus call
+    this.measure();
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(`.cell[data-key="${CSS.escape(key)}"] .tile`)?.focus({ preventScroll: true }));
   }
 
@@ -626,7 +670,7 @@ export class LibGrid extends AfElement {
     const hint = this.trash ? "" : cropHint(trueAspect(image), this.frames);
     const name = [title, chip?.hint, hint, image.protected ? t("lib.protectedHint") : ""].filter(Boolean).join(", ");
     return html`<div
-      class="cell ${selected ? "selected" : ""} ${hover ? "hover" : ""} ${this.highlight === item.key ? "pulse" : ""} ${selecting ? "selecting" : ""}"
+      class="cell ${selected ? "selected" : ""} ${hover ? "hover" : ""} ${this.highlight === item.key ? "pulse" : ""} ${selecting ? "selecting" : ""} ${image.protected && cell.w < TIGHT_CELL ? "tight" : ""}"
       role="gridcell"
       aria-selected=${selected ? "true" : "false"}
       data-key=${item.key}
@@ -695,7 +739,6 @@ export class LibGrid extends AfElement {
             : "";
     const bad = job.state === "error";
     const message = bad ? problemText(job.problem) : "";
-    const retryable = canRetry(job.problem);
     return html`<div
       class="cell ${fresh ? "fresh" : ""} ${job.state === "queued" ? "queued" : ""} ${bad ? "errored" : ""} ${this.highlight === item.key ? "pulse" : ""}"
       role="gridcell"
@@ -738,37 +781,15 @@ export class LibGrid extends AfElement {
         </af-thumb>
         ${
           bad
-            ? html`<div class="fail" role="alert">
+            ? html`<div class="fail" role="alert" style="--lines:${cell.h < 116 ? 2 : cell.h < 136 ? 3 : 4}">
                 <af-icon name="alert"></af-icon>
                 ${this.narrow ? fileLabel(job.fileName ?? name) : nothing}
                 <span class="msg">${message}</span>
-                <span class="btns">
-                  ${
-                    this.narrow
-                      ? // a phone tile is narrower than "Erneut versuchen": icon buttons, their names as tooltip and label
-                        html`${retryable ? html`<af-icon-button size="sm" icon="rotate" label=${t("lib.job.retry")} @click=${() => emit(this, "lib-job", { action: "retry" satisfies JobAction, id: job.id })}></af-icon-button>` : nothing}
-                          ${canSendToLibrary(job) ? html`<af-icon-button size="sm" icon="library" label=${t("lib.job.toLibrary")} @click=${() => emit(this, "lib-job", { action: "library" satisfies JobAction, id: job.id })}></af-icon-button>` : nothing}
-                          <af-icon-button
-                            size="sm"
-                            icon="close"
-                            label=${t("lib.job.remove")}
-                            @click=${() => emit(this, "lib-job", { action: "remove" satisfies JobAction, id: job.id })}
-                          ></af-icon-button>`
-                      : html`${retryable ? html`<af-button size="sm" @click=${() => emit(this, "lib-job", { action: "retry" satisfies JobAction, id: job.id })}>${t("lib.job.retry")}</af-button>` : nothing}
-                          ${canSendToLibrary(job) ? html`<af-button size="sm" @click=${() => emit(this, "lib-job", { action: "library" satisfies JobAction, id: job.id })}>${t("lib.job.toLibrary")}</af-button>` : nothing}
-                          <af-button variant="quiet" size="sm" @click=${() => emit(this, "lib-job", { action: "remove" satisfies JobAction, id: job.id })}>${t("lib.job.remove")}</af-button>`
-                  }
-                </span>
+                <span class="btns"> ${failActions(job, this.narrow || cell.w <= (this.cutAt.get(item.key) ?? 0), (action) => this.jobAct(action, item, index))} </span>
               </div>`
             : active
               ? html`<div class="job-actions">
-                  <af-icon-button
-                    tone="on-image"
-                    size="sm"
-                    icon="close"
-                    label=${t("lib.job.cancel")}
-                    @click=${() => emit(this, "lib-job", { action: "cancel" satisfies JobAction, id: job.id })}
-                  ></af-icon-button>
+                  <af-icon-button tone="on-image" size="sm" icon="close" label=${t("lib.job.cancel")} @click=${() => this.jobAct("cancel", item, index)}></af-icon-button>
                 </div>`
               : nothing
         }
@@ -832,27 +853,6 @@ export class LibGrid extends AfElement {
       ${this.marquee ? html`<div class="marquee" style="left:${this.marquee.x}px;top:${this.marquee.y}px;width:${this.marquee.w}px;height:${this.marquee.h}px"></div>` : nothing}
     </div>`;
   }
-}
-
-/** A file name on one line that ellipsizes in the middle, so the extension stays readable. */
-function fileLabel(name: string): TemplateResult {
-  const cut = name.length > 12 ? name.length - 8 : name.length;
-  return html`<span class="file"><span class="stem">${name.slice(0, cut)}</span><span class="tail">${name.slice(cut)}</span></span>`;
-}
-
-/** The element that scrolls the panel content: the nearest ancestor with vertical overflow, across shadow roots. */
-export function findScroller(el: Element): HTMLElement | null {
-  let node: Node | null = el;
-  while (node) {
-    const parent: Node | null = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null);
-    const next: Node | null = parent instanceof ShadowRoot ? parent.host : parent;
-    if (next instanceof HTMLElement) {
-      const oy = getComputedStyle(next).overflowY;
-      if (oy === "auto" || oy === "scroll") return next;
-    }
-    node = next;
-  }
-  return null;
 }
 
 declare global {

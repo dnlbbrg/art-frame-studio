@@ -4,6 +4,7 @@
  */
 import type { Rotation, RotationStatus, TimeRule } from "../../api/contract";
 import { t } from "../../i18n";
+import { intervalProblem } from "../frames/shows-logic";
 import { conditionParts, type ConditionNames } from "./conditions-logic";
 import { listWords, rulePhrase, type InertDates } from "./rules-logic";
 
@@ -27,9 +28,11 @@ export interface SentenceContext {
 
 /**
  * "alle 15 Minuten", "stündlich", "alle 3 Stunden", "einmal am Tag", "alle 2 Tage", "einmal pro Woche": the interval
- * inside a sentence. Only exactly one day reads as "einmal am Tag", a longer whole number of days says its days.
+ * inside a sentence. Only exactly one day reads as "einmal am Tag", a longer whole number of days says its days. An
+ * interval that cannot be saved (an emptied field) names no rhythm: the field says what is wrong with it.
  */
 export function everyPhrase(minutes: number): string {
+  if (intervalProblem(minutes)) return t("every.unset");
   if (minutes === WEEK) return t("every.week");
   if (minutes === DAY) return t("every.day");
   if (minutes > DAY && minutes % DAY === 0) return t("every.days", { n: minutes / DAY });

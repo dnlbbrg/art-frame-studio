@@ -250,3 +250,38 @@ export function endOpacity(role: RolePlan): number | null {
   }
   return end;
 }
+
+/**
+ * Hook contract of makeRoom (docked side sheet): a view may name the blocks that glide to their new
+ * place when the page relays, outermost first, each with the blocks inside it that move on their
+ * own. Without it the outlet takes the view's outer layout boxes (blockTree).
+ */
+export interface MakeRoomBlocks {
+  layoutBlocks(): BlockNode[];
+}
+export interface BlockNode {
+  el: Element;
+  kids: BlockNode[];
+}
+
+/** Laid out element children of an element's own tree (its shadow root if it has one; no style, slot or display: contents boxes). */
+const boxesIn = (el: Element): Element[] => [...(el.shadowRoot ?? el).children].filter((c) => c.localName !== "style" && c.localName !== "slot" && c.getBoundingClientRect().width > 0);
+
+/**
+ * The blocks of a view that glide on makeRoom: its own `layoutBlocks()`, or its outer layout boxes
+ * (through single wrappers) with two levels of the boxes inside each (a centred picture inside a
+ * column that widened moves on its own).
+ * shortcut: three levels of a view's own boxes, text inside a block that reflows still counts as a layout shift; a view with a deeper layout implements MakeRoomBlocks.
+ */
+export function blockTree(view: Element): BlockNode[] {
+  const hook = (view as Partial<MakeRoomBlocks>).layoutBlocks;
+  if (typeof hook === "function") return hook.call(view);
+  let outer = boxesIn(view);
+  for (let i = 0; i < 3 && outer.length === 1; i += 1) {
+    const inner = boxesIn(outer[0]!);
+    if (!inner.length) break;
+    outer = inner;
+  }
+  const tree = (el: Element, depth: number): BlockNode => ({ el, kids: depth > 0 ? boxesIn(el).map((k) => tree(k, depth - 1)) : [] });
+  return outer.map((el) => tree(el, 2));
+}

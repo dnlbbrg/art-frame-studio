@@ -1,3 +1,4 @@
+import { slideshowTitle } from "./editor-source";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
@@ -13,32 +14,17 @@ import { dateLocale, formatClock, listFormat, t } from "../../i18n";
 import { AfElement, baseStyles } from "../../styles/base";
 import { copyText } from "../frames/ui";
 import "./day-line";
-import { timeLabel } from "./describe";
 import { type SleepEditorDeps } from "./sleep-editor";
 import "./sleep-editor";
 import "./sleep-away";
 import "./sleep-automation";
 import "./sleep-plan-row";
+import { planStatus } from "./sleep-next";
 import { SaveMarks } from "./save-marks";
-import {
-  sleepWindowSpans,
-  awayHold,
-  holdDate,
-  batteryLines,
-  dayLineRows,
-  gapBefore,
-  neverWarning,
-  openHold,
-  planActiveUntil,
-  planName,
-  planSentence,
-  sleepMode,
-  suggestNight,
-  summaryLine,
-  type Names,
-} from "./sleep-logic";
+import { awayHold, holdDate, batteryLines, dayLineRows, gapBefore, neverWarning, openHold, planName, planSentence, sleepMode, suggestNight, summaryLine, type Names } from "./sleep-logic";
 import "./strings";
-import { WEEK } from "./logic";
+import { clockMin, clockOf } from "./sleep-time";
+import { clockText, WEEK } from "./logic";
 
 type Sheet = { kind: "edit"; id: string } | { kind: "new"; seed: SleepPlan | null } | { kind: "away" } | { kind: "auto" };
 
@@ -101,8 +87,9 @@ export class AfSleepSection extends AfElement {
       .head {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         justify-content: space-between;
-        gap: var(--af-space-4);
+        gap: var(--af-space-2) var(--af-space-4);
         margin-bottom: var(--af-space-2);
       }
       h2 {
@@ -162,7 +149,7 @@ export class AfSleepSection extends AfElement {
       place: (id) => s.place(id)?.name ?? "",
       rotation: (id) => {
         const r = s.state.rotations.find((x) => x.id === id);
-        return r?.name || s.album(r?.album_id ?? "")?.name || "";
+        return r ? slideshowTitle(r, s.state.albums) : "";
       },
     };
   }
@@ -185,6 +172,7 @@ export class AfSleepSection extends AfElement {
   private async wake(): Promise<void> {
     try {
       await this.store.value.actions.wake();
+      await this.focusHeading();
     } catch {
       this.toast("sched.sleep.wakeFailed", "red");
     }
@@ -193,9 +181,16 @@ export class AfSleepSection extends AfElement {
   private async endAway(): Promise<void> {
     try {
       await this.store.value.actions.setAway(null);
+      await this.focusHeading();
     } catch {
       this.toast("sched.sleep.endAwayFailed", "red");
     }
+  }
+
+  /** The banner leaves with its button: the focus goes on to the sleep times' heading instead of the page body. */
+  private async focusHeading(): Promise<void> {
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>("h2[tabindex]")?.focus();
   }
 
   private async toggle(plan: SleepPlan, enabled: boolean): Promise<void> {
@@ -218,24 +213,6 @@ export class AfSleepSection extends AfElement {
   }
 
   /* ------------------------------------------------------------ pieces */
-
-  private statusOf(plan: SleepPlan): { text: string; active: boolean } {
-    if (!plan.enabled) return { text: t("sched.sleep.off"), active: false };
-    const sleep = this.store.value.state.sleep;
-    const until = planActiveUntil(plan, sleep, this.now);
-    if (until) return { text: t("sched.sleep.planUntil", { time: formatClock(until) }), active: true };
-    // the next time a window begins: the earliest start over the next week
-    const starts = plan.windows.flatMap((w) =>
-      Array.from({ length: 8 }, (_, offset) => {
-        const day = new Date(this.now.getFullYear(), this.now.getMonth(), this.now.getDate() + offset);
-        const weekday = (day.getDay() + 6) % 7;
-        const first = sleepWindowSpans({ ...w, days: [weekday] }, weekday).find((s) => s.start > 0 || w.start === "00:00");
-        return w.days.includes(weekday) && first ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, first.start) : null;
-      }),
-    );
-    const next = starts.filter((d): d is Date => d !== null && d > this.now).sort((a, b) => a.getTime() - b.getTime())[0];
-    return { text: next ? t("sched.sleep.planFrom", { time: timeLabel(next, this.now) }) : t("sched.sleep.off"), active: false };
-  }
 
   private renderBanner(mode: "hold" | "away"): TemplateResult {
     const sleep = this.store.value.state.sleep;
@@ -267,8 +244,7 @@ export class AfSleepSection extends AfElement {
     const frameIds = s.state.frames.map((f) => f.info.device_id);
     const index = plan.windows.findIndex((_, i) => gapBefore(plan, i, sleep.plans, s.state.rotations, s.state.places, frameIds));
     const gap = index >= 0 ? gapBefore(plan, index, sleep.plans, s.state.rotations, s.state.places, frameIds) : null;
-    const status = this.statusOf(plan);
-    const clock = (m: number): string => formatClock(new Date(2000, 0, 1, Math.floor(m / 60), m % 60));
+    const status = planStatus(plan, sleep, this.now);
     const mine = warn?.planId === plan.id ? warn : null;
     const rotation = mine ? s.state.rotations.find((r) => r.id === mine.rotationId) : undefined;
     const editing = this.sheet?.kind === "edit" && this.sheet.id === plan.id;
@@ -284,18 +260,18 @@ export class AfSleepSection extends AfElement {
       name=${planName(plan, names, s.state.places)}
       sentence=${planSentence(plan, names)}
       status=${status.text}
-      .gap=${gap ? { text: `${t("sched.sleep.gapMany", { from: clock(gap.from), to: clock(gap.to), frames: listFormat(dateLocale(), { style: "long", type: "conjunction" }).format(gap.deviceIds.map((id) => names.frame(id))) })} ${t("sched.sleep.gapCost", { n: gap.cost })}`, fix: t("sched.sleep.gapFix", { time: clock(gap.from) }) } : null}
+      .gap=${gap ? { text: `${t("sched.sleep.gapMany", { from: clockMin(gap.from), to: clockMin(gap.to), frames: listFormat(dateLocale(), { style: "long", type: "conjunction" }).format(gap.deviceIds.map((id) => names.frame(id))) })} ${t("sched.sleep.gapCost", { n: gap.cost })}`, fix: t("sched.sleep.gapFix", { time: clockMin(gap.from) }) } : null}
       .warning=${
         mine
           ? {
               text: t("sched.sleep.edNever", { name: rotation?.name || names.rotation(mine.rotationId) }),
-              fix: mine.fix ? t("sched.sleep.edNeverFix", { time: clock(Number(mine.fix.end.slice(0, 2)) * 60 + Number(mine.fix.end.slice(3))) }) : null,
+              fix: mine.fix ? t("sched.sleep.edNeverFix", { time: clockOf(mine.fix.end) }) : null,
             }
           : null
       }
       @af-edit=${() => (this.sheet = { kind: "edit", id: plan.id })}
       @af-toggle=${(e: CustomEvent<boolean>) => void this.toggle(plan, e.detail)}
-      @af-gap-fix=${() => gap && void this.rewrite(plan, index, { start: `${String(Math.floor(gap.from / 60)).padStart(2, "0")}:${String(gap.from % 60).padStart(2, "0")}` })}
+      @af-gap-fix=${() => gap && void this.rewrite(plan, index, { start: clockText(gap.from) })}
       @af-warning-fix=${() => mine?.fix && void this.rewrite(plan, mine.fix.windowIndex, { end: mine.fix.end })}
     ></af-sleep-plan-row>`;
   }
@@ -306,7 +282,7 @@ export class AfSleepSection extends AfElement {
     const narrow = this.size.value === "narrow";
     const suggest = suggestNight(s.state.frames, s.state.rotations, s.state.places);
     return html`<section>
-      <div class="head"><h2>${t("sched.sleep.sleepTitle")}</h2></div>
+      <div class="head"><h2 tabindex="-1">${t("sched.sleep.sleepTitle")}</h2></div>
       <af-empty tier="section" headline=${t("sched.sleep.emptyTitle")}>
         ${
           admin
@@ -317,7 +293,7 @@ export class AfSleepSection extends AfElement {
         }
         <af-help slot="help" text topic="help.sleep" about=${t("sched.sleep.sleepTitle")}></af-help>
       </af-empty>
-      ${suggest ? html`<p class="suggest">${t("sched.sleep.emptySuggest", { skipped: suggest.skipped, planned: suggest.planned })}</p>` : nothing}
+      ${suggest ? html`<p class="suggest">${t("sched.sleep.emptySuggest", { from: clockOf("22:00"), to: clockOf("07:00"), skipped: suggest.skipped, planned: suggest.planned })}</p>` : nothing}
     </section>`;
   }
 
@@ -338,6 +314,10 @@ export class AfSleepSection extends AfElement {
         .names=${this.names}
         .deps=${this.deps}
         @af-close=${() => (this.sheet = null)}
+        @af-gone=${() => {
+          this.sheet = null;
+          this.toast("sched.sleep.deletedElsewhere");
+        }}
       ></af-sleep-editor>
       <af-sleep-away
         ?open=${sheet?.kind === "away"}
@@ -353,6 +333,8 @@ export class AfSleepSection extends AfElement {
         ?open=${sheet?.kind === "auto"}
         .frames=${state.frames}
         .plans=${state.sleep.plans}
+        .places=${state.places}
+        .names=${this.names}
         .copy=${(text: string) => void this.copy(text)}
         .load=${() => this.store.value.actions.sleepEntityIds()}
         @af-close=${() => (this.sheet = null)}
@@ -364,7 +346,7 @@ export class AfSleepSection extends AfElement {
     const state = s.state;
     const sleep = state.sleep;
     const mode = sleepMode(sleep, this.now);
-    const rows = dayLineRows({ frames: state.frames, rotations: state.rotations, places: state.places, sleep, names: this.names, now: this.now });
+    const rows = dayLineRows({ frames: state.frames, rotations: state.rotations, places: state.places, sleep, names: this.names, now: this.now, status: state.rotationStatus });
     const warn = neverWarning(sleep, state.rotations, state.places);
     const admin = state.isAdmin;
     return html`${mode === "hold" || mode === "away" ? this.renderBanner(mode) : nothing}
@@ -389,7 +371,7 @@ export class AfSleepSection extends AfElement {
             : this.renderEmpty()
           : html`<section>
               <div class="head">
-                <h2>${t("sched.sleep.sleepTitle")} <af-help topic="help.sleep" about=${t("sched.sleep.sleepTitle")}></af-help></h2>
+                <h2 tabindex="-1">${t("sched.sleep.sleepTitle")} <af-help topic="help.sleep" about=${t("sched.sleep.sleepTitle")}></af-help></h2>
                 ${admin ? html`<af-button size="sm" icon="plus" @click=${() => (this.sheet = { kind: "new", seed: null })}>${t("sched.sleep.addSleep")}</af-button>` : nothing}
               </div>
               <div class="list" role="list" aria-label=${t("sched.sleep.sleepTitle")}>

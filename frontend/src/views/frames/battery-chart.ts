@@ -2,7 +2,7 @@ import { css, html, nothing, svg, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import type { BatteryReply, BatteryWhatIf } from "../../api/contract";
-import { formatPercent, t } from "../../i18n";
+import { formatPercent, homeDate, t } from "../../i18n";
 import { AfElement, baseStyles } from "../../styles/base";
 import { batteryRows } from "../schedules/describe";
 import { dayText } from "./battery";
@@ -19,6 +19,8 @@ const PAD = 10;
  * shortcut: one estimate for both languages and the usual type size, when labels grow measure them instead.
  */
 const LABEL_ROOM = 110;
+/** What the year adds to that room. */
+const YEAR_ROOM = 30;
 
 /**
  * The battery history of one frame: the level as a step line, the forecast as a fan from now to the
@@ -176,11 +178,17 @@ export class AfBatteryChart extends AfElement {
     const charge = r.charged_at ? days(r.charged_at) : null;
     const showCharge = charge !== null && charge > x0 && frac(0) - frac(charge) > 0.12;
     const target = far && r.days !== null ? r.days : r.low;
-    const date = (d: number): string => dayText(new Date(this.now + d * DAY_MS));
+    // the year only when it differs from now's, as in the sentences above the chart
+    const thisYear = homeDate(this.now).year;
+    const dated = (d: number): boolean => homeDate(this.now + d * DAY_MS).year !== thisYear;
+    const date = (d: number): string => {
+      const at = new Date(this.now + d * DAY_MS);
+      return dated(d) ? `${dayText(at)}\u00a0${homeDate(at).year}` : dayText(at);
+    };
     const x = (d: number): string => `--_x:${frac(d).toFixed(4)}`;
     // a label needs room in px: on a 320 px phone the same fraction leaves a third of the width
-    const room = (fraction: number): boolean => this.plotW === 0 || fraction * this.plotW > LABEL_ROOM;
-    const left = frac(0) > 0.18 && room(frac(0));
+    const room = (fraction: number, d: number): boolean => this.plotW === 0 || fraction * this.plotW > LABEL_ROOM + (dated(d) ? YEAR_ROOM : 0);
+    const left = frac(0) > 0.18 && room(frac(0), x0);
     return html`<div class="chart ${showCharge ? "marked" : ""}" role="img" aria-label=${t("frames.bat.chartLabel")}>
       ${[100, 50, 0].map((l) => html`<span class="yl" style="--_y:${(Y(l) / H).toFixed(4)}">${formatPercent(l)}</span>`)}
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
@@ -191,7 +199,7 @@ export class AfBatteryChart extends AfElement {
       </svg>
       ${showCharge ? html`<span class="mk" style=${x(charge!)}>${t("frames.bat.rise")}</span>` : nothing} ${left ? html`<span class="xl l" style="--_x:0">${date(x0)}</span>` : nothing}
       <span class="xl today" style=${x(0)}>${t("frames.bat.today")}</span>
-      ${frac(target) - frac(0) > 0.14 && room(frac(target) - frac(0)) ? html`<span class="xl ${frac(target) > 0.88 ? "r" : ""}" style=${x(Math.min(target, x1))}>${date(target)}</span>` : nothing}
+      ${frac(target) - frac(0) > 0.14 && room(frac(target) - frac(0), target) ? html`<span class="xl ${frac(target) > 0.88 ? "r" : ""}" style=${x(Math.min(target, x1))}>${date(target)}</span>` : nothing}
       ${
         r.window_days > 0
           ? html`<div class="basis" style="--_x:${frac(-r.window_days).toFixed(4)};--_w:${(frac(0) - frac(-r.window_days)).toFixed(4)}">

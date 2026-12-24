@@ -58,3 +58,11 @@ describe("navigation direction", () => {
     expect(classify({ from: r("/frames/a"), to: r("/frames/b") })).toBe("none");
   });
 });
+
+describe("a damaged address", () => {
+  it.each(["%", "%FF", "%E0"])("keeps the segment %s as typed instead of throwing", (bad) => {
+    expect(r(`/frames/${bad}`)).toMatchObject({ section: "frames", params: [bad] });
+    expect(r(`/activity/${bad}`).params).toEqual([bad]);
+    expect(r(`/library/image/${bad}`).params).toEqual(["image", bad]);
+  });
+});

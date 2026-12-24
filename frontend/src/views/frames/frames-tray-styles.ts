@@ -162,6 +162,11 @@ export const trayStyles = css`
     line-height: var(--af-chip-height);
     white-space: nowrap;
     overflow: hidden;
+  }
+  /* the name gives way, the miniature and the count of further frames stay */
+  .mark .who {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
   }
   .mark af-frame {

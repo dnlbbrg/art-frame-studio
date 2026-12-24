@@ -115,12 +115,12 @@ describe("copy", () => {
   it("one word for sleep time and one form of the imperative", () => {
     setLanguage("de", "24");
     expect(t("sched.sug.sub", { every: 3, from: "22:00", to: "7:00" })).toContain("Ruhezeit von 22:00 bis 7:00");
-    expect(t("sched.row.spent")).toBe("Pausiert bis 0:00");
+    expect(t("sched.row.spent")).toBe("Pausiert bis Mitternacht");
     expect(t("sched.ed.saveFailed")).toContain("Versuch es noch einmal");
     setLanguage("en", "24");
     expect(t("sched.sug.sub", { every: 3, from: "22:00", to: "7:00" })).toContain("sleep time from 22:00 to 7:00");
     expect(t("sched.sug.after")).toContain("its own sleep times");
-    expect(t("sched.row.spent")).toBe("Paused until 0:00");
+    expect(t("sched.row.spent")).toBe("Paused until midnight");
   });
 });
 

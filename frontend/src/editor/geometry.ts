@@ -155,6 +155,18 @@ export function clampCenter(g: Geo, c: Vec, s: number, th: number, w: number, h:
   return { c: [cx, cy], ok };
 }
 
+/**
+ * True when a move on the stage is more than clamping noise: over half a stage pixel, or over half of a
+ * smaller step that was `asked` for (Alt+arrow or 1 % on the dial are under a pixel on a small stage).
+ */
+export const took = (got: number, asked = Infinity): boolean => got > Math.min(0.5, asked / 2);
+
+/** `took` for a centre in O px that went from `from` to `to` at scale s, when `want` was asked for. */
+export const shifted = (to: Vec, from: Vec, s: number, want?: Vec): boolean => {
+  const far = (a: Vec): number => Math.hypot(a[0] - from[0], a[1] - from[1]) * s;
+  return took(far(to), want && far(want));
+};
+
 /** Smallest scale at which a w x h crop turned by th covers only photo (binary search, cached). */
 export function sCover(g: Geo, th: number, w: number, h: number, cHint: Vec, cache?: Map<string, number>): number {
   const r = g.rec;
@@ -293,13 +305,20 @@ export function flipPhoto(g: Geo, vertical: boolean): void {
 /**
  * Crop size as the server stores it: width of the crop as a fraction of O's width, for
  * the frame's own pixel rectangle. Scale invariant, so any rectangle of the aspect gives the same value.
+ * A crop of the frame's shape is solved inside the mat (`matPct`, percent of the shorter side), as the
+ * stage solves it, and stored as the same zoom over fill, which is how the server reads it.
  */
-export function cropSize(g: Geo, key: Aspect, cache?: Map<string, number>): { cx: number; cy: number; size: number } {
+export function cropSize(g: Geo, key: Aspect, cache?: Map<string, number>, matPct = 0): { cx: number; cy: number; size: number } {
   const [fw, fh] = FRAME_PX[key];
-  const box = boxIn({ x: 0, y: 0, w: fw, h: fh }, cropRatio(g, key));
-  const sol = solve(g, key, box, 1, cache);
+  const frame = { x: 0, y: 0, w: fw, h: fh };
+  const own = g.rec.fit === "contain" && !!g.rec.crops[key]?.ar;
+  const m = (matPct / 100) * Math.min(fw, fh);
+  const shown = own ? boxIn(frame, cropRatio(g, key)) : { x: m, y: m, w: fw - 2 * m, h: fh - 2 * m };
+  const sol = solve(g, key, shown, 1, cache);
   const [Wo, Ho] = dimsO(g);
-  return { cx: sol.c[0] / Wo, cy: sol.c[1] / Ho, size: box.w / (sol.s * Wo) };
+  const stored = own ? shown : boxIn(frame, cropRatio(g, key));
+  const fill = Math.max(stored.w / Wo, stored.h / Ho);
+  return { cx: sol.c[0] / Wo, cy: sol.c[1] / Ho, size: stored.w / (fill * (sol.s / sol.sFill0) * Wo) };
 }
 
 /** Zoom over fill for a stored crop size (inverse of cropSize). */

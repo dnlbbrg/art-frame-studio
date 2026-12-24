@@ -99,7 +99,9 @@ class LibraryRewrite(LibraryFiles):
         if len(paths) > 1:
             named = [p for p in paths if _digest(p) == image.sha256]
             if len(named) != 1:
-                raise LibraryError(f"Originals of {image_id} do not match the record")
+                raise LibraryError(
+                    f"Originals of {image_id} do not match the record", "original_damaged"
+                )
             for path in paths:
                 if path != named[0]:
                     path.unlink()

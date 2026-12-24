@@ -156,7 +156,7 @@ async function hoverChecks(page, theme) {
   await page.mouse.move(0, 0);
 }
 
-/** The knob settles while the button is held; letting go outside the control toggles nothing. */
+/** The knob stretches while the button is held; letting go outside the control toggles nothing. */
 async function pressedChecks(page, vp, theme) {
   await page.locator("#switches").evaluate((el) => el.scrollIntoView({ block: "start" }));
   const button = page.locator(`${SW("on")} button`);
@@ -165,13 +165,13 @@ async function pressedChecks(page, vp, theme) {
   await page.mouse.down();
   await check(
     page,
-    "pressed: the knob is scaled below 1",
+    "pressed: the knob is stretched",
     async () => {
       const t = await computed(page.locator(`${SW("on")} .knob`), "transform");
       const m = /^matrix\(([-\d.e]+),/.exec(t);
       return m ? Number(m[1]) : t;
     },
-    (v) => typeof v === "number" && v < 1,
+    (v) => typeof v === "number" && v > 1,
   );
   await stateShot(page, `switches-${vp.name}-${theme}-pressed-on.png`);
   await page.mouse.move(2, 2);

@@ -4,6 +4,24 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+## [0.5.0] · 2026-12-24
+
+### Changed
+
+- Deleting is held instead of confirmed in a dialog: press and hold until the button is filled. Enter and Space can be held as well.
+- Buttons show the progress and how it ended, choices grow out of their field and a refused action says why in your language.
+
+### Fixed
+
+- Frames: a picture the cloud stores without selecting it is sent once more also while the frame is offline ([#11](https://github.com/dnlbbrg/art-frame-studio/issues/11)). Needs the app account.
+- Sending: several pictures sent to several frames go out in the pairs the dialog shows. Before, every frame got every picture.
+- Sending: a picture you send yourself wins over one an automation kept back. A temporary picture that ended no longer returns.
+- Times: every clock time and the daily budget follow Home Assistant's time zone. The next change respects sleep times and conditions.
+- Slideshows: albums and sources are named and kept correctly in the editor. A deleted album no longer blocks saving or copying.
+- Drafts: an unsaved slideshow or own day is no longer lost on closing. Saving keeps what somebody else changed meanwhile.
+- Library and editor: dropped folders are uploaded, failed files are named with the reason and crops with a mat are sent as shown.
+- Phones, tablets and keyboard: nothing is cut off from 320 px on, touch targets are larger and the focus stays where you work.
+
 ## [0.4.1] · 2026-12-23
 
 ### Fixed

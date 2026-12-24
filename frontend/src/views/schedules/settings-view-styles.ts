@@ -100,8 +100,9 @@ export const settingsViewStyles = [
     }
     .fact {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
-      gap: var(--af-space-4);
+      gap: var(--af-space-1) var(--af-space-4);
       padding: var(--af-space-2) 0;
       font: var(--af-type-ui);
     }
@@ -111,6 +112,17 @@ export const settingsViewStyles = [
       color: var(--af-text-2);
       font: var(--af-type-meta);
       text-align: right;
+    }
+    /* a long value takes its own line under the label and wraps inside the card, it is never cut */
+    /* a help mark is its own column beside the value: as inline content it wrapped onto a line of its own below a long link */
+    .fact .r {
+      display: flex;
+      flex: 0 1 auto;
+      justify-content: flex-end;
+      align-items: last baseline;
+      gap: var(--af-space-1);
+      min-width: 0;
+      margin-inline-start: auto;
     }
     .rowx .r.warn,
     .fact .r.warn {

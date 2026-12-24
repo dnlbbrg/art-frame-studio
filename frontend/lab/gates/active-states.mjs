@@ -8,7 +8,7 @@
 import { componentFile, cssRules, DEEP_ALL, ratios } from "../gate-dom.mjs";
 
 /** Chrome components whose states must paint no fill. */
-const COMPONENTS = ["af-bottom-nav", "af-segmented-nav", "af-segmented", "af-filter-register", "af-menu", "af-icon-button"];
+const COMPONENTS = ["af-bottom-nav", "af-segmented-nav", "af-segmented", "af-filter-register", "af-menu-styles", "af-icon-button"];
 const STATE = /:hover|:active|:focus-visible|\[aria-(checked|current|selected|pressed)=|\.active\b|\[selected\]/;
 /**
  * shortcut: a toggle that holds a fill by design (a pressed icon toggle, the on-image square, the multi select day
@@ -19,7 +19,7 @@ const EXEMPT = /aria-pressed|on-image|\.toggles|\.cards|\.mark\b|\.rule\b|::(bef
  * A menu row takes the hover layer under the pointer and the
  * pressed layer while pressed, like every row (design system 2.2.2). What is chosen in a menu still paints nothing.
  */
-const ROW_LAYER = { "af-menu": /^\.item:(hover|active):not\(\[disabled\]\)$/ };
+const ROW_LAYER = { "af-menu-styles": /^\.item:(hover|active):not\(\[disabled\]\)$/ };
 
 /** Source and tokens. Exported for the unit test. */
 export function checkSource(ctx) {

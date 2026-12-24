@@ -4,7 +4,7 @@ import type { LitElement } from "lit";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { SleepPlan } from "../src/api/contract";
 import { setLanguage } from "../src/i18n";
-import { APPLIED, button, field, footer, isOpen, mount, openNew, openRow, q, settle, type, wait } from "./support/schedules-sleep-mount";
+import { APPLIED, field, footer, holdDelete, isOpen, mount, openNew, openRow, q, settle, type, wait } from "./support/schedules-sleep-mount";
 
 beforeAll(() => {
   (HTMLElement.prototype as { animate?: unknown }).animate = undefined;
@@ -69,7 +69,7 @@ describe("sleep plan sheet, another row or a new plan chosen while it is open", 
     const until = new Promise<void>((resolve) => (release = resolve));
     const m = await mount("sleepmehrere", { hold: { type: "artframe_studio/sleep/plan_delete", until } });
     const ed = await openRow(m, 1);
-    button(ed, "Ruhezeit löschen")!.click();
+    holdDelete(ed);
     await settle(m.section);
     // the store hands the sheet no plan once it has dropped it
     (ed as unknown as { plan: SleepPlan | null }).plan = null;
@@ -85,7 +85,7 @@ describe("sleep plan sheet, another row or a new plan chosen while it is open", 
     const m = await mount("sleepmehrere");
     const ed = await openRow(m, 1);
     await type(ed, field(ed, "Name"), "Weg damit");
-    button(ed, "Ruhezeit löschen")!.click();
+    holdDelete(ed);
     await settle(m.section);
     await wait(APPLIED);
     expect(m.writes("plan_delete")).toHaveLength(1);

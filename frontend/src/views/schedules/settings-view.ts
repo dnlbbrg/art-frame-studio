@@ -18,7 +18,7 @@ import "../../components/af-skeleton";
 import type { AppConnectionState, FrameEntry, Usage } from "../../api/contract";
 import { SizeController } from "../../data/layout";
 import { StoreController } from "../../data/store";
-import { formatAge, formatClock, formatNumber, formatPercent, t } from "../../i18n";
+import { formatAge, formatClock, formatNumber, formatPercent, homeMinutes, t } from "../../i18n";
 import { REAUTH_HREF, type ParsedRoute } from "../../nav";
 import type { HelpKey } from "../../data/help";
 import { AfElement, emit } from "../../styles/base";
@@ -144,9 +144,9 @@ export class AfViewSettings extends AfElement {
     const summary = lost ? t("set.conn.lostShort") : appFailed ? t("set.conn.appFailed") : t("set.conn.ok");
     const answer = this.lastAnswer();
     return html`<section aria-label=${t("set.conn.title")}>
-      ${lost ? html`<af-empty tier="section" headline=${answer ? t("set.conn.lost.text", { time: formatClock(answer) }) : t("set.conn.lost.noTime")}></af-empty>` : nothing}
+      ${lost && answer ? html`<af-empty tier="section" headline=${t("set.conn.lost.text", { time: formatClock(answer) })}></af-empty>` : nothing}
       <div class="group">
-        <af-list-item expandable>
+        <af-list-item expandable wrap>
           <span slot="leading" class="swatch" style="--swatch:var(${ok ? "--af-success" : "--af-warning"})"></span>
           <b>${summary}</b>
           <span slot="trailing">${t("action.details")}</span>
@@ -154,7 +154,7 @@ export class AfViewSettings extends AfElement {
             <div class="fact">
               <span>${t("set.conn.cloud")}</span>
               <span class="r"
-                >${lost ? t("set.conn.lostShort") : answer ? t("set.conn.lastAnswer", { age: formatAge(Math.max(0, this.tick - answer)) }) : t("set.conn.connected")}${lost ? html` <af-help topic="help.error.cannotConnect" about=${t("set.conn.cloud")}></af-help>` : nothing}</span
+                >${lost ? t("set.conn.lostShort") : answer ? t("set.conn.lastAnswer", { age: formatAge(Math.max(0, this.tick - answer)) }) : t("set.conn.connected")}${lost ? html`<af-help topic="help.error.cannotConnect" about=${t("set.conn.cloud")}></af-help>` : nothing}</span
               >
             </div>
             ${this.renderReachable()} ${s.isAdmin ? this.renderAppAccount(s.appConnection) : nothing}
@@ -175,7 +175,7 @@ export class AfViewSettings extends AfElement {
     const topic: HelpKey = state === "needs_login" ? "help.error.appLoginExpired" : state === "none" ? "help.setup.appAccount" : "help.options.app";
     return html`<div class="fact">
       <span>${t("set.conn.app")}</span>
-      <span class="r ${state === "needs_login" ? "warn" : ""}">${value} <af-help topic=${topic} about=${t("set.conn.app")}></af-help></span>
+      <span class="r ${state === "needs_login" ? "warn" : ""}"><span>${value}</span><af-help topic=${topic} about=${t("set.conn.app")}></af-help></span>
     </div>`;
   }
 
@@ -324,7 +324,7 @@ export class AfViewSettings extends AfElement {
           usage.hourly?.length === 24
             ? html`<div class="block">
                 <h3>${t("set.curve.title")}</h3>
-                <af-day-curve kind=${kind} .hourly=${usage.hourly} .share=${usage.share} .hour=${now.getHours()} .minute=${now.getMinutes()}></af-day-curve>
+                <af-day-curve kind=${kind} .hourly=${usage.hourly} .share=${usage.share} .hour=${Math.floor(homeMinutes(now) / 60)} .minute=${homeMinutes(now) % 60}></af-day-curve>
               </div>`
             : nothing
         }

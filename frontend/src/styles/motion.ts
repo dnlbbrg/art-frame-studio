@@ -1,5 +1,5 @@
 /**
- * Motion helpers for the Web Animations API. Values mirror the CSS tokens in tokens.css; `test/motion.test.ts` keeps both in sync. Only transform and opacity animate.
+ * Motion helpers for the Web Animations API. Values mirror the CSS tokens in tokens.css; `test/motion.test.ts` keeps both in sync. Only transform and opacity animate, plus the clip of a panel growing out of its trigger.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 
@@ -21,6 +21,27 @@ export const DUR = {
   hold: 120,
   dwell: 60,
   reduced: 120,
+  /* switch knob: stretch under the finger, travel to the other side */
+  knobPress: 120,
+  knobTravel: 280,
+  /* the one mark of a tab group gliding to the chosen tab */
+  glide: 320,
+  /* hold to confirm: the fill, longer when nothing brings the thing back; a tap below `holdTap` gets the hint */
+  holdFill: 900,
+  holdLong: 1400,
+  holdTap: 250,
+  /* a screen reader's first click waits this long for the second one */
+  holdArmed: 6000,
+  /* waiting: nothing shows before `wait`, what shows stays for `waitMin`, then the content takes over in `handover` */
+  wait: 300,
+  waitMin: 400,
+  handover: 360,
+  /* how long "Fertig" stands on a button */
+  told: 1600,
+  /* a panel growing out of the control that opened it, and the bottom sheet it is on a phone */
+  grow: 280,
+  growExit: 200,
+  sheetUp: 340,
 } as const;
 
 /** Stagger steps in ms, mirrors of `--af-stagger` (list insert) and `--af-stagger-chart` (chart marks growing in). */
@@ -36,9 +57,9 @@ export const OPACITY = { ghost: 0.85, dimStale: DIM_STALE } as const;
 
 /**
  * Scale factors for keyframes, mirrors of `--af-press-scale`, `--af-select-scale`, `--af-ghost-scale`,
- * `--af-lift-scale`, `--af-pop-scale`, `--af-drop-scale`, `--af-handle-scale`, `--af-dialog-scale`.
+ * `--af-lift-scale`, `--af-pop-scale`, `--af-drop-scale`, `--af-handle-scale`, `--af-dialog-scale`, `--af-knob-long`, `--af-knob-flat`.
  */
-export const SCALE = { press: 0.96, select: 0.94, ghost: 0.9, lift: 1.03, pop: 0.6, drop: 0.2, handle: 1.2, dialog: 0.98 } as const;
+export const SCALE = { press: 0.96, select: 0.94, ghost: 0.9, lift: 1.03, pop: 0.6, drop: 0.2, handle: 1.2, dialog: 0.98, knobLong: 1.3, knobFlat: 0.84 } as const;
 
 /** A `translate()` for a runtime coordinate (a drag ghost follows the pointer): the one place a view needs px in JS. */
 export function translatePx(x: number, y: number): string {
@@ -126,14 +147,14 @@ export interface AnimateOptions {
 /**
  * Play an animation and hand back the Animation (for pause, commitStyles, cancel, reverse). Default
  * fill "none": the caller sets the end state as inline style (or it is the element's natural style),
- * so nothing stays applied after the end. Reduced motion (read live): transform channels are
+ * so nothing stays applied after the end. Reduced motion (read live): transform and clip channels are
  * stripped and the duration is capped at DUR.reduced. Returns null when WAAPI is missing.
  * Navigation, tabs and indicators use this, never `animate()`.
  */
 export function play(el: Element, keyframes: Keyframe[], options: AnimateOptions = {}): Animation | null {
   if (typeof el.animate !== "function") return null;
   const reduced = prefersReducedMotion();
-  const frames = reduced ? keyframes.map(({ transform: _t, translate: _tr, ...rest }) => rest) : keyframes;
+  const frames = reduced ? keyframes.map(({ transform: _t, translate: _tr, clipPath: _c, ...rest }) => rest) : keyframes;
   const duration = options.duration ?? DUR.base;
   return el.animate(frames, {
     duration: reduced ? Math.min(duration, DUR.reduced) : duration,
@@ -259,6 +280,34 @@ export class FirstSightController implements ReactiveController {
       void this.host.updateComplete.then(() => this.enter());
     });
   }
+}
+
+/** How far a clipped panel's shadow reaches past its edges, in px: the grown state must not cut it. */
+const SHADOW_ROOM = 48;
+
+interface Edges {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * The two ends of a panel growing out of its trigger: a strip as wide as the trigger on the panel's near edge, and the
+ * whole panel with its shadow. `translate` closes the gap to the trigger; it is its own property, so the transform that
+ * places the panel stays untouched.
+ */
+export function growFrames(panel: Edges, from: Edges | null, radius: string): [Keyframe, Keyframe] {
+  const full: Keyframe = { opacity: 1, clipPath: `inset(${-SHADOW_ROOM}px round ${radius})`, translate: "0 0" };
+  if (!from) return [{ opacity: 0 }, { opacity: 1 }];
+  const above = from.top + from.bottom > panel.top + panel.bottom;
+  const height = Math.max(0, panel.bottom - panel.top);
+  const width = Math.max(0, panel.right - panel.left);
+  const side = (gap: number): number => Math.round(Math.min(Math.max(0, gap), width));
+  const left = side(from.left - panel.left);
+  const right = side(panel.right - from.right);
+  const inset = above ? `${height}px ${right}px 0px ${left}px` : `0px ${right}px ${height}px ${left}px`;
+  return [{ opacity: 0, clipPath: `inset(${inset} round ${radius})`, translate: `0 ${above ? SHIFT.menu : -SHIFT.menu}px` }, full];
 }
 
 /** Exit duration for an entrance duration (exits run at 75 %). */

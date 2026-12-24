@@ -201,7 +201,7 @@ describe("schedule rows", () => {
     q(view, ".row af-menu")!.dispatchEvent(new CustomEvent("af-select", { detail: { id: "delete" } }));
     await settle(view);
     expect(store.state.rotations).toHaveLength(2);
-    expect(toastTexts(store)).toContain("Die Diashow konnte nicht gelöscht werden.");
+    expect(toastTexts(store)).toContain("Die Diashow konnte nicht gelöscht werden. Die Antwort hat zu lange gedauert. Versuch es noch einmal.");
   });
 });
 
@@ -256,7 +256,7 @@ describe("sleep section", () => {
     await settle(view);
     const sheet = q<LitElement>(sleep, "af-sleep-away")!;
     await settle(sheet);
-    const on = qa(sheet, "af-button[slot=footer]").at(-1)!;
+    const on = qa(sheet, "[slot=footer] af-button").at(-1)!;
     on.click();
     await settle(sheet);
     expect(q(sheet, ".error")!.textContent).toBe("Die Abwesenheit konnte nicht eingeschaltet werden.");

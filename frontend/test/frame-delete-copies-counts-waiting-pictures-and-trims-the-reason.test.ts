@@ -3,6 +3,7 @@ import type { ImageEntry } from "../src/api/contract";
 import { frameOnly } from "../src/data/frame-copies";
 import { deleteEach, type DeleteJob } from "../src/data/frame-delete";
 import type { Store } from "../src/data/store";
+import { PanelError } from "../src/data/transport";
 
 const jobs = (n: number): DeleteJob[] => Array.from({ length: n }, (_, i) => ({ device_id: "dev", target: { image_id: `i${i}` } }));
 const storeWith = (deleteOnFrame: (device: string, target: unknown) => Promise<unknown>): Store => ({ actions: { deleteOnFrame } }) as unknown as Store;
@@ -30,7 +31,7 @@ describe("a delete run on a frame", () => {
   it("drops only one trailing full stop from the reason that stopped the run", async () => {
     const run = await deleteEach(
       storeWith(async () => {
-        throw new Error("Frame. offline.");
+        throw new PanelError("Frame. offline.", "x");
       }),
       jobs(2),
     );

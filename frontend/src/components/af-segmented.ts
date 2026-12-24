@@ -98,6 +98,11 @@ export class AfSegmented extends AfElement {
       .track button:first-of-type {
         --_mark-l: 0;
       }
+      /* until the travelling mark is placed the chosen option draws its own */
+      .track:not([data-placed]) button[aria-checked="true"]::after {
+        background: var(--af-choice-mark);
+        opacity: 1;
+      }
       /* hover: the mark preview alone, the label keeps its rest grey (one cue) */
       @media (hover: hover) {
         .track button:hover:not([aria-checked="true"], [aria-disabled="true"])::after {
@@ -179,7 +184,7 @@ export class AfSegmented extends AfElement {
           height: auto;
         }
         :host([pairs]) .mark {
-          display: none;
+          bottom: 0;
         }
         :host([pairs]) .track button {
           --_mark-l: 0;
@@ -190,10 +195,6 @@ export class AfSegmented extends AfElement {
         }
         :host([pairs]) .track button::after {
           right: 0;
-        }
-        :host([pairs]) .track button[aria-checked="true"]::after {
-          background: var(--af-choice-mark);
-          opacity: 1;
         }
       }
       /* multiple: separate toggles, the pressed ones filled */
@@ -287,6 +288,7 @@ export class AfSegmented extends AfElement {
     container: () => this.renderRoot.querySelector(".track"),
     indicator: () => this.renderRoot.querySelector(".mark"),
     current: () => this.renderRoot.querySelector('button[aria-checked="true"] .label'),
+    row: () => this.renderRoot.querySelector('.track button[aria-checked="true"]'),
   });
 
   private toggle(id: string): void {

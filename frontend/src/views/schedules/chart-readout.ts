@@ -1,5 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { dateFormat, dateLocale, formatClock, formatNumber, formatPercent, t, uses12HourClock } from "../../i18n";
+import { dateFormat, dateLocale, formatClock, formatMinutes, formatNumber, formatPercent, homeDay, isoOfDay, t, uses12HourClock } from "../../i18n";
 import { formatBytes } from "./logic";
 import "./strings";
 
@@ -16,14 +16,14 @@ export function shareText(part: number, whole: number): string {
   return part > 0 && pct < 0.5 ? t("set.read.underOne") : formatPercent(pct);
 }
 
-/** "2026-12-12": the local calendar day of a moment, the form the usage history dates its days in. */
+/** "2026-12-12": Home Assistant's calendar day of a moment, the form the usage history dates its days in. */
 export function localDay(at: Date): string {
-  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+  return isoOfDay(homeDay(at));
 }
 
 /** The start of a local hour: "14:00" with its zero on a 24 hour clock, "2:00 PM" on a 12 hour one. */
 function hourLabel(hour: number): string {
-  return uses12HourClock() ? formatClock(new Date(2000, 0, 1, hour)) : `${String(hour).padStart(2, "0")}:00`;
+  return uses12HourClock() ? formatMinutes(hour * 60) : `${String(hour).padStart(2, "0")}:00`;
 }
 
 export interface HourFigures {
@@ -92,7 +92,7 @@ export function dayFigures(history: readonly { day: string; used: number; share:
 
 /** "Mi., 10.12." in the panel's language. */
 function dayLabel(day: string): string {
-  return dateFormat(dateLocale(), { weekday: "short", day: "numeric", month: "numeric" }).format(new Date(`${day}T12:00:00`));
+  return dateFormat(dateLocale(), { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" }).format(Date.parse(day));
 }
 
 /** The readout line of the week strip: the day under the pointer, else the week's average. */

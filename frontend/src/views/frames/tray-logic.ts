@@ -3,14 +3,12 @@
  * picture. No DOM in here. Re-exported by `frames-tray.ts`.
  */
 import type { Album, FrameEntry, ImageEntry } from "../../api/contract";
-import { dateFormat, dateLocale, t } from "../../i18n";
+import { dateFormat, dateLocale, homeDate, homeDay, t } from "../../i18n";
 import { orientationOf } from "./frame-picker";
 import "./strings";
 
 /** The first option of the register: the whole library, newest first (the backend's order). */
 export const RECENT = "recent";
-
-const DAY_MS = 86_400_000;
 
 /**
  * Tile shape: the frames' shared aspect, so a picture is judged in the shape it will hang in (3 : 4 when every
@@ -25,11 +23,10 @@ export function trayRatio(frames: readonly FrameEntry[]): { css: string; value: 
 /** When a picture arrived, in words: today, yesterday, or the date (with the year when it is not this one). */
 export function addedLine(createdAt: string, nowMs: number): string {
   const at = new Date(createdAt);
-  const start = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((start(new Date(nowMs)) - start(at)) / DAY_MS);
+  const days = homeDay(nowMs) - homeDay(at);
   if (days <= 0) return t("frames.tray.addedToday");
   if (days === 1) return t("frames.tray.addedYesterday");
-  const sameYear = at.getFullYear() === new Date(nowMs).getFullYear();
+  const sameYear = homeDate(at).year === homeDate(nowMs).year;
   const date = dateFormat(dateLocale(), { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }).format(at);
   return t("frames.tray.addedOn", { date });
 }

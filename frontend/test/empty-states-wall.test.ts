@@ -154,7 +154,7 @@ describe("wall empty states", () => {
     expect(buttons(el.shadowRoot!)).toHaveLength(0);
     expect(all(el.shadowRoot!, "input[type=file]")).toHaveLength(0);
     await (el as unknown as { upload(f: File[]): Promise<void> }).upload([new File(["x"], "a.png", { type: "image/png" })]);
-    expect((el as unknown as { uploading: boolean }).uploading).toBe(false);
+    expect((el as unknown as { uploaded: number | null }).uploaded).toBeNull();
   });
 
   it("E6e: a member keeps only the show-all action in an empty album", async () => {

@@ -25,7 +25,7 @@ from .test_scheduler import (
 
 def _show(queue: FakeQueue, shown: tuple[datetime, str] | None) -> None:
     """Play a temporary show on the queue: (when it ends, the picture it restores), or none."""
-    queue.temporary = lambda: shown  # type: ignore[method-assign]
+    queue.show_until = lambda: shown[0] if shown else None  # type: ignore[method-assign]
 
 
 async def test_manual_takeover_inside_a_rule_pauses_one_interval(

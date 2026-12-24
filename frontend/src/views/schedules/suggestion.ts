@@ -3,14 +3,12 @@ import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import "../../components/af-image";
 import type { RecipeV2 } from "../../editor/recipe";
-import { formatClock, t } from "../../i18n";
+import { formatMinutes, t } from "../../i18n";
 import { AfElement, baseStyles } from "../../styles/base";
 import { cropBox, cropStyles } from "../library/lib-crop";
 import { DAY_MIN, minutesOf, parseClock } from "./logic";
 import { QUIET_FROM, QUIET_TO, SUGGEST_EVERY, tileCrop, tileScale, type SuggestedLane, type SuggestedSlot } from "./suggestion-logic";
 import "./strings";
-
-const clock = (minutes: number): string => formatClock(new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60));
 
 /** Below this own width (a BREAKPOINTS step) five tiles of the widest shape no longer fit between their hours: strips. */
 const STRIP_BELOW = 900;
@@ -280,12 +278,12 @@ export class AfScheduleSuggestion extends AfElement {
 
   private who(lane: SuggestedLane, name: string, nowMin: number): TemplateResult {
     return html`<div class="who">
-      <b>${name}</b>${lane.now?.title ? html`<span>${t("sched.sug.shows", { title: lane.now.title })}</span>` : nothing}<span class="nowt">${t("sched.sug.now", { time: clock(nowMin) })}</span>
+      <b>${name}</b>${lane.now?.title ? html`<span>${t("sched.sug.shows", { title: lane.now.title })}</span>` : nothing}<span class="nowt">${t("sched.sug.now", { time: formatMinutes(nowMin) })}</span>
     </div>`;
   }
 
   private track(lane: SuggestedLane, nowMin: number): TemplateResult {
-    return html`<div class="track" role="img" aria-label=${t("sched.sug.laneLabel", { frame: this.names[lane.deviceId] ?? "", times: lane.slots.map((s) => clock(s.at)).join(", ") })}>
+    return html`<div class="track" role="img" aria-label=${t("sched.sug.laneLabel", { frame: this.names[lane.deviceId] ?? "", times: lane.slots.map((s) => formatMinutes(s.at)).join(", ") })}>
       <span class="line quiet q1"></span>
       <span class="line day"></span>
       <span class="line quiet q2"></span>
@@ -293,7 +291,7 @@ export class AfScheduleSuggestion extends AfElement {
         (s) =>
           html`<div class="slot ${s.at < nowMin ? "past" : ""}" style=${at(s.at)}>
             <div class="th">${this.slotImage(lane, s)}</div>
-            <span>${clock(s.at)}</span>
+            <span>${formatMinutes(s.at)}</span>
           </div>`,
       )}
       <i class="stem" style=${at(nowMin)}></i>
@@ -312,7 +310,7 @@ export class AfScheduleSuggestion extends AfElement {
         (s) =>
           html`<div class="cell ${s.at < nowMin ? "past" : ""}">
             <div class="th">${this.slotImage(lane, s)}</div>
-            <span>${clock(s.at)}</span>
+            <span>${formatMinutes(s.at)}</span>
           </div>`,
       )}
       <i class="stem" style=${`--p:${p}`}></i>
@@ -325,7 +323,7 @@ export class AfScheduleSuggestion extends AfElement {
     const scales = this.lanes.map((l) => tileScale(l.aspect));
     return html`<div class="head">
         <h3>${t("sched.sug.title")}</h3>
-        <p>${t("sched.sug.sub", { every: SUGGEST_EVERY / 60, from: clock(parseClock(QUIET_FROM)), to: clock(parseClock(QUIET_TO)) })}</p>
+        <p>${t("sched.sug.sub", { every: SUGGEST_EVERY / 60, from: formatMinutes(parseClock(QUIET_FROM)), to: formatMinutes(parseClock(QUIET_TO)) })}</p>
       </div>
       <div class="lanes ${strips ? "strips" : ""}">
         ${this.lanes.map((lane, i) => {
@@ -341,7 +339,7 @@ export class AfScheduleSuggestion extends AfElement {
           </div>`;
         })}
       </div>
-      <p class="quiet-note"><i></i>${t("sched.sug.quietAll", { from: clock(parseClock(QUIET_FROM)), to: clock(parseClock(QUIET_TO)) })}</p>`;
+      <p class="quiet-note"><i></i>${t("sched.sug.quietAll", { from: formatMinutes(parseClock(QUIET_FROM)), to: formatMinutes(parseClock(QUIET_TO)) })}</p>`;
   }
 }
 

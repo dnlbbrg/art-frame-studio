@@ -3,6 +3,7 @@
 #
 # Usage: scripts/upgrade-check.sh [work-dir]
 #   BASE_COMMIT  the released version to start from (default e55e2bba, 0.1.7)
+#   VIA_COMMIT   a version to run in between (for example the last release): its data is what the tree starts from
 #   HA_IMAGE     the Home Assistant image (default ghcr.io/home-assistant/home-assistant:stable)
 #   PORT         the port of the panel on 127.0.0.1 (default 8231)
 #   HA_LANGUAGE  the language of the Home Assistant server, en or de (default en)
@@ -41,8 +42,10 @@ WORK="${1:-$(mktemp -d "${TMPDIR:-/tmp}/afs-upgrade.XXXXXX")}"
 case "$WORK" in /*) ;; *) WORK="$PWD/$WORK" ;; esac
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+VIA_COMMIT="${VIA_COMMIT:-}"
 docker info >/dev/null 2>&1 || fail "docker is not running"
 git cat-file -e "$BASE_COMMIT^{commit}" 2>/dev/null || fail "commit $BASE_COMMIT is not in this repository"
+[ -z "$VIA_COMMIT" ] || git cat-file -e "$VIA_COMMIT^{commit}" 2>/dev/null || fail "commit $VIA_COMMIT is not in this repository"
 
 cleanup() {
   # A failed phase leaves the container up: keep what it logged before it goes.
@@ -106,6 +109,21 @@ drive seed
 stop_ha old
 drive storage before
 drive scan-log old --baseline
+
+if [ -n "$VIA_COMMIT" ]; then
+  mkdir -p "$WORK/via"
+  git archive "$VIA_COMMIT" custom_components/artframe_studio | tar -x -C "$WORK/via"
+  start_ha "$WORK/via/custom_components/artframe_studio" via
+  # The panel module is served only once the config entry has set up the integration.
+  for _ in $(seq 1 60); do
+    curl -fs -o /dev/null "http://127.0.0.1:$PORT/artframe_studio_static/artframe-studio.js" && break
+    sleep 2
+  done
+  curl -fs -o /dev/null "http://127.0.0.1:$PORT/artframe_studio_static/artframe-studio.js" || fail "the version in between did not start"
+  sleep 20
+  stop_ha via
+  drive scan-log via
+fi
 
 start_ha "$WORK/new/custom_components/artframe_studio" upgrade
 drive verify upgraded

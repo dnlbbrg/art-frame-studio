@@ -109,6 +109,19 @@ export class AfDisclosure extends AfElement {
         color: var(--af-text-2);
         font: var(--af-type-meta);
       }
+      @media (pointer: coarse) {
+        /* one meta line tall, with a 44 px hit area around it */
+        :host([variant="inline"]) button {
+          position: relative;
+        }
+        :host([variant="inline"]) button::after {
+          content: "";
+          position: absolute;
+          inset: 50% 0 auto;
+          height: max(100%, var(--af-target-min));
+          transform: translateY(-50%);
+        }
+      }
       :host([variant="inline"]) af-icon {
         --af-icon-px: var(--af-icon-xs);
         margin-left: var(--af-space-1);

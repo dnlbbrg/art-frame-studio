@@ -48,7 +48,7 @@ class LibraryFiles(LibraryIndex):
     def _original_path(self, image_id: str) -> Path:
         for path in self._dir(image_id).glob("original.*"):
             return path
-        raise LibraryError(f"Original of {image_id} is missing")
+        raise LibraryError(f"Original of {image_id} is missing", "original_damaged")
 
     def _read_original(self, image_id: str) -> bytes:
         return self._original_path(image_id).read_bytes()

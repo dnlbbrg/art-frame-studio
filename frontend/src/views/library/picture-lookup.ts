@@ -21,7 +21,8 @@ export class PictureLookup {
     store
       .fetchImage(id)
       .then(
-        () => undefined,
+        // answered: should it leave the store later (deleted for good elsewhere), it is asked about again
+        () => void this.asked.delete(id),
         (err: unknown) => (err instanceof ApiError && err.code === "not_found" ? this.missing : this.failed).add(id),
       )
       .finally(this.changed);

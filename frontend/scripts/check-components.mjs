@@ -65,9 +65,9 @@ const COMMON_IN = 3;
 /**
  * Last words too generic to name a primitive on their own: `af-progress-line` protects "progress-line",
  * not every view tag ending in "line" (`af-sleep-day-line` is a timeline, no progress line), and `af-entity-picker`
- * protects "entity-picker", not the frame and wall pickers of the views.
+ * protects "entity-picker", not the frame and wall pickers of the views; `artframe-studio-panel` is the whole panel in Home Assistant.
  */
-export const GENERIC_LAST_WORDS = new Set(["line", "picker"]);
+export const GENERIC_LAST_WORDS = new Set(["line", "picker", "panel"]);
 
 /** Tag endings that mark a primitive: the list above, every component tag without `af-`, and its last word. */
 export function protectedEndings(tags) {

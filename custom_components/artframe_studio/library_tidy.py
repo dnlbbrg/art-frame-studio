@@ -207,6 +207,10 @@ class LibraryTidy(TidySteps):
         self._notify(force=True)
 
     async def _fail(self, error: str) -> None:
+        if self._data["state"] == "checking":
+            # A check that stopped part way leaves no plan: kept, a retry would apply it
+            # without the preview and the confirmation.
+            self._data.update(plan=None, progress=fresh_progress(), done=0, total=0)
         self._data.update(
             state="failed", phase=None, error=error, finished_at=datetime.now(UTC).isoformat()
         )

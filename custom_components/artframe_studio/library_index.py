@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import BACKUP_WARN_BYTES, STORAGE_WARN_FREE_BYTES
-from .library_errors import LibraryError
+from .library_errors import AlbumNotFoundError, LibraryError
 from .library_hints import hints_from_bytes
 from .library_io import ALBUMS_SIDECAR, scan_usage, write_atomic
 from .library_origins import collapse_origins
@@ -271,7 +271,7 @@ class LibraryIndex:
         try:
             return self._images[image_id]
         except KeyError:
-            raise LibraryError(f"Image {image_id} not found") from None
+            raise LibraryError(f"Image {image_id} not found", "image_not_found") from None
 
     def image(self, image_id: str) -> LibraryImage:
         """Return one image or raise LibraryError (sync, for building wire records)."""
@@ -345,7 +345,7 @@ class LibraryIndex:
         try:
             return self._albums[album_id]
         except KeyError:
-            raise LibraryError(f"Album {album_id} not found") from None
+            raise AlbumNotFoundError(f"Album {album_id} not found") from None
 
     async def usage(self) -> dict[str, int]:
         """Return bytes on disk per kind (original, variant, thumb) and in the trash."""

@@ -147,7 +147,11 @@ describe("own days", () => {
     expect(problem({ name: "  " })).toBe("name");
     expect(problem({ day: "31", month: 2 })).toBe("date");
     expect(problem({ day: "0" })).toBe("date");
-    expect(problem({ day: "" })).toBe("date");
+    expect(problem({ day: "" })).toBe("day");
+    expect(problem({ day: " " })).toBe("day");
+    expect(problem({ day: "-" })).toBe("date");
+    expect(problem({ year: "-" })).toBe("year");
+    expect(problem({ year: "20e" })).toBe("year");
     expect(problem({ day: "29", month: 2, year: "" })).toBeNull();
     expect(problem({ day: "29", month: 2, year: "2015" })).toBe("date");
     expect(problem({ year: "2027" })).toBe("year");

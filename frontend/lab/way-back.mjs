@@ -73,6 +73,11 @@ function journey(page, name, record) {
       await page.evaluate(() => history.forward());
       await self.at(`${what}, forward again`, stood);
     },
+    /** A tap on a touch screen opens the picture's menu, whose first entry leads to the library; a click opens it directly. */
+    async openPicture(i) {
+      await self.cell(i).click();
+      if (self.narrow) await page.getByRole("menuitem", { name: "In der Bibliothek öffnen" }).click();
+    },
     viewer: () => layer.locator("lib-viewer"),
     closeButton: () => layer.locator("lib-viewer .close"),
     closeLabel: () => self.closeButton().getAttribute("label"),
@@ -109,7 +114,8 @@ async function openFrame(j) {
 }
 
 const pictureOf = async (j, i) => {
-  const href = await j.cell(i).getAttribute("href");
+  // on a touch screen the cell is a button with a menu and carries no address: it is the one the menu's entry opens
+  const href = j.narrow ? `/lab/library/image/img-000${i + 1}?from=${encodeURIComponent(j.path().slice(4))}` : await j.cell(i).getAttribute("href");
   return { href, id: decodeURIComponent(new URL(href, ORIGIN).pathname.split("/").at(-1)) };
 };
 
@@ -121,7 +127,7 @@ const JOURNEYS = {
     await j.page.waitForTimeout(200);
     const top = await j.scrollTop();
     const { href } = await pictureOf(j, 1);
-    await j.cell(1).click();
+    await j.openPicture(1);
     await j.at("the album picture carries the frame", href);
     await j.check("the close button names the frame", j.closeLabel, `Zurück zu ${FRAME_NAME}`);
     await j.shot("picture");
@@ -130,7 +136,7 @@ const JOURNEYS = {
     await j.check("the frame page stands where it was scrolled", j.scrollTop, (v) => Math.abs(v - top) <= 2);
     await j.shot("back-on-frame");
     await j.back("closed", "/lab/frames");
-    await j.cell(1).click();
+    await j.openPicture(1);
     await j.at("opened again", href);
     await j.viewer().waitFor();
     await j.page.keyboard.press("Escape");
@@ -143,7 +149,7 @@ const JOURNEYS = {
   async edit(j) {
     await openFrame(j);
     const { href, id } = await pictureOf(j, 1);
-    await j.cell(1).click();
+    await j.openPicture(1);
     await j.viewer().waitFor();
     await j.pick("af-button:has-text('Bearbeiten')");
     await j.at("the editor carries the frame", `/lab/library/image/${id}/studio${new URL(href, ORIGIN).search}`);
@@ -155,7 +161,7 @@ const JOURNEYS = {
     await j.back("edited and closed", "/lab/frames");
 
     // an unsaved change: the browser's back asks, "Verwerfen" goes on to the picture, its toast reopens the edit
-    await j.cell(1).click();
+    await j.openPicture(1);
     await j.viewer().waitFor();
     await j.pick("af-button:has-text('Bearbeiten')");
     const studio = j.layer.locator("af-studio");
@@ -195,7 +201,7 @@ const JOURNEYS = {
     await openFrame(j);
     const { href } = await pictureOf(j, 0);
     await j.check("the copy is in the library", j.cellClass(0), false);
-    await j.cell(0).click();
+    await j.openPicture(0);
     await j.viewer().waitFor();
     await j.trash();
     await j.at("deleted", FRAME);
@@ -211,13 +217,13 @@ const JOURNEYS = {
     await j.page.evaluate(() => history.forward());
     await j.at("forward again", FRAME);
 
-    await j.cell(0).click();
+    await j.openPicture(0);
     await j.at("the restored picture opens", href);
     await j.viewer().waitFor();
     await j.trash();
     await j.at("deleted again", FRAME);
     await j.back("deleted", "/lab/frames");
-    await j.cell(0).click();
+    await j.openPicture(0);
     const text = j.layer.locator("lib-viewer af-empty.trashed af-button");
     await j.check("the trashed picture's button names the frame", async () => (await text.innerText()).trim(), `Zurück zu ${FRAME_NAME}`);
     await j.shot("trashed-picture");
@@ -229,7 +235,7 @@ const JOURNEYS = {
   async step(j) {
     await openFrame(j);
     const { href } = await pictureOf(j, 1);
-    await j.cell(1).click();
+    await j.openPicture(1);
     await j.viewer().waitFor();
     for (const key of ["ArrowRight", "ArrowRight", "ArrowLeft"]) {
       const before = j.path();
@@ -255,7 +261,7 @@ const JOURNEYS = {
     await j.shot("frame");
     await j.cell(0).waitFor();
     const { href } = await pictureOf(j, 0);
-    await j.cell(0).click();
+    await j.openPicture(0);
     await j.at("the picture nests the wall in the frame", href);
     await j.closeButton().click();
     await j.at("closed on the frame, which still knows the wall", frame);

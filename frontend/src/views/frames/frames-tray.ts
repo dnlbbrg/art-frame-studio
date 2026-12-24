@@ -13,12 +13,13 @@ import "../../components/af-button";
 import "../../components/af-empty";
 import "../../components/af-fields";
 import "../../components/af-icon-button";
-import { uploadable, uploadAll } from "./frame-picker";
+import { takeDrop, UploadLine } from "./upload-all";
 import { navClick, scrollHost } from "./ui";
 import "./strings";
 import { trayStyles } from "./frames-tray-styles";
 import "../../components/af-tray-preview";
-import { trayFailed, trayRegister, trayLoading, traySendDialog, trayTile, trayUpload } from "./tray-parts";
+import { PendingController } from "../../components/pending";
+import { trayFailed, trayHint, trayNoMatch, trayRegister, trayLoading, traySendDialog, trayTile, trayUpload } from "./tray-parts";
 import { control, TrayRoving } from "./tray-roving";
 
 export { RECENT, trayRatio, addedLine, trayLine, framesShowing, type TraySend } from "./tray-logic";
@@ -56,7 +57,8 @@ export class AfFramesTray extends AfElement {
   @state() private album = RECENT;
   @state() private query = "";
   @state() private searchOpen = false;
-  @state() private uploading = false;
+  @state() private uploaded: number | null = null;
+  private readonly firstLoad = new PendingController(this);
   @state() private fileOver = false;
   /** The picture whose "Senden an" dialog is open (Enter with several frames). */
   @state() private sendFor: ImageEntry | null = null;
@@ -68,7 +70,7 @@ export class AfFramesTray extends AfElement {
   @query(".search-toggle") private searchToggle?: HTMLElement;
   @query("input[type=file]") private fileInput?: HTMLInputElement;
   private readonly store = new StoreController(this);
-  private readonly roving = new TrayRoving(this);
+  readonly roving = new TrayRoving(this);
   private observer?: IntersectionObserver;
   private searchTimer = 0;
   private lastKey = "";
@@ -245,12 +247,11 @@ export class AfFramesTray extends AfElement {
 
   /* ---------------------------------------------------------------- upload (empty library) */
 
+  private readonly line = new UploadLine((share) => (this.uploaded = share));
+
   private async uploadFiles(files: readonly File[]): Promise<void> {
-    if (!uploadable(files).length || this.uploading) return;
-    this.uploading = true;
     const store = this.store.value;
-    const done = await uploadAll(store, files, this.album === RECENT ? null : this.album);
-    this.uploading = false;
+    const done = await this.line.add(store, files, this.album === RECENT ? null : this.album);
     if (done.length) {
       store.invalidateLibrary(this.libraryQuery);
       this.lastKey = "";
@@ -281,8 +282,7 @@ export class AfFramesTray extends AfElement {
     this.fileOver = false;
     if (!this.store.value.state.isAdmin) return;
     if (![...(e.dataTransfer?.types ?? [])].includes("Files")) return;
-    e.preventDefault();
-    void this.uploadFiles([...(e.dataTransfer?.files ?? [])]);
+    takeDrop(e, this, this.store.value, (files) => this.uploadFiles(files));
   };
 
   /* ---------------------------------------------------------------- render */
@@ -312,8 +312,9 @@ export class AfFramesTray extends AfElement {
     const store = this.store.value;
     const cache = store.library(this.libraryQuery);
     const loading = !cache || (cache.loading && images.length === 0);
-    if (loading) {
-      return trayLoading(ratio.css, this.layout === "side" ? 12 : 6);
+    const skeletonOn = this.firstLoad.sync(loading);
+    if (loading || skeletonOn) {
+      return trayLoading(ratio.css, this.layout === "side" ? 12 : 6, skeletonOn);
     }
     if (cache.error && images.length === 0) {
       return trayFailed(() => {
@@ -323,18 +324,13 @@ export class AfFramesTray extends AfElement {
       });
     }
     if (images.length === 0) {
-      if (this.query) {
-        return html`<div class="state">
-          <af-empty tier="section" headline=${t("frames.tray.noMatch", { query: this.query })}></af-empty>
-          <af-button class="upload" size="sm" icon="close" @click=${() => this.closeSearch(true)}>${t("frames.tray.clearSearch")}</af-button>
-        </div>`;
-      }
+      if (this.query) return trayNoMatch(this.query, store.album(this.album)?.name, () => this.closeSearch(true));
       // the empty library (or album) takes pictures in place: the button, or files dropped on the panel
       return html`<div class="state">
         <af-empty tier="section" headline=${this.album === RECENT ? t("frames.tray.emptyText") : t("frames.tray.emptyAlbum")}></af-empty>
         ${trayUpload(
           store.state.isAdmin,
-          this.uploading,
+          this.uploaded,
           () => this.fileInput?.click(),
           (files) => void this.uploadFiles(files),
         )}
@@ -402,7 +398,7 @@ export class AfFramesTray extends AfElement {
     const href = `${this.basePath}/library`;
     // nothing in the whole library: no register, no search and no link, the upload is the content
     const libraryEmpty = this.album === RECENT && !this.query && !!cache && !cache.loading && !cache.error && images.length === 0;
-    const hint = t(budget ? "banner.exhausted.short" : "frames.tray.hint");
+    const hint = trayHint(budget);
     return html`<section class="panel" aria-label=${t("nav.library")} data-drop=${this.fileOver ? "over" : ""} @dragover=${this.onFileOver} @dragleave=${this.onFileLeave} @drop=${this.onFileDrop}>
       <header class="head">
         <div class="title-row">

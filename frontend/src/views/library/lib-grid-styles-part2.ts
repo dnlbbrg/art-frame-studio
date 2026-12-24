@@ -120,15 +120,29 @@ export const libGridStylesPart2 = css`
     color: var(--af-text-2);
   }
   :host([narrow]) .fail {
-    padding: var(--af-space-2);
+    /* no gap and no room above and below: four lines of the reason, the name and the buttons fill the smallest tile */
+    gap: 0;
+    padding: 0 var(--af-space-1);
+  }
+  /* a phone tile is 105px wide: the icon's room goes to the reason, which carries the red instead */
+  :host([narrow]) .fail > af-icon {
+    display: none;
   }
   :host([narrow]) .fail .file {
     font: var(--af-type-caption);
   }
+  /* never shrinks: a flex item with hidden overflow would lose its lines and the ellipsis with them */
+  /* in a justified row beside a wide picture the tile is as low as 112px: the reason gives up lines (--lines, from the
+     cell's height) before the name or the buttons leave the tile */
   :host([narrow]) .fail .msg {
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: var(--lines, 4);
+    line-clamp: var(--lines, 4);
+    flex: none;
+    max-width: 100%;
+    color: var(--af-danger-text);
     font: var(--af-type-caption);
+    overflow-wrap: anywhere;
+    hyphens: auto;
   }
   .bar {
     position: absolute;

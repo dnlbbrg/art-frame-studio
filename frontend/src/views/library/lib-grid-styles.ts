@@ -128,12 +128,20 @@ export const libGridStyles = css`
     text-overflow: ellipsis;
     pointer-events: none;
   }
+  /* the crop sentence wraps on a tile too narrow for it, as the frame chip does: it is never cut at the tile edge */
+  .chip.cropped {
+    height: auto;
+    min-height: var(--af-chip-height);
+    white-space: normal;
+    hyphens: auto;
+  }
   .chip.warn {
     background: var(--af-warning);
     color: var(--af-text-on-warning);
   }
-  /* a frame's name is read whole: on a tile too narrow for one line it wraps into a second, and the lock drops under
-     the chips instead of squeezing the name; a word wider than the tile breaks rather than hides */
+  /* a frame's name wraps into a second line on a tile too narrow for one, and the lock drops under the chips instead
+     of squeezing the name; a word wider than the tile breaks. A longer name ends in an ellipsis there, so the badge
+     stays clear of the tile's buttons; its title says it whole */
   .chip.frame {
     gap: var(--af-space-1);
     height: auto;
@@ -142,8 +150,14 @@ export const libGridStyles = css`
     white-space: normal;
   }
   .chip.frame .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     min-width: 0;
+    overflow: hidden;
     overflow-wrap: anywhere;
+    hyphens: auto;
   }
   .chip.frame af-frame {
     flex: none;
@@ -224,6 +238,9 @@ export const libGridStyles = css`
   }
   .actions .edit + .end {
     margin-left: 0;
+  }
+  .cell.tight .actions > [class*="send"] {
+    display: none;
   }
   @keyframes fade-in {
     from {

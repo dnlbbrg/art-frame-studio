@@ -212,7 +212,7 @@ def frame_entry(runtime: ArtFrameRuntime, device_id: str, sign: Signer) -> dict[
     planned = runtime.scheduler.next_run_for_frame(device_id)
     if planned is not None:
         at, rotation = planned
-        next_change = {"at": at.isoformat(), "title": getattr(rotation, "name", None)}
+        next_change = {"at": at.isoformat(), "title": rotation.name, "rotation_id": rotation.id}
     paused_until = runtime.scheduler.paused_until(device_id)
     temporary = None
     running = queue.temporary() if queue is not None else None

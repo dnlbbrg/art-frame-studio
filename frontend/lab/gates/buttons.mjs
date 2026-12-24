@@ -20,7 +20,7 @@ export function checkSource(ctx) {
   for (const [a, b] of PAIRS) {
     for (const { theme, ratio } of ratios(a, b)) if (ratio < 4.5) fails.push(`${theme}: ${a} on ${b} is ${ratio.toFixed(2)}:1, needs 4.5:1`);
   }
-  for (const name of ["af-button", "af-icon-button", "af-send-button"]) {
+  for (const name of ["af-button-styles", "af-icon-button", "af-send-button"]) {
     const css = [...readFileSync(componentFile(ctx, name), "utf8").matchAll(/css`([\s\S]*?)`/g)].map((m) => m[1]).join("\n");
     // Quiet buttons tint with the neutral state layer on hover (no underline); the hover-language test pins that.
     if (/:hover[^{]*\{[^}]*text-decoration:\s*underline/.test(css)) fails.push(`${name}: hover underlines, hover tints with the state layer`);

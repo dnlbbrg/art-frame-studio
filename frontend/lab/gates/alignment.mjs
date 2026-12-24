@@ -22,7 +22,7 @@ export function checkSource(ctx) {
   const fails = [];
   const rules = (path) => cssRules(srcFile(ctx, path));
   for (const [path, name] of [
-    ["components/af-button.ts", "af-button"],
+    ["components/af-button-styles.ts", "af-button"],
     ["components/af-send-button.ts", "af-send-button"],
   ]) {
     for (const { selector, body } of rules(path)) {
@@ -66,7 +66,7 @@ export function checkSource(ctx) {
   const bodyPad = /padding: ([^;]+)/.exec(sheet.find((r) => r.selector === ".mode-bottom .body")?.body ?? "")?.[1];
   const headPad = /padding-inline-start: ([^;]+)/.exec(sheet.find((r) => r.selector === ".mode-bottom:not(.framed) header")?.body ?? "")?.[1];
   if (!bodyPad || headPad !== bodyPad) fails.push(`af-sheet: a bottom sheet's title starts at ${headPad ?? "the header padding"}, its body at ${bodyPad}`);
-  const menu = rules("components/af-menu.ts");
+  const menu = rules("components/af-menu-styles.ts");
   const itemPad = /padding: 0 ([^;]+)/.exec(menu.find((r) => r.selector === ".item")?.body ?? "")?.[1];
   const hangBy = /margin-inline: calc\(-1 \* ([^)]+\))\)/.exec(menu.find((r) => r.selector === ".sheet-list")?.body ?? "")?.[1];
   if (!itemPad || hangBy !== itemPad) fails.push(`af-menu: in a sheet the items hang by ${hangBy ?? "nothing"}, their padding is ${itemPad}`);

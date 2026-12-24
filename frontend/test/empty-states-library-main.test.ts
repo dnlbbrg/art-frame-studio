@@ -406,7 +406,7 @@ describe("disk state scope and rejected notice", () => {
     expect([...root(view).querySelectorAll("af-empty")].map((e) => e.getAttribute("headline"))).not.toContain("Kein Platz mehr für neue Bilder");
   });
 
-  it("C12: a retryable failure keeps its tile and is not listed again, the counts follow the lines", async () => {
+  it("C12: a retryable failure keeps its tile and is not listed again, the heading counts it too", async () => {
     const { view } = await mount("/library", { fixture: "uploadrejected" });
     view.queue.options.upload = async (file) => {
       if (file.name.startsWith("big")) throw Object.assign(new Error("x"), { code: "too_large" });
@@ -417,7 +417,7 @@ describe("disk state scope and rejected notice", () => {
     await settle(view, 30);
     const rows = [...root(view).querySelectorAll(".rejected af-notice:not([rule])")].map((n) => n.getAttribute("text"));
     expect(rows).toEqual(["big1.png"]);
-    expect(root(view).querySelector("af-notice[rule]")!.getAttribute("text")).toBe("1 von 3\u00a0Dateien nicht hochgeladen");
+    expect(root(view).querySelector("af-notice[rule]")!.getAttribute("text")).toBe("2 von 3\u00a0Dateien nicht hochgeladen");
     // a later run does not list the rejection of the earlier one
     view.addFiles([png("big2")]);
     await settle(view, 30);

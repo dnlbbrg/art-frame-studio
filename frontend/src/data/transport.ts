@@ -24,6 +24,9 @@ export class ApiError extends Error {
   }
 }
 
+/** An error the panel itself raises: its message is already a sentence in the panel's language. */
+export class PanelError extends ApiError {}
+
 export interface UploadOptions {
   albumId?: string | null;
   /** Called with 0..1 as bytes go out. */

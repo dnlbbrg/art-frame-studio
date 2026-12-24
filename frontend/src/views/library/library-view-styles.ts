@@ -1,5 +1,6 @@
 import { css } from "lit";
 import { dropFrameStyles } from "./drop-frame";
+import { objectStyles } from "./library-objects";
 
 /** The styles of the library view (af-view-library). */
 export const libraryViewStyles = css`
@@ -113,7 +114,7 @@ export const libraryViewStyles = css`
   }
   .top .row {
     display: flex;
-    align-items: center;
+    align-items: flex-start; /* the filter icon stays beside the name when the count takes a second line */
     gap: var(--af-space-1);
     min-height: var(--af-target-min);
     /* the album menu's box stands on the page edge, never in the gutter (a quiet button never hangs) */
@@ -124,11 +125,37 @@ export const libraryViewStyles = css`
   .top .row.text-end {
     padding-inline-end: var(--af-gutter);
   }
+  /* a long album name ends in an ellipsis: the album's menu, the count and the filter stay on screen */
+  af-menu.scope {
+    min-width: 0;
+    max-width: 100%;
+  }
+  af-menu.scope af-button {
+    max-width: 100%;
+  }
+  /* a count that does not fit beside the scope's name takes the line under it: the name keeps the whole first line */
+  .top .lead {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--af-space-1);
+    min-width: 0;
+  }
+  .top .who {
+    display: flex;
+    align-items: center;
+    gap: var(--af-space-1);
+    min-width: 0;
+    max-width: 100%;
+  }
   .top .count {
+    flex: 1 0 auto;
     color: var(--af-text-2);
     font: var(--af-type-meta);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    padding-block: var(--af-space-1);
+    text-align: end;
   }
   .top .search {
     max-width: none;
@@ -178,61 +205,7 @@ export const libraryViewStyles = css`
     flex-direction: column;
     align-items: flex-start;
   }
-  /* the library's own pictures and the household's frames stand in the object slot, on the page ground */
-  .pics,
-  .household {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: center;
-    gap: var(--af-space-4);
-    max-width: 100%;
-  }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--af-space-2);
-  }
-  :host([size="narrow"]) .filters {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .pics-group {
-    display: grid;
-    gap: var(--af-space-3);
-    justify-items: center;
-  }
-  .pics-title {
-    font: var(--af-type-caption);
-    color: var(--af-text-2);
-  }
-  .pics af-thumb {
-    width: var(--af-thumb-lg);
-  }
-  /* the frames hang on one centre line, their names under them on one common line */
-  .household {
-    align-items: stretch;
-    gap: var(--af-space-8);
-  }
-  .household .frame-wrap {
-    display: grid;
-    grid-template-rows: 1fr auto;
-    place-items: center;
-    gap: var(--af-space-3);
-  }
-  .household .name {
-    width: 0;
-    min-width: 100%;
-    font: var(--af-type-caption);
-    color: var(--af-text-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .household af-frame {
-    pointer-events: none;
-  }
+  ${objectStyles}
   ${dropFrameStyles}
   .mains.drop.invalid lib-grid {
     opacity: var(--af-disabled-opacity);

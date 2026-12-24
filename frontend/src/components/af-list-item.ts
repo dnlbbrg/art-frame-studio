@@ -82,13 +82,18 @@ export class AfListItem extends AfElement {
         opacity: var(--af-disabled-opacity);
         cursor: not-allowed;
       }
+      /* the body takes what the tail leaves, but never less than its title up to this share (the automatic minimum of
+         a flex item with a width): a short figure stands on one line, a sentence wraps before it squeezes a title, and
+         a body with no words to protect (a meter) gives way */
+      /* shortcut: an unbreakable tail wider than the rest of the row beside an over-long title would overflow (today's
+         one-word tails are all narrower), lower the share if a nowrap chip ever ends such a row */
       .body {
-        flex: 1;
-        min-width: 0;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
+        flex: 1 1 0%;
+        width: 65%;
+        min-width: auto;
       }
       .title {
+        display: block;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -100,6 +105,7 @@ export class AfListItem extends AfElement {
         overflow-wrap: break-word;
       }
       .meta {
+        display: block;
         color: var(--af-text-2);
         font: var(--af-type-meta);
       }
@@ -126,7 +132,7 @@ export class AfListItem extends AfElement {
       }
       .tail {
         display: inline-flex;
-        flex: none;
+        flex: 0 1 auto;
         align-items: center;
         gap: var(--af-space-2);
         color: var(--af-text-2);

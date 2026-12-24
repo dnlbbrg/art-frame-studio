@@ -4,7 +4,7 @@
  * month view. Dates are ISO dates of Home Assistant's calendar, handled as UTC day numbers; `today` is Home Assistant's date.
  */
 import type { TimeRule, WallOccurrence } from "../../api/contract";
-import { formatClock, t } from "../../i18n";
+import { formatMinutes, t } from "../../i18n";
 import { isAllDay, type DayBar } from "./rule-draft";
 import { clockWords, dateWithWeekday, weekdayName } from "./rules-logic";
 
@@ -46,8 +46,6 @@ export function occurrenceWords(o: WallOccurrence, today: string): string {
   return range(dayAt(o.start_date, o.start_time, today), dayAt(o.end_date, o.end_time, today));
 }
 
-const clockOfMinutes = (m: number): string => formatClock(new Date(2000, 0, 1, Math.floor(m / 60) % 24, m % 60));
-
 /** What a bar says of the time: "16:00 bis 18:00", "ganztägig", "bis Sonntag 18:00" while it goes on, "seit Freitag 16:00" on a later day. */
 function spanOf(bar: DayBar, date: string, rule: TimeRule | undefined): string {
   const own = rule !== undefined && bar.rule_id === rule.id;
@@ -59,7 +57,7 @@ function spanOf(bar: DayBar, date: string, rule: TimeRule | undefined): string {
   }
   if (own) return t("when.range", { from: clockWords(rule.start), to: clockWords(rule.end) });
   if (bar.from === 0 && bar.to === 1440) return t("when.allDay");
-  return t("when.range", { from: clockOfMinutes(bar.from), to: clockOfMinutes(bar.to % 1440) });
+  return t("when.range", { from: formatMinutes(bar.from), to: formatMinutes(bar.to % 1440) });
 }
 
 /** 0 Monday to 6 Sunday of an ISO date. */

@@ -4,7 +4,7 @@ import { customElement } from "../../define";
 import "../../components/af-disclosure";
 import "../../components/af-help";
 import { SizeController } from "../../data/layout";
-import { dateFormat, dateLocale, formatClock, formatHour, t, uses12HourClock } from "../../i18n";
+import { dateFormat, dateLocale, formatClock, formatHour, formatMinutes, t, uses12HourClock } from "../../i18n";
 import { AfElement } from "../../styles/base";
 import { translatePx } from "../../styles/motion";
 import { sleepDayLineStyles } from "./day-line-styles";
@@ -17,7 +17,7 @@ const HOURS = [0, 6, 12, 18, 24];
 const pct = (minutes: number): string => `${(minutes / DAY_MIN) * 100}%`;
 
 /** "6 AM" on a 12 hour clock; on a 24 hour one the hour as every other time of the page writes it, with 24:00 at the end of the day. */
-const hourMark = (h: number): string => (uses12HourClock() ? formatHour(h % 24) : h === 24 ? "24:00" : formatClock(new Date(2000, 0, 1, h)));
+const hourMark = (h: number): string => (uses12HourClock() ? formatHour(h % 24) : h === 24 ? "24:00" : formatMinutes(h * 60));
 
 /**
  * The day line of the schedules page (ruhezeiten v2 section 3.1): one row per frame with one grammar. Rest is a
@@ -60,21 +60,22 @@ export class AfSleepDayLine extends AfElement {
   }
 
   /**
-   * Names fit their stretch or take their short form, else they are left out, never cut. Of the hour labels only the
-   * one nearest "Jetzt" gives way to it, and "Jetzt" moves sideways (still over its line) to touch no other label.
+   * Names fit their stretch or take their short form, else they are left out, never cut. "Jetzt" moves sideways (still
+   * over its line) to stay inside the axis; the hour label nearest to the line gives way, and it moves on to touch no other
+   * one (one it cannot clear without leaving the axis or its line, or running into the next, gives way too).
    */
   /** The names are filled in here, never by a template part, so the text swap cannot eject Lit's markers. */
   private fit(): void {
     const root = this.renderRoot;
     for (const el of root.querySelectorAll<HTMLElement>(".rest-name")) {
-      const room = (el.parentElement?.clientWidth ?? 0) * Number(el.dataset.frac);
       const long = el.dataset.long ?? "";
       const short = el.dataset.short ?? "";
       el.hidden = false;
       el.textContent = long;
-      if (el.scrollWidth <= room) continue;
+      // both are whole pixels of the same box: a width measured apart from it can round against a name that fits
+      if (el.scrollWidth <= el.clientWidth) continue;
       el.textContent = short;
-      if (!short || el.scrollWidth > room) el.hidden = true;
+      if (!short || el.scrollWidth > el.clientWidth) el.hidden = true;
     }
     const axis = root.querySelector<HTMLElement>(".axis");
     const now = axis?.querySelector<HTMLElement>(".now");
@@ -83,18 +84,35 @@ export class AfSleepDayLine extends AfElement {
     hours.forEach((h) => (h.hidden = false));
     now.style.removeProperty("transform");
     const gap = Number.parseFloat(getComputedStyle(this).fontSize) / 2;
-    const touches = (a: DOMRect, b: DOMRect): boolean => a.left < b.right + gap && a.right + gap > b.left;
+    const touches = (a: { left: number; right: number }, b: DOMRect): boolean => a.left < b.right + gap && a.right + gap > b.left;
+    let offset = 0;
+    const move = (by: number): void => {
+      offset += by;
+      now.style.transform = `translateX(-50%) ${translatePx(offset, 0)}`;
+    };
+    const ends = axis.getBoundingClientRect();
+    const start = now.getBoundingClientRect();
+    const inward = Math.max(ends.left - start.left, Math.min(0, ends.right - start.right));
+    if (inward !== 0) move(inward);
     const box = now.getBoundingClientRect();
-    const near = hours
-      .filter((h) => touches(box, h.getBoundingClientRect()))
-      .sort((a, b) => Math.abs(a.getBoundingClientRect().left - box.left) - Math.abs(b.getBoundingClientRect().left - box.left))[0];
+    // the label is still centred on its line here; after the move inward its edges no longer say which hour is nearest
+    const line = start.left + start.width / 2;
+    const fromLine = (h: HTMLElement): number => {
+      const r = h.getBoundingClientRect();
+      return Math.abs(r.left + r.width / 2 - line);
+    };
+    const near = hours.filter((h) => touches(box, h.getBoundingClientRect())).sort((a, b) => fromLine(a) - fromLine(b))[0];
     if (near) near.hidden = true;
-    const rest = hours.filter((h) => !h.hidden && touches(now.getBoundingClientRect(), h.getBoundingClientRect()));
-    for (const other of rest) {
+    for (const other of hours) {
       const o = other.getBoundingClientRect();
       const n = now.getBoundingClientRect();
+      if (other.hidden || !touches(n, o)) continue;
       const shift = o.left + o.width / 2 < n.left + n.width / 2 ? o.right + gap - n.left : o.left - gap - n.right;
-      now.style.transform = `translateX(-50%) ${translatePx(shift, 0)}`;
+      const to = { left: n.left + shift, right: n.right + shift };
+      // no room to move on inside the axis, over the line and clear of the other labels: that label gives way too
+      const leaves = to.left < Math.max(ends.left, line - n.width) - 0.5 || to.right > Math.min(ends.right, line + n.width) + 0.5;
+      if (leaves || hours.some((h) => h !== other && !h.hidden && touches(to, h.getBoundingClientRect()))) other.hidden = true;
+      else move(shift);
     }
   }
 
@@ -118,13 +136,7 @@ export class AfSleepDayLine extends AfElement {
       ${row.names.map((n) => {
         // a name never runs under the now line: where its stretch crosses now it stands over the part after now
         const from = n.start < nowMin && nowMin < n.end ? nowMin : n.start;
-        return html`<span
-          class="rest-name ${from === n.start ? "" : "after-now"}"
-          style="left:${pct(from)};width:${pct(n.end - from)}"
-          data-frac=${(n.end - from) / DAY_MIN}
-          data-long=${n.label}
-          data-short=${n.short ?? ""}
-        ></span>`;
+        return html`<span class="rest-name ${from === n.start ? "" : "after-now"}" style="left:${pct(from)};width:${pct(n.end - from)}" data-long=${n.label} data-short=${n.short ?? ""}></span>`;
       })}
       <i class="nowline" style="left:${pct(nowMin)}"></i>
     </div>`;

@@ -1,15 +1,13 @@
 /**
  * Pure schedule logic: the active spans of the rules, planned changes, next runs, the budget estimate.
- * Days follow the contract (0 = Monday). Times are minutes since midnight, local.
+ * Days follow the contract (0 = Monday). Times are minutes since midnight on Home Assistant's clock.
  */
 import type { FrameEntry, Place, Rotation, RotationDraft, Usage } from "../../api/contract";
-import { formatNumber, UNIT_GAP } from "../../i18n";
+import { dayOfIso, formatNumber, homeDay, homeInstant, homeMinutes, UNIT_GAP, weekdayOfDay } from "../../i18n";
 import { REAUTH_HREF } from "../../nav";
 
 export const DAY_MIN = 1440;
 export const WEEK = [0, 1, 2, 3, 4, 5, 6] as const;
-/** One change costs the upload command plus a few confirmation polls (shortcut: fixed estimate, the backend's preview is the exact number). */
-export const CALLS_PER_CHANGE = 4;
 export const MIN_INTERVAL = 15;
 
 export interface Span {
@@ -34,25 +32,23 @@ export function clockText(minutes: number): string {
 
 /** Monday based weekday of a date. */
 export function weekdayOf(date: Date): number {
-  return (date.getDay() + 6) % 7;
+  return weekdayOfDay(homeDay(date));
 }
 
-export function minutesOf(date: Date): number {
-  return date.getHours() * 60 + date.getMinutes();
-}
+export const minutesOf = homeMinutes;
 
 /** A rotation the scheduler acts on: switched on and not static (a static setting is stored, never run). */
 export function isRunning(r: Pick<Rotation, "enabled"> & Partial<Pick<Rotation, "mode">>): boolean {
   return r.enabled && r.mode !== "static";
 }
 
-/** A rotation's active stretches on one local date as minutes of that day, cut from the spans the backend sent. */
+/** A rotation's active stretches on the day of `date` as minutes of that day, cut from the spans the backend sent. */
 export function activeSpansOn(r: Rotation, date: Date): { span: Span; albumId: string }[] {
   if (r.rules.length === 0) return [{ span: { start: 0, end: DAY_MIN }, albumId: r.album_id }];
   // a draft that was never sent has rules but no spans yet
   if (!r.spans) return [];
-  const from = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const to = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+  const from = homeInstant(homeDay(date)).getTime();
+  const to = homeInstant(homeDay(date) + 1).getTime();
   const inside = r.spans
     .map((s) => ({ start: Math.max(Date.parse(s.start), from), end: Math.min(Date.parse(s.end), to), albumId: s.album_id || r.album_id }))
     .filter((s) => s.end > s.start)
@@ -68,9 +64,8 @@ export function activeSpansOn(r: Rotation, date: Date): { span: Span; albumId: s
 
 /** Spans in which a rotation may change images on a weekday, before sleep: the coming one (first date from `spans_from`, else today). No rules means the whole day. */
 export function activeSpans(r: Rotation, day: number): { span: Span; albumId: string }[] {
-  const base = r.spans_from ? new Date(Number(r.spans_from.slice(0, 4)), Number(r.spans_from.slice(5, 7)) - 1, Number(r.spans_from.slice(8, 10))) : new Date();
-  const ahead = (day - weekdayOf(base) + 7) % 7;
-  return activeSpansOn(r, new Date(base.getFullYear(), base.getMonth(), base.getDate() + ahead));
+  const base = r.spans_from ? dayOfIso(r.spans_from) : homeDay(Date.now());
+  return activeSpansOn(r, homeInstant(base + ((day - weekdayOfDay(base) + 7) % 7)));
 }
 
 export function subtractSpans(spans: Span[], cut: Span[]): Span[] {
@@ -102,6 +97,22 @@ const changesIn = (spans: { span: Span; albumId: string }[], interval: number, s
   return out.sort((a, b) => a.at - b.at);
 };
 
+/** The least minutes between two changes of a frame, like the scheduler: a battery below 30 % makes it at least 30. */
+export function dwellOf(r: Pick<Rotation, "interval_minutes">, battery: number | null | undefined): number {
+  // shortcut: a frame whose battery forecast slows it further is counted at the plain pace, upgrade when the backend sends the dwell of a stored slideshow
+  return Math.max(r.interval_minutes, typeof battery === "number" && battery < 30 ? 30 : 1);
+}
+
+/** The changes the scheduler makes in the open `parts` (in order): one as soon as a part is open and the dwell since the last one is over, the first not before `due`. */
+export function changesFrom(parts: Span[], dwell: number, due = -Infinity): number[] {
+  const out: number[] = [];
+  let next = due;
+  for (const part of parts) {
+    for (next = Math.max(next, part.start); next < part.end; next += dwell) out.push(next);
+  }
+  return out;
+}
+
 /** Planned image changes on a weekday: every interval from the start of each active stretch (after the `sleep` spans end). */
 export function plannedChanges(r: Rotation, day: number, sleep: Span[] = []): PlannedChange[] {
   return changesIn(activeSpans(r, day), Math.max(1, r.interval_minutes), sleep);
@@ -109,15 +120,16 @@ export function plannedChanges(r: Rotation, day: number, sleep: Span[] = []): Pl
 
 /**
  * The next planned change after `from`: the next 8 dates by their spans, else the backend's `next_start` (a rule that
- * starts further out); `sleepOn` gives the spans a weekday sleeps.
+ * starts further out); `sleepOn` gives the spans a weekday sleeps. Own arithmetic, a grid from the start of each active
+ * stretch: what the scheduler really does next is the frame's `next_change` (`nextChangeFor` in sleep-next.ts).
  */
 export function nextRun(r: Rotation, from: Date, sleepOn?: (day: number) => Span[]): { at: Date; albumId: string } | null {
   if (!isRunning(r)) return null;
   for (let offset = 0; offset <= 7; offset++) {
-    const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset);
+    const day = homeDay(from) + offset;
     const floor = offset === 0 ? minutesOf(from) : -1;
-    const hit = changesIn(activeSpansOn(r, day), Math.max(1, r.interval_minutes), sleepOn?.(weekdayOf(day)) ?? []).find((c) => c.at > floor);
-    if (hit) return { at: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, hit.at), albumId: hit.albumId };
+    const hit = changesIn(activeSpansOn(r, homeInstant(day)), Math.max(1, r.interval_minutes), sleepOn?.(weekdayOfDay(day)) ?? []).find((c) => c.at > floor);
+    if (hit) return { at: homeInstant(day, hit.at), albumId: hit.albumId };
   }
   const start = r.next_start ? new Date(r.next_start) : null;
   if (!start || start <= from) return null;
@@ -134,9 +146,14 @@ export function changesPerDay(r: Rotation): number {
   return WEEK.reduce<number>((sum, d) => sum + plannedChanges(r, d).length, 0) / 7;
 }
 
+/** Requests one change costs at most, like the backend's `calls_per_change`: a step on the frame's own pictures 3, an uploaded picture 11. */
+export function callsPerChange(r: Pick<Partial<Rotation>, "source">): number {
+  return r.source === "frame" ? 3 : 11;
+}
+
 /** Estimated requests per day of one rotation for `frameCount` frames. */
 export function callsPerDay(r: Rotation, frameCount: number): number {
-  return Math.round(changesPerDay(r) * Math.max(1, frameCount) * CALLS_PER_CHANGE);
+  return Math.round(changesPerDay(r) * Math.max(1, frameCount) * callsPerChange(r));
 }
 
 export type BudgetLevel = "ok" | "tight" | "over";
@@ -267,9 +284,7 @@ export function upcoming(rotations: Rotation[], from: Date, count: number): Agen
 
 /** Whole days between two dates by calendar (0 today, 1 tomorrow). */
 export function dayDistance(date: Date, from: Date): number {
-  const a = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  const b = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
-  return Math.round((a - b) / 86_400_000);
+  return homeDay(date) - homeDay(from);
 }
 
 /** The target a new schedule starts with when none is given: the first place, else the first frame. */

@@ -33,7 +33,7 @@ async def async_album_entries(
     """
     app = rt.app
     if app is None:
-        raise ServiceValidationError("The app connection is not configured")
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="album_needs_app")
     cache = hass.data.setdefault(DATA_ALBUM_CACHE, {})
     hit = cache.get(device_id)
     if not fresh and hit and time.monotonic() - hit[0] < ALBUM_FRESHNESS_SECONDS:

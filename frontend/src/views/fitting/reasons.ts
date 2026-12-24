@@ -13,13 +13,13 @@ function ownDay(reason: FitReason): string {
   return t(reason.years === 1 ? "fit.why.ownDay.one" : "fit.why.ownDay", { name: reason.value, years: reason.years });
 }
 
-/** The caption of a picture of the look ahead, "" when nothing speaks for it (it may even speak against it); `now` false when it looks at another day. */
-export function reasonWords(reason: FitReason, isoDay: string, now: boolean): string {
+/** The caption of a picture of the look ahead, "" when nothing speaks for it (it may even speak against it); `today` false when it looks at another day. */
+export function reasonWords(reason: FitReason, isoDay: string, today: boolean): string {
   switch (reason.kind) {
     case "own_day":
       return ownDay(reason);
     case "years_ago":
-      return t(`fit.why.yearsAgo.${now ? "now" : "then"}${reason.years === 1 ? ".one" : ""}`, { years: reason.years ?? 0 });
+      return t(`fit.why.yearsAgo.${today ? "now" : "then"}${reason.years === 1 ? ".one" : ""}`, { years: reason.years ?? 0 });
     case "any":
       return "";
     default:

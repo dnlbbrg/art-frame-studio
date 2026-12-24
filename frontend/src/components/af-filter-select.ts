@@ -52,6 +52,18 @@ export class AfFilterSelect extends AfElement {
         border-bottom-color: var(--af-focus);
         box-shadow: 0 var(--af-line-w) 0 var(--af-focus);
       }
+      @media (pointer: coarse) {
+        .box {
+          position: relative;
+        }
+        .box::after {
+          content: "";
+          position: absolute;
+          inset: 50% 0 auto;
+          height: var(--af-target-min);
+          transform: translateY(-50%);
+        }
+      }
       .name {
         flex: none;
         color: var(--af-text-2);

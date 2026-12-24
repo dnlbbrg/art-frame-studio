@@ -36,6 +36,7 @@ beforeAll(async () => {
     import("../src/views/library/tidy-strings"),
     import("../src/views/library/trash-outcome"),
     import("../src/views/library/load-strings"),
+    import("../src/views/library/note-strings"),
     import("../src/views/onboarding/strings"),
     import("../src/views/schedules/strings"),
     import("../src/views/schedules/rules-strings"),

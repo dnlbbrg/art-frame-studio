@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { FrameEntry, ImageEntry } from "../../src/api/contract";
 import { setLanguage } from "../../src/i18n";
@@ -36,6 +37,30 @@ async function mount(): Promise<LibViewer> {
   return viewer;
 }
 
+describe("lib-viewer: the title's limit", () => {
+  const limit = Number(/^TITLE_MAX: Final = (\d+)$/m.exec(readFileSync("../custom_components/artframe_studio/const.py", "utf8"))![1]);
+
+  it("stops at the backend's limit and counts while the title gets close to it", async () => {
+    const viewer = await mount();
+    const field = viewer.shadowRoot!.querySelector<HTMLElement & { maxlength?: number }>("af-field.title")!;
+    expect(field.maxlength).toBe(limit);
+    const type = async (length: number): Promise<string> => {
+      field.dispatchEvent(new CustomEvent("af-input", { detail: "x".repeat(length) }));
+      await viewer.updateComplete;
+      return viewer.shadowRoot!.querySelector(".count")!.textContent!.trim();
+    };
+    expect(await type(limit - 21)).toBe("");
+    expect(await type(limit - 20)).toBe(`${limit - 20} von ${limit} Zeichen`);
+    expect(await type(limit)).toBe(`${limit} von ${limit} Zeichen`);
+    viewer.image = { ...image, id: "img-2" };
+    await viewer.updateComplete;
+    expect(await type(limit)).not.toBe("");
+    field.dispatchEvent(new Event("focusout"));
+    await viewer.updateComplete;
+    expect(viewer.shadowRoot!.querySelector(".count")!.textContent!.trim()).toBe("");
+  });
+});
+
 describe("lib-viewer on narrow", () => {
   it("shows the title and the counter in its one header row", async () => {
     const viewer = await mount();
@@ -49,7 +74,7 @@ describe("lib-viewer on narrow", () => {
     const menu = viewer.shadowRoot!.querySelector(".bar af-menu");
     expect(menu).not.toBeNull();
     expect((menu as unknown as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["download", "trash"]);
-    menu!.querySelector("af-button")!.click();
+    menu!.querySelector("af-icon-button")!.click();
     await viewer.updateComplete;
     expect(viewer.shadowRoot!.querySelector("aside")!.classList.contains("open")).toBe(false);
   });
@@ -213,5 +238,132 @@ describe("lib-viewer: a protected frame copy", () => {
     expect(edits).toEqual(["img-1"]);
     const items = (viewer.shadowRoot!.querySelector("af-menu") as unknown as { items: { id: string }[] }).items.map((i) => i.id);
     expect(items).toEqual(["download", "trash"]);
+  });
+});
+
+type Field = HTMLElement & { value: string; updateComplete: Promise<unknown> };
+
+const picture = (id: string, title: string): ImageEntry => ({ ...image, id, title });
+
+/** The viewer with the person in the title field, typing `text`. */
+async function typing(text: string) {
+  const viewer = await mount();
+  const renamed: unknown[] = [];
+  viewer.addEventListener("lib-rename", (e) => renamed.push((e as CustomEvent).detail));
+  const field = viewer.shadowRoot!.querySelector<Field>("af-field.title")!;
+  await field.updateComplete;
+  const input = field.shadowRoot!.querySelector("input")!;
+  const show = async (next: ImageEntry) => {
+    viewer.image = next;
+    await viewer.updateComplete;
+    await field.updateComplete;
+  };
+  const type = async (value: string) => {
+    input.focus();
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    await viewer.updateComplete;
+  };
+  input.focus();
+  if (text) await type(text);
+  const leave = async () => {
+    input.blur();
+    await viewer.updateComplete;
+    await field.updateComplete;
+  };
+  return { viewer, renamed, input, show, type, leave };
+}
+
+describe("lib-viewer: the title while something else changes it", () => {
+  it("keeps what is being typed when the picture is renamed elsewhere, and saves it", async () => {
+    const t = await typing("Mein getippter Titel");
+    await t.show(picture("img-1", "Anderswo benannt"));
+    expect(t.input.value).toBe("Mein getippter Titel");
+    await t.leave();
+    expect(t.renamed).toEqual([{ id: "img-1", title: "Mein getippter Titel" }]);
+  });
+
+  it("follows a rename from elsewhere in an untouched focused field and writes nothing back", async () => {
+    const t = await typing("");
+    await t.show(picture("img-1", "Anderswo benannt"));
+    expect(t.input.value).toBe("Anderswo benannt");
+    await t.leave();
+    expect(t.renamed).toEqual([]);
+  });
+
+  it("writes nothing back on Escape after a rename elsewhere", async () => {
+    const t = await typing("Halb");
+    await t.show(picture("img-1", "Anderswo benannt"));
+    t.input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+    await t.viewer.updateComplete;
+    expect(t.renamed).toEqual([]);
+    expect(t.input.value).toBe("Anderswo benannt");
+  });
+
+  it("leaves the title being typed for the next picture when an earlier save fails", async () => {
+    const t = await typing("");
+    await t.show(picture("img-2", "Beta"));
+    await t.type("Neu für Beta");
+    t.viewer.revertTitle("img-1");
+    t.viewer.revertTitle("img-2");
+    await t.show(t.viewer.image!);
+    expect(t.input.value).toBe("Neu für Beta");
+  });
+
+  it("shows the next picture's own title after stepping, also when both stored titles are equal", async () => {
+    const t = await typing("Nur für das erste");
+    await t.show(picture("img-2", image.title!));
+    expect(t.input.value).toBe(image.title);
+  });
+});
+
+describe("lib-viewer: two fingers", () => {
+  const events: string[] = [];
+  async function stage() {
+    const viewer = await mount();
+    viewer.neighbours = { prev: image, next: image, index: 1, total: 3 };
+    await viewer.updateComplete;
+    events.length = 0;
+    for (const type of ["lib-step", "lib-close"]) viewer.addEventListener(type, () => events.push(type));
+    const el = viewer.shadowRoot!.querySelector<HTMLElement>(".stage")!;
+    el.setPointerCapture = () => {};
+    return (type: string, pointerId: number, clientX: number, clientY: number) => el.dispatchEvent(new PointerEvent(type, { pointerId, clientX, clientY, pointerType: "touch" }));
+  }
+
+  it.each([
+    ["sideways", [50, 300], [350, 300], [150, 300], [250, 300]],
+    ["up and down", [200, 440], [200, 160], [200, 340], [200, 260]],
+  ])("a pinch %s neither turns the page nor closes, whichever finger lifts first", async (_, a, b, a2, b2) => {
+    for (const firstUp of [1, 2]) {
+      const fire = await stage();
+      fire("pointerdown", 1, a[0]!, a[1]!);
+      fire("pointerdown", 2, b[0]!, b[1]!);
+      fire("pointermove", 1, a2[0]!, a2[1]!);
+      fire("pointermove", 2, b2[0]!, b2[1]!);
+      const ups =
+        firstUp === 1
+          ? [
+              [1, a2],
+              [2, b2],
+            ]
+          : [
+              [2, b2],
+              [1, a2],
+            ];
+      for (const [id, at] of ups as [number, number[]][]) fire("pointerup", id, at[0]!, at[1]!);
+      expect(events).toEqual([]);
+      document.body.replaceChildren();
+    }
+  });
+
+  it("still swipes with one finger after a pinch", async () => {
+    const fire = await stage();
+    fire("pointerdown", 1, 50, 300);
+    fire("pointerdown", 2, 350, 300);
+    fire("pointerup", 1, 50, 300);
+    fire("pointerup", 2, 350, 300);
+    fire("pointerdown", 3, 300, 300);
+    fire("pointerup", 3, 100, 300);
+    expect(events).toEqual(["lib-step"]);
   });
 });

@@ -47,11 +47,14 @@ describe("undo right after a timed change", () => {
   it("keeps two different keys within the wait as two steps", async () => {
     const r = await open();
     r.area.focus();
+    // zoomed, so an arrow key has room to move
+    r.d.zoomTo(2);
+    const steps = (): (string | undefined)[] => r.d.S.hist.slice(1).map((h: { ctl?: string }) => h.ctl);
     stageKey(r, "ArrowRight", { shiftKey: true });
     stageKey(r, "+");
-    expect(r.d.S.hist.map((h: { ctl?: string }) => h.ctl)).toEqual([undefined, "pos"]);
+    expect(steps().slice(1)).toEqual(["pos"]);
     vi.advanceTimersByTime(900);
-    expect(r.d.S.hist.map((h: { ctl?: string }) => h.ctl)).toEqual([undefined, "pos", "zoom"]);
+    expect(steps().slice(1)).toEqual(["pos", "zoom"]);
   });
 
   it("leaves no step behind once the editor is gone", async () => {

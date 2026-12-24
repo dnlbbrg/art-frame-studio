@@ -61,6 +61,32 @@ describe("af-picture-reader", () => {
     expect(r.store.state.insights.entity_id).toBe("ai_task.gemini");
   });
 
+  const focused = (root: ShadowRoot): string => root.activeElement?.localName ?? "";
+
+  it("a no hands the focus to the switch", async () => {
+    const r = await rig("fittingOff");
+    const { el, root } = await mount<AfPictureReader>(r, "af-picture-reader");
+    toggle(root, true);
+    await el.updateComplete;
+    button(root, ".no").focus();
+    button(root, ".no").click();
+    await vi.waitFor(() => expect(focused(root)).toBe("af-switch"));
+  });
+
+  it("the choice of the AI is one element through question and answer, so it keeps the focus and its open sheet", async () => {
+    const r = await rig("fitting");
+    const { el, root } = await mount<AfPictureReader>(r, "af-picture-reader");
+    const choice = root.querySelector("af-filter-select")!;
+    fire(choice, "af-change", "ai_task.ollama_wohnzimmer");
+    await el.updateComplete;
+    expect(root.querySelector(".ask")).toBeTruthy();
+    expect(root.querySelector("af-filter-select")).toBe(choice);
+    fire(choice, "af-change", "ai_task.gemini");
+    await el.updateComplete;
+    expect(root.querySelector(".ask")).toBeNull();
+    expect(root.querySelector("af-filter-select")).toBe(choice);
+  });
+
   it("switching off happens at once", async () => {
     const r = await rig("fitting");
     const { root } = await mount<AfPictureReader>(r, "af-picture-reader");
@@ -152,6 +178,13 @@ describe("af-own-days", () => {
     await vi.waitFor(() => expect(root.querySelector(".form")).toBeNull());
   });
 
+  it("names its own Save after the day, apart from the Save of the sheet around it", async () => {
+    const { el, root } = await mount<AfOwnDays>(await rig("fittingOff"), "af-own-days");
+    button(root, ".add").click();
+    await el.updateComplete;
+    expect(text(root.querySelector(".form af-button.save"))).toBe("Tag speichern");
+  });
+
   it("edits a day in its row and keeps its id", async () => {
     const r = await rig("fitting");
     const { el, root } = await mount<AfOwnDays>(r, "af-own-days");
@@ -177,6 +210,48 @@ describe("af-own-days", () => {
     document.body.removeEventListener("keydown", outside);
     expect(root.querySelector(".form")).toBeNull();
     expect(outside).not.toHaveBeenCalled();
+  });
+
+  it("Escape from a choice that is open as a sheet stays with that sheet", async () => {
+    const { el, root } = await mount<AfOwnDays>(await rig("fittingOff"), "af-own-days");
+    button(root, ".add").click();
+    await el.updateComplete;
+    // what a narrow af-menu renders inside the form: its bottom sheet, with the focus on the sheet's title
+    const sheet = document.createElement("af-sheet");
+    root.querySelector(".month")!.append(sheet);
+    const outside = vi.fn();
+    document.body.addEventListener("keydown", outside);
+    sheet.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+    await el.updateComplete;
+    document.body.removeEventListener("keydown", outside);
+    expect(root.querySelector(".form")).toBeTruthy();
+    expect(outside).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the form and the stored year when the Year field cannot be read", async () => {
+    const r = await rig("fitting");
+    const { el, root } = await mount<AfOwnDays>(r, "af-own-days");
+    fire(root.querySelector("af-list-item"), "af-activate");
+    await el.updateComplete;
+    // a number input would report "" for these, and "" saves the day without a year
+    expect([".day", ".year"].map((f) => root.querySelector(`af-field${f}`)!.getAttribute("type"))).toEqual(["tel", "tel"]);
+    type(root, ".year", "20e");
+    button(root, ".save").click();
+    await el.updateComplete;
+    expect(sent(r, "insights/set_days")).toHaveLength(0);
+    expect(text(root.querySelector(".form [role=alert]"))).toBe("Das Jahr liegt zwischen 1900 und heute.");
+  });
+
+  it("asks for a missing day instead of calling the date impossible", async () => {
+    const r = await rig("fittingOff");
+    const { el, root } = await mount<AfOwnDays>(r, "af-own-days");
+    button(root, ".add").click();
+    await el.updateComplete;
+    type(root, ".name", "Idas Geburtstag");
+    button(root, ".save").click();
+    await el.updateComplete;
+    expect(text(root.querySelector(".form [role=alert]"))).toBe("Gib den Tag an.");
+    expect(root.querySelector("af-field.day")!.hasAttribute("error")).toBe(true);
   });
 
   it("a removed day comes back with Undo", async () => {

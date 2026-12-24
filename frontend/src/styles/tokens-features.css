@@ -101,6 +101,20 @@
   --af-switch-inset: 3px;
   --af-switch-knob-size: calc(var(--af-switch-h) - 2 * var(--af-switch-inset));
   --af-switch-travel: calc(var(--af-switch-w) - var(--af-switch-h));
+  --af-knob-long: 1.3; /* the pressed or travelling knob, along its way; mirrored by SCALE.knobLong */
+  --af-knob-flat: 0.84; /* the travelling knob, across its way; mirrored by SCALE.knobFlat */
+  /* how far the stretched knob moves so its outer edge stays put: half of what it grew */
+  --af-switch-lean: calc(var(--af-switch-knob-size) * (var(--af-knob-long) - 1) / 2);
+  /* interaction kit: durations mirrored by DUR in motion.ts */
+  --af-dur-knob-press: 120ms;
+  --af-dur-knob-travel: 280ms;
+  --af-dur-handover: 360ms;
+  --af-dur-segment: 1100ms; /* one pass of the segment under a busy button */
+  --af-panel-max-h: 440px; /* a choice panel beside its field: about nine rows, then it scrolls */
+  --af-busy-h: 2px; /* the line under a busy button */
+  --af-busy-seg: 36%; /* width of its travelling segment */
+  --af-hold-fill: #6e070b; /* the fill of a held destructive button, white label 12:1 */
+  --af-hold-fill-quiet: color-mix(in srgb, var(--af-destructive) 22%, transparent); /* the same on a button or row without a fill */
   /* checkbox (af-checkbox, design system 4.6.3): the same family, a box instead of a track */
   --af-check-edge: var(--af-line-strong);
   --af-check-edge-hover: var(--af-text);

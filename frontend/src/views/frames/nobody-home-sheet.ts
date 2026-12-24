@@ -7,7 +7,7 @@ import "../../components/af-button";
 import "../../components/af-list-item";
 import "../../components/af-sheet";
 import "../../components/af-skeleton";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { t } from "../../i18n";
 import { AfElement, emit } from "../../styles/base";
 import { formStyles } from "../schedules/editor-form-styles";
@@ -87,7 +87,7 @@ export class AfWhoCounts extends AfElement {
     try {
       await store.actions.setNobodyHome({ persons: next });
     } catch (err) {
-      store.toast(t("frames.settings.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("frames.settings.failed", { reason: errorReason(err) }), { tone: "red" });
     }
     // a later tap has its own save: it decides what the rows show
     if (this.picked === next) this.picked = null;
@@ -95,11 +95,14 @@ export class AfWhoCounts extends AfElement {
 
   private list(): TemplateResult {
     if (this.failed) return html`<p class="helper">${t("cond.loadFailed")} <af-button variant="link" @click=${() => void this.load()}>${t("cond.retry")}</af-button></p>`;
-    if (!this.persons) return html`<af-skeleton line></af-skeleton>`;
-    if (this.persons.length === 0) return html`<p class="helper err">${t("nobody.noTracker")}</p>`;
+    return html`<af-skeleton-gate ?loading=${!this.persons}>${this.persons ? this.choices(this.persons) : nothing}<af-skeleton slot="skeleton" line></af-skeleton></af-skeleton-gate>`;
+  }
+
+  private choices(persons: readonly ConditionCandidate[]): TemplateResult {
+    if (persons.length === 0) return html`<p class="helper err">${t("nobody.noTracker")}</p>`;
     const chosen = this.picked ?? this.store.value.state.sleep.nobody_home?.persons ?? [];
     return html`<div class="group">
-        ${this.persons.map(
+        ${persons.map(
           (p) =>
             html`<af-list-item
               checkable

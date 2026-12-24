@@ -27,6 +27,15 @@ export interface ParsedRoute {
   query: Record<string, string>;
 }
 
+/** A segment as typed; one with a broken escape (`%`, `%FF`) stays raw instead of throwing while the panel renders. */
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /** Parse `route.path` (relative to the panel prefix). Unknown paths fall back to the wall. */
 export function parseRoute(path: string | undefined | null): ParsedRoute {
   const [beforeHash] = (path ?? "").split("#");
@@ -37,7 +46,7 @@ export function parseRoute(path: string | undefined | null): ParsedRoute {
   const head = parts[0] ?? "wall";
   const known = [...SECTIONS.map((s) => s.id), "settings", "onboarding", "kit"] as string[];
   if (!known.includes(head)) return { section: "wall", params: [], path: "/wall", query: {} };
-  return { section: head as RouteId, params: parts.slice(1).map(decodeURIComponent), path: `/${parts.join("/")}`, query };
+  return { section: head as RouteId, params: parts.slice(1).map(decodeSegment), path: `/${parts.join("/")}`, query };
 }
 
 /** True when both routes name the same page with the same query (the order of the parameters does not matter). */

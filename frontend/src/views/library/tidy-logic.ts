@@ -88,7 +88,8 @@ function idleNotice(status: TidyStatus): TidyNotice | null {
 }
 
 function doneNotice(result: TidySummary): TidyNotice {
-  const counts = { smaller: formatNumber(result.smaller), titled: formatNumber(result.titled), merged: formatNumber(result.merged) };
+  const part = (key: "smaller" | "titled" | "merged"): string => t(`tidy.notice.${key}`, { n: result[key], count: formatNumber(result[key]) });
+  const counts = { smaller: part("smaller"), titled: part("titled"), merged: part("merged") };
   return {
     tone: "ok",
     text: t("tidy.notice.done", { before: formatBytes(result.bytes_before), after: formatBytes(result.bytes_after) }),

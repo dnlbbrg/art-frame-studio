@@ -1,7 +1,7 @@
 /** Pure helpers of the store (delivery ordering, place naming, dismissed ids), split from store.ts. */
 import { FINAL_PHASES, type AppConnectionState, type DeliveryEntry, type DeliveryPhase, type LiveEvent, type Place } from "../api/contract";
-import { currentLanguage, t, type Params } from "../i18n";
-import { ApiError } from "./transport";
+import { currentLanguage, formatNumber, t, type Params } from "../i18n";
+import { ApiError, PanelError } from "./transport";
 
 const DISMISS_KEY = "artframe_studio.dismissed";
 export const DISMISS_MAX = 100;
@@ -92,21 +92,42 @@ export function sortDeliveries(list: DeliveryEntry[]): DeliveryEntry[] {
   return [...list].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || (a.id < b.id ? 1 : -1));
 }
 
+/**
+ * How long a toast stays when its caller names no time: a floor (longer with an action), and longer for a long sentence
+ * (a refusal with its reason and the way out), about 70 ms a character.
+ */
+export function toastMs(text: string, action: boolean): number {
+  return Math.max(action ? 8000 : 5000, text.length * 70);
+}
+
+/** The technical text of an error, for logs. It is the backend's English: anything a person reads takes errorReason. */
 export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** The error placeholders that are quantities. Others (names, ids, a time) stay as sent, also when they are all digits. */
+const QUANTITIES = new Set(["projected", "limit", "size", "mp"]);
+
+/** The backend sends every placeholder as a string: a quantity is written like every other number in the panel. */
+function localised(placeholders?: Params): Params | undefined {
+  if (!placeholders) return placeholders;
+  return Object.fromEntries(Object.entries(placeholders).map(([k, v]) => [k, QUANTITIES.has(k) && /^\d+$/.test(String(v)) ? formatNumber(Number(v)) : v]));
+}
+
 /**
- * The sentence for an error in the panel's language: a backend error that names its exception key
- * (`translation_key`) reads `err.<key>` from the dictionary with the error's placeholders; anything
- * else falls back to errorMessage. `translate` is the dictionary lookup (`t`), passed in for tests.
+ * The sentence for an error in the panel's language, never the backend's English: a backend error that names its
+ * exception key (`translation_key`) reads `err.<key>` with the error's placeholders, one with only a websocket code
+ * `err.code.<code>`, anything else `err.unknown`. A PanelError is such a sentence already.
+ * `translate` is the dictionary lookup (`t`), passed in for tests.
  */
 export function errorReason(err: unknown, translate: (key: string, params?: Params) => string = t): string {
-  const key = err instanceof ApiError ? err.translation?.key : undefined;
-  if (key) {
-    const dictKey = `err.${key}`;
-    const text = translate(dictKey, err instanceof ApiError ? err.translation?.placeholders : undefined);
-    if (text !== dictKey) return text;
+  if (err instanceof PanelError) return err.message;
+  if (err instanceof ApiError) {
+    const key = err.translation?.key;
+    for (const dictKey of [...(key ? [`err.${key}`] : []), `err.code.${err.code}`]) {
+      const text = translate(dictKey, localised(err.translation?.placeholders));
+      if (text !== dictKey) return text;
+    }
   }
-  return errorMessage(err);
+  return translate("err.unknown");
 }

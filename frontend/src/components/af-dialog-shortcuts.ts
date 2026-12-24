@@ -12,23 +12,37 @@ interface Row {
   keys: KeyId[];
 }
 
+/** The pages with a search that listens for `/`. */
+const SEARCH_PAGES: readonly string[] = ["wall", "library", "activity"];
+
+/**
+ * Whether the page on screen has a search that `/` can reach now. The section alone does not say: an empty activity log
+ * renders no field, a wall without frames or in editing has no usable tray.
+ */
+export function pageHasSearch(page: Element | null | undefined): boolean {
+  const found = page?.shadowRoot?.querySelector("af-field.search, af-wall-picker.tray");
+  return !!found && !found.closest("[hidden], [inert]");
+}
+
 /** The shortcuts of the shell, grouped by task (the same grammar as the Bildstudio's list). */
-export function shortcutGroups(section = "wall"): { title: string; rows: Row[] }[] {
-  // E and F only act on the wall: on any other page they would promise something that does nothing
-  const pageRows: Row[] = [{ label: t("shortcuts.search"), keys: ["/"] }];
-  if (section === "wall") pageRows.push({ label: t("shortcuts.edit"), keys: ["E"] }, { label: t("shortcuts.present"), keys: ["F"] });
+export function shortcutGroups(section = "wall", isAdmin = true, hasSearch = true, hasPlaces = true): { title: string; rows: Row[] }[] {
+  // only what acts here and for this user: any other row would promise something that does nothing
+  const pageRows: Row[] = hasSearch && SEARCH_PAGES.includes(section) ? [{ label: t("shortcuts.search"), keys: ["/"] }] : [];
+  // editing and presenting both need a wall to act on
+  if (section === "wall" && hasPlaces) {
+    if (isAdmin) pageRows.push({ label: t("shortcuts.edit"), keys: ["E"] });
+    pageRows.push({ label: t("shortcuts.present"), keys: ["F"] });
+  }
+  const general: Row[] = [
+    { label: t("shortcuts.help"), keys: ["?"] },
+    { label: t("shortcuts.close"), keys: ["esc"] },
+  ];
+  if (isAdmin) general.push({ label: t("shortcuts.upload"), keys: ["U"] });
   return [
-    {
-      title: t("shortcuts.groupGeneral"),
-      rows: [
-        { label: t("shortcuts.help"), keys: ["?"] },
-        { label: t("shortcuts.close"), keys: ["esc"] },
-        { label: t("shortcuts.upload"), keys: ["U"] },
-      ],
-    },
+    { title: t("shortcuts.groupGeneral"), rows: general },
     { title: t("shortcuts.groupSections"), rows: SECTIONS.map((s, i) => ({ label: t(s.labelKey), keys: [String(i + 1)] })) },
     { title: t("shortcuts.groupPage"), rows: pageRows },
-  ];
+  ].filter((g) => g.rows.length);
 }
 
 /** The page the panel shows, read from the address; the wall when the address names none. */
@@ -46,7 +60,8 @@ export class AfDialogShortcuts extends AfElement {
       /* groups flow into columns and never split; labels left, caps right, like menu shortcuts */
       /* the framed body has no inset of its own: the groups line up with the title */
       .groups {
-        columns: 3 var(--af-popover-min);
+        /* as many columns as groups: a page without keys of its own leaves no empty third */
+        columns: var(--_groups, 3) var(--af-popover-min);
         column-gap: var(--af-space-8);
         padding: var(--af-space-2) var(--af-sheet-inset) 0;
       }
@@ -89,6 +104,11 @@ export class AfDialogShortcuts extends AfElement {
   @property({ type: Boolean }) open = false;
   /** The page the keys act on; read from the address when empty. */
   @property() section = "";
+  /** Upload and wall editing are for admins only. */
+  @property({ attribute: false }) isAdmin = true;
+  /** What the page offers right now (see pageHasSearch), and whether there is a wall at all. */
+  @property({ attribute: false }) hasSearch = true;
+  @property({ attribute: false }) hasPlaces = true;
   /** Keycap grammar; the platform's by default. */
   @property({ attribute: false }) os: KeyOs = keyOs();
 
@@ -97,10 +117,11 @@ export class AfDialogShortcuts extends AfElement {
   }
 
   override render(): TemplateResult {
+    const groups = shortcutGroups(this.section || currentSection(), this.isAdmin, this.hasSearch, this.hasPlaces);
     // the list is read, not operated: focus starts on the title (no ring), never on the close button
     return html`<af-dialog size="lg" focus-title heading=${t("shortcuts.title")} ?open=${this.open}>
-      <div class="groups">
-        ${shortcutGroups(this.section || currentSection()).map(
+      <div class="groups" style=${`--_groups:${groups.length}`}>
+        ${groups.map(
           (g) =>
             html`<section aria-label=${g.title}>
               <h3>${g.title}</h3>

@@ -544,6 +544,18 @@
     "file_unreadable": {
       "message": "The file cannot be read."
     },
+    "rotation_not_found": {
+      "message": "This slideshow does not exist any more."
+    },
+    "sleep_plan_not_found": {
+      "message": "This sleep time does not exist any more."
+    },
+    "unknown_area": {
+      "message": "This room does not exist any more."
+    },
+    "album_needs_app": {
+      "message": "Seeing the pictures on a frame needs the app account."
+    },
     "nothing_to_update": {
       "message": "There is nothing to change."
     },
@@ -602,7 +614,7 @@
       "message": "The target type {target_type} is not known. Choose a frame or a place."
     },
     "invalid_sleep_plan": {
-      "message": "The sleep plan is not valid: {error}"
+      "message": "The sleep plan is not valid."
     },
     "invalid_time": {
       "message": "The time {value} is not valid. Use a date and time such as 2026-12-24T18:00:00."
@@ -693,6 +705,15 @@
     },
     "invalid_person": {
       "message": "{person} is not a person."
+    },
+    "album_name_taken": {
+      "message": "There is already an album named {name}."
+    },
+    "image_not_in_album": {
+      "message": "This picture is no longer in the album."
+    },
+    "original_damaged": {
+      "message": "The stored original of this picture is missing or damaged."
     }
   },
   "options": {

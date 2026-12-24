@@ -1,7 +1,7 @@
 import { css, html, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { ApiError } from "../../data/transport";
 import { formatNumber, t } from "../../i18n";
 import { AfElement, baseStyles } from "../../styles/base";
@@ -97,7 +97,14 @@ export class AfBudgetShare extends AfElement {
     window.clearTimeout(this.timer);
     this.timer = 0;
     const sent = this.draft;
-    if (sent === null || this.saving) return;
+    if (sent === null) return;
+    // an emptied entry is nothing to save: the saved share shows again, also while a save is on its way
+    if (sent === "") {
+      this.draft = null;
+      if (this.status === "error") this.status = "idle";
+      return;
+    }
+    if (this.saving) return;
     const share = parseShare(sent);
     if (share === null) {
       this.show("error", shareRangeText());
@@ -113,7 +120,7 @@ export class AfBudgetShare extends AfElement {
       if (this.draft === sent) this.draft = null;
       this.show("saved", t("set.budget.shareSaved"));
     } catch (err) {
-      this.show("error", err instanceof ApiError && err.code === "invalid_format" ? shareRangeText() : t("set.budget.shareFailed", { reason: errorMessage(err) }));
+      this.show("error", err instanceof ApiError && err.code === "invalid_format" ? shareRangeText() : t("set.budget.shareFailed", { reason: errorReason(err) }));
     } finally {
       this.saving = false;
     }

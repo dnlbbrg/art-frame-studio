@@ -15,6 +15,7 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from custom_components.artframe_studio.api.app_frame import APP_CALLS_KEPT, AppFrameMixin
 from custom_components.artframe_studio.api.limiter import RequestLimiter
 from custom_components.artframe_studio.api.limiter_budget import APP_DAILY_SOFT_CAP
+from custom_components.artframe_studio.const import PRIORITY_SCHEDULE
 from custom_components.artframe_studio.library import Library
 from custom_components.artframe_studio.models import DeliveryPhase
 
@@ -97,7 +98,12 @@ async def test_a_day_of_hourly_changes_stays_inside_the_app_budget(
                 image = await library.add(pattern(5000 + step), title=f"h{step}", source="test")
                 for rig in rigs.values():
                     sent.append(
-                        (rig, await rig.queue.submit(image.id, priority=100, source="test"))
+                        (
+                            rig,
+                            await rig.queue.submit(
+                                image.id, priority=PRIORITY_SCHEDULE, source="test"
+                            ),
+                        )
                     )
                     await settle(hass)
         for stop in stops:

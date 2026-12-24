@@ -29,10 +29,10 @@ describe("bottom navigation", () => {
     expect(hover[0]!.body).toContain("text-decoration: underline");
   });
 
-  it("paints nothing behind an item: only the host and the mark have a background", () => {
+  it("paints nothing behind an item: only the host and the mark (travelling, or drawn by the item until that is placed) have a background", () => {
     for (const r of rules(AfBottomNav.styles)) {
       if (!/background(?!:\s*none)/.test(r.body)) continue;
-      expect(r.sel, r.body).toMatch(/^:host$|^\.mark$/);
+      expect(r.sel, r.body).toMatch(/^:host$|^\.mark$|\.ring::before$/);
     }
   });
 

@@ -10,7 +10,7 @@
  * colours the travelling mark with it; a host that does not keeps the colour its own CSS gives the rule.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { DUR, EASE, play, prefersReducedMotion } from "../styles/motion";
+import { DUR, EASE, play, prefersReducedMotion, translatePx } from "../styles/motion";
 import { whenFontsLoad } from "../styles/fonts";
 
 export interface IndicatorOptions {
@@ -22,6 +22,8 @@ export interface IndicatorOptions {
   current: () => HTMLElement | null;
   /** "width": translateX plus scaleX; "center": translateX only, centred on the current element. */
   mode?: "width" | "center";
+  /** The line the current element stands in, when the group may wrap: the rule sits on its bottom edge. */
+  row?: () => HTMLElement | null;
   duration?: number;
   easing?: string;
   /**
@@ -44,20 +46,23 @@ export interface IndicatorOptions {
 export function translateXOf(transform: string): number {
   const m = /^matrix\(([^)]+)\)$/.exec(transform);
   if (m) return Number(m[1]!.split(",")[4] ?? 0);
-  const t = /translateX\((-?[\d.]+)px\)/.exec(transform);
+  const t = /translateX?\((-?[\d.]+)px/.exec(transform);
   return t ? Number(t[1]) : 0;
 }
 
 const inverse = (transform: string): string => `translateX(${-translateXOf(transform)}px)`;
 
-/** Transform that puts a 1 px wide indicator under `b`, measured against container `a`. */
-export function indicatorTransform(a: { left: number }, b: { left: number; width: number }, mode: "width" | "center" = "width", own = 1): string {
+/** Transform that puts a 1 px wide indicator under `b`, measured against container `a`; `down` moves it to another line. */
+export function indicatorTransform(a: { left: number }, b: { left: number; width: number }, mode: "width" | "center" = "width", own = 1, down = 0): string {
   const left = Math.round((b.left - a.left) * 100) / 100;
   if (mode === "center") return `translateX(${Math.round((left + b.width / 2 - own / 2) * 100) / 100}px)`;
-  return `translateX(${left}px) scaleX(${Math.round(b.width * 100) / 100})`;
+  const move = down ? translatePx(left, Math.round(down * 100) / 100) : `translateX(${left}px)`;
+  return `${move} scaleX(${Math.round(b.width * 100) / 100})`;
 }
 
 const LEVEL = "--af-mark-level";
+/** Set on the container once the rule is placed. CSS marks the current element itself while it is missing, so the choice is never unmarked. */
+const PLACED = "data-placed";
 
 export class IndicatorController implements ReactiveController {
   private last = "";
@@ -111,6 +116,13 @@ export class IndicatorController implements ReactiveController {
     this.observed = next;
   }
 
+  /** How far the current line's bottom edge stands from the container's (negative above it), 0 in a group of one line. */
+  private drop(box: DOMRect): number {
+    const row = this.opts.row?.()?.getBoundingClientRect();
+    const by = row ? row.bottom - box.bottom : 0;
+    return Math.abs(by) < 1 ? 0 : by;
+  }
+
   /** Re-measure and move: animated unless first placement, a resize or reduced motion. */
   sync(animated = true): void {
     const box = this.opts.container();
@@ -134,7 +146,7 @@ export class IndicatorController implements ReactiveController {
     if (!this.fontWait) this.fontWait = whenFontsLoad(() => ((this.fontWait = false), this.sync(false)));
     if (b.width === 0 && a.width === 0) return; // not laid out yet
     // a scrolling container (the register row) carries the rule in its scrolled content
-    const next = indicatorTransform({ left: a.left - (box.scrollLeft || 0) }, b, this.opts.mode, rule.offsetWidth || 1);
+    const next = indicatorTransform({ left: a.left - (box.scrollLeft || 0) }, b, this.opts.mode, rule.offsetWidth || 1, this.drop(a));
     const wasShown = this.shown;
     // the rule slides only when the choice changed; the same element moving (a resize, fonts, a reflow) snaps it
     const chosen = cur !== this.lastCur;
@@ -154,11 +166,13 @@ export class IndicatorController implements ReactiveController {
       this.shown = true;
       if (getComputedStyle(this.host).getPropertyValue(LEVEL).trim()) rule.style.background = `var(${LEVEL})`;
       rule.style.opacity = "1";
+      // from here on the travelling rule is the mark; until then the current element draws its own (see PLACED)
+      box.toggleAttribute(PLACED, true);
       this.fade?.cancel();
       this.fade = animated && from ? play(rule, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fast, easing: EASE.out }) : null;
     }
     if (animated && chosen && from && from !== "none" && !prefersReducedMotion()) {
-      const timing = { duration: this.opts.duration ?? DUR.base, easing: this.opts.easing ?? EASE.inout };
+      const timing = { duration: this.opts.duration ?? DUR.glide, easing: this.opts.easing ?? EASE.inout };
       this.slide = play(rule, [{ transform: from }, { transform: next }], timing);
       if (counter) this.counterSlide = play(counter, [{ transform: inverse(from) }, { transform: inverse(next) }], timing);
     }

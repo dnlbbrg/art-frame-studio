@@ -291,7 +291,7 @@ describe("first run: automation card", () => {
     const legend = el.shadowRoot?.querySelector(".legend")?.textContent ?? "";
     expect(legend).toContain("Heute genutzt");
     expect(legend).toContain("Diese Diashow");
-    expect(legend).toContain("bis 0:00 etwa");
+    expect(legend).toContain("bis Mitternacht etwa");
     expect(legend).toContain("Reserve für Befehle");
   });
 

@@ -1,6 +1,5 @@
 /**
- * The panel's single source of truth. One `Store` per panel, provided to every element through
- * `storeContext`; elements read it with `StoreController` (re-renders on change).
+ * The panel's single source of truth. One `Store` per panel, provided to every element through `storeContext`; elements read it with `StoreController` (re-renders on change).
  *
  * State is replaced, never mutated: a selector result stays valid for the render that read it.
  */
@@ -31,6 +30,7 @@ import {
   type AppConnectionState,
   type BackgroundEntry,
 } from "../api/contract";
+import { withoutDeleted } from "./rotation-albums";
 import { primeProgress } from "../views/onboarding/logic";
 import {
   appConnectionPatch,
@@ -45,16 +45,17 @@ import {
   saveDismissed,
   shouldApplyDelivery,
   sortDeliveries,
+  toastMs,
 } from "./store-helpers";
 import { wallActions } from "./store-walls";
 import { EMPTY_SLEEP, sleepPlanActions } from "./store-sleep";
 import { insightsActions, NO_INSIGHTS } from "./store-insights";
 import { haToday, rulesActions } from "./store-rules";
-import { changeCache, emptyCache, fetchLoaded, goneOf, libraryKey, listRequest, queryOfKey, RecentImages, type LibraryCache, type LibraryQuery } from "./store-library";
+import { changeCache, emptyCache, fetchLoaded, goneOf, libraryKey, listRequest, queryOfKey, RecentImages, renameUndone, type LibraryCache, type LibraryQuery } from "./store-library";
 import { tidyActions } from "./store-tidy";
 import { EMPTY_HOME, frameRef, houseOf, longRef, type House } from "./house";
-import { ApiError, type Transport, type UploadOptions } from "./transport";
-import { budgetExhaustedText, currentLanguage, onLanguageChange, t } from "../i18n";
+import { ApiError, PanelError, type Transport, type UploadOptions } from "./transport";
+import { budgetExhaustedText, currentLanguage, onLanguageChange, setTimeZone, t } from "../i18n";
 
 /** `starting`: Home Assistant answered, but the integration is still setting up (code `not_ready`); the store asks again by itself. */
 type StoreStatus = "booting" | "starting" | "ready" | "failed" | "not-set-up";
@@ -66,7 +67,6 @@ export interface Toast {
   text: string;
   tone: ToastTone;
   action?: { label: string; run: () => void };
-  /** Milliseconds; defaults to 5000, 8000 with an action. */
   duration: number;
 }
 
@@ -446,6 +446,7 @@ export class Store {
       this.set({ status: "not-set-up", error: null, entryId: data.entry_id ?? null });
       return;
     }
+    setTimeZone(data.time_zone);
     this.set({
       signedAt: this.now(),
       status: "ready",
@@ -501,10 +502,9 @@ export class Store {
         this.set({ rotations: event.rotations, ...(event.status ? { rotationStatus: event.status } : {}) });
         break;
       case "rotation_status":
-        this.set({ rotationStatus: event.status });
-        break;
       case "sleep":
-        this.set({ sleep: event.sleep });
+        this.set(event.type === "sleep" ? { sleep: event.sleep } : { rotationStatus: event.status });
+        void this.actions.rereadNextChanges();
         break;
       case "usage":
         this.set({ usage: event.usage });
@@ -707,7 +707,7 @@ export class Store {
       text,
       tone: options.tone ?? "neutral",
       action: options.action,
-      duration: options.duration ?? (options.action ? 8000 : 5000),
+      duration: options.duration ?? toastMs(text, !!options.action),
     };
     this.set({ toasts: [...this.state.toasts, toast].slice(-3) });
     return id;
@@ -773,7 +773,7 @@ export class Store {
       this.putLibrary(next);
       return next;
     } catch (err) {
-      const failed: LibraryCache = { ...base, loading: false, error: errorMessage(err) };
+      const failed: LibraryCache = { ...base, loading: false, error: errorReason(err) };
       this.putLibrary(failed);
       return failed;
     }
@@ -803,8 +803,8 @@ export class Store {
   readonly actions = {
     /** Queue images for frames. Never optimistic: the result shows up as tickets. */
     send: async (request: SendRequest): Promise<DeliveryEntry[]> => {
-      // the message is the sentence every send surface shows (errorMessage), the code lets a caller tell it apart
-      if (this.budgetExhausted()) throw new ApiError(budgetExhaustedText(), "budget_exhausted");
+      // the message is the sentence every send surface shows (errorReason), the code lets a caller tell it apart
+      if (this.budgetExhausted()) throw new PanelError(budgetExhaustedText(), "budget_exhausted");
       const res = await this.api.call("artframe_studio/send", request);
       for (const d of res.deliveries) this.applyDelivery(d);
       return res.deliveries;
@@ -812,7 +812,7 @@ export class Store {
     /** Stop a job that has not been uploaded yet; a refusal (it went out meanwhile) throws with its sentence. */
     cancelDelivery: async (deliveryId: string) => {
       const res = await this.api.call("artframe_studio/delivery/cancel", { delivery_id: deliveryId });
-      if (!res.cancelled) throw new ApiError(t("delivery.cancelRefused"), "cancel_refused");
+      if (!res.cancelled) throw new PanelError(t("delivery.cancelRefused"), "cancel_refused");
       return res;
     },
     frameCommand: (deviceId: string, command: CommandMap["artframe_studio/frame/command"]["req"]["command"]) => this.api.call("artframe_studio/frame/command", { device_id: deviceId, command }),
@@ -890,7 +890,7 @@ export class Store {
         this.set({ albums: this.state.albums.map((a) => (a.id === albumId ? album : a)) });
         return album;
       } catch (err) {
-        this.set({ albums: prev });
+        this.set({ albums: renameUndone(this.state.albums, prev, albumId, patch.name) });
         throw err;
       }
     },
@@ -932,9 +932,9 @@ export class Store {
         throw err;
       }
     },
-    /** Put rotations back as they were (the undo of "Wieder wie die Wand" and of a replace). */
+    /** Put rotations back as they were (the undo of "Wieder wie die Wand" and of a replace), without albums deleted meanwhile. */
     restoreRotations: async (rotations: Rotation[]): Promise<void> => {
-      for (const r of rotations) await this.actions.upsertRotation(r);
+      for (const r of rotations) await this.actions.upsertRotation({ ...withoutDeleted(r, this.state.albums), id: r.id });
     },
     deleteRotation: async (rotationId: string) => {
       await this.api.call("artframe_studio/rotation/delete", { rotation_id: rotationId });

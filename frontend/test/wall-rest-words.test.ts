@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
+import { ContextProvider } from "@lit/context";
 import { beforeAll, describe, expect, it } from "vitest";
+import { createMockTransport } from "../src/data/mock";
+import { Store, storeContext } from "../src/data/store";
 import { setLanguage } from "../src/i18n";
 import { holdDate } from "../src/views/schedules/sleep-logic";
 import { restWords } from "../src/views/wall/wall-panels";
@@ -37,5 +40,37 @@ describe("restWords", () => {
 
   it("formats the hold date as weekday, day and month", () => {
     expect(holdDate(on)).toBe("Donnerstag, 8. Januar");
+  });
+});
+
+describe("the panel's next change", () => {
+  const nextRow = async (title: string | null): Promise<[string, string]> => {
+    const store = new Store();
+    await store.start(createMockTransport({ delayScale: 0, fixture: "default" }));
+    const frame = store.state.frames[0]!;
+    store.applyEvent({ type: "frame", entry: { ...frame, next_change: { at: new Date(store.now() + 60_000).toISOString(), title, rotation_id: "" } } });
+    const host = document.createElement("div");
+    new ContextProvider(host, { context: storeContext, initialValue: store });
+    const panel = document.createElement("af-wall-frame-detail");
+    panel.deviceId = frame.info.device_id;
+    host.append(panel);
+    document.body.append(host);
+    await panel.updateComplete;
+    const row = [...panel.shadowRoot!.querySelectorAll(".row")].find((r) => r.querySelector("dt")?.textContent?.startsWith("Als Nächstes"))!;
+    const out: [string, string] = [row.querySelector("dt")!.textContent!.trim(), row.querySelector("dd")!.textContent!.trim()];
+    host.remove();
+    return out;
+  };
+
+  it("is the value of its row when the slideshow has no name", async () => {
+    const [label, value] = await nextRow(null);
+    expect(label).toBe("Als Nächstes");
+    expect(value).toMatch(/\d:\d\d/);
+  });
+
+  it("stands beside the slideshow's name when it has one", async () => {
+    const [label, value] = await nextRow("Abends");
+    expect(label).toMatch(/^Als Nächstes .*\d:\d\d$/);
+    expect(value).toBe("Abends");
   });
 });

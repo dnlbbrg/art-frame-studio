@@ -7,18 +7,18 @@ import { repeat } from "lit/directives/repeat.js";
 import type { FrameEntry, Place, Placement, Rotation } from "../../api/contract";
 import { ActivityController } from "../../data/activity";
 import { SizeController } from "../../data/layout";
-import { BUDGET_WARN_FRACTION, errorMessage, haToday, StoreController } from "../../data/store";
+import { BUDGET_WARN_FRACTION, errorReason, haToday, StoreController } from "../../data/store";
 import { uploadErrorText } from "../../data/upload-errors";
-import { formatClock, formatNumber, formatPercent, t } from "../../i18n";
+import { formatClock, formatMinutes, formatNumber, formatPercent, t, countdownText } from "../../i18n";
 import { REAUTH_HREF, type ParsedRoute } from "../../nav";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { animate, DUR, EASE, SHIFT } from "../../styles/motion";
 import { automationExamples, offlineTime } from "../frames/logic";
 import { copyText, scrollHost } from "../frames/ui";
 import { checkUpload } from "../library/logic";
-import { budgetLevel, CALLS_PER_CHANGE, minutesToMidnight } from "../schedules/logic";
+import { budgetLevel, callsPerChange } from "../schedules/logic";
 import { DEFAULT_SHAPE, freeSlot, inSlot, nextMounting, OWN_PHOTO_MM, rectOf, turnPlacement, wallScale, type Shape } from "../wall/geometry";
-import { isOverview, nameTaken, sortedPlaces } from "../wall/model";
+import { isOverview, nameTaken, PLACE_NAME_MAX, sortedPlaces } from "../wall/model";
 import type { AfWallStage, WallAction, WallChange } from "../wall/wall-stage";
 import {
   advance,
@@ -33,7 +33,6 @@ import {
   scheduleTargetPhrase,
   slotPlacements,
   swipeDirection,
-  wallPhotoProblem,
   setupFacts,
   setupGroups,
   type ChapterId,
@@ -54,6 +53,8 @@ import "../../components/af-list-item";
 import "../../components/af-notice";
 import "../../components/af-segmented";
 import "../../components/af-segmented-nav";
+import { PendingController } from "../../components/pending";
+import { albumOfEverything } from "./album-of-everything";
 import "../../components/af-skeleton";
 import "../../components/af-thumb";
 import "../frames/strings";
@@ -66,6 +67,8 @@ import "./ob-journey";
 import "./strings";
 import { onboardingViewStyles } from "./onboarding-view-styles";
 import { onboardingViewStylesPart2 } from "./onboarding-view-styles-part2";
+import { inOrder, keepOrder } from "./ob-keep-order";
+import { renderOwnPhoto, wallPhotoError } from "./ob-own-photo";
 
 /** The guide section of each onboarding chapter. */
 const STEP_HELP: Record<ChapterId, HelpKey> = {
@@ -83,25 +86,6 @@ const PICK_COUNT = 10;
 const DEFAULT_BACKGROUND = "wand-sideboard";
 const PREVIEW_COUNT = 6;
 /** Largest page the backend serves (websocket.MAX_PAGE). */
-const LIBRARY_PAGE = 200;
-
-function wallPhotoError(err: unknown): { text: string; detail: string } {
-  switch (wallPhotoProblem(err)) {
-    case "size":
-      return { text: t("ob.walls.ownPhotoSize"), detail: "" };
-    case "heic":
-    case "diskFull":
-      return { text: uploadErrorText(err), detail: "" };
-    case "unreadable":
-      return { text: t("ob.walls.ownPhotoUnreadable"), detail: t("ob.walls.ownPhotoUnreadableDetail") };
-    case "network":
-      return { text: t("ob.walls.ownPhotoNetwork"), detail: "" };
-    case "aborted":
-      return { text: "", detail: "" };
-    default:
-      return { text: t("ob.walls.ownPhotoFailed", { reason: errorMessage(err) }), detail: "" };
-  }
-}
 
 /** The longest outer side among the home's frames is drawn this wide in the send target list. */
 const TARGET_SLOT_PX = 28;
@@ -143,6 +127,7 @@ export class AfViewOnboarding extends AfElement {
   @state() private sending = false;
   @state() private sendError = "";
   @state() private uploadProgress: number | null = null;
+  private readonly firstLoad = new PendingController(this);
   @state() private uploadError = "";
   /** Chapter 4 */
   @state() private hour = 7;
@@ -162,6 +147,8 @@ export class AfViewOnboarding extends AfElement {
   private readonly size = new SizeController(this);
   private direction: 1 | -1 = 1;
   private enteredStep: StepId | "" = "";
+  /** The frame cards as the frames chapter first showed them: a rename re-sorts the house, not the cards under the hands. */
+  private cardOrder: string[] = [];
   private nameTimer = 0;
   private fillObserver?: ResizeObserver;
   private swipe: { x: number; y: number } | null = null;
@@ -175,6 +162,7 @@ export class AfViewOnboarding extends AfElement {
       this.requestUpdate(); // hosts the delivery again
     },
     deactivate: () => {
+      this.cardOrder = [];
       emit(this, CHROME_EVENT, false);
       if (this.hosted) {
         this.hosted = "";
@@ -220,6 +208,7 @@ export class AfViewOnboarding extends AfElement {
   }
 
   private persist(next: Progress): void {
+    if (next.step !== "frames") this.cardOrder = [];
     this.progress = next;
     saveProgress(next);
   }
@@ -251,6 +240,19 @@ export class AfViewOnboarding extends AfElement {
   private restart(): void {
     this.direction = -1;
     this.persist({ ...this.progress, step: "frames" });
+  }
+
+  /** A chapter replaces the button that was pressed (create, upload, send) with its result: the focus moves to the chapter's heading. */
+  protected override update(changed: PropertyValues): void {
+    const active = this.hasUpdated ? this.shadowRoot?.activeElement : null;
+    const held = active && this.chapterEl?.contains(active) ? active : null;
+    super.update(changed);
+    if (!held || held.isConnected) return;
+    const heading = this.renderRoot.querySelector<HTMLElement>(".chapter h1, .chapter h2");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
   }
 
   protected override updated(changed: PropertyValues): void {
@@ -341,11 +343,6 @@ export class AfViewOnboarding extends AfElement {
     </div>`;
   }
 
-  private hoursLeft(): string {
-    const left = minutesToMidnight(new Date());
-    return t("ob.hoursLeft", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` });
-  }
-
   private frames(): FrameEntry[] {
     const { frames, places } = this.store.state;
     // the order the user will meet them on the walls, frames on no wall last
@@ -379,6 +376,7 @@ export class AfViewOnboarding extends AfElement {
       </af-empty>`;
     }
     const house = this.store.value.house();
+    this.cardOrder = keepOrder(this.cardOrder, house.flat);
     const { rooms, floors } = setupFacts(house);
     const fact = !house.hasRooms
       ? t("ob.frames.noAreas")
@@ -398,7 +396,7 @@ export class AfViewOnboarding extends AfElement {
                   ${g.title !== null || g.noRoom ? html`<h3>${g.noRoom ? t("ob.frames.noRoom") : g.title}</h3>` : nothing}
                   <div class="cards">
                     ${repeat(
-                      g.frames,
+                      inOrder(g.frames, this.cardOrder),
                       (f) => f.info.device_id,
                       (f) => html`<af-ob-frame-setup .entry=${f} ?disabled=${!this.store.state.connected}></af-ob-frame-setup>`,
                     )}
@@ -441,7 +439,7 @@ export class AfViewOnboarding extends AfElement {
     try {
       await task();
     } catch (err) {
-      this.wallError = t("ob.saveFailed", { reason: errorMessage(err) });
+      this.wallError = t("ob.saveFailed", { reason: errorReason(err) });
     } finally {
       this.wallBusy = false;
     }
@@ -536,7 +534,7 @@ export class AfViewOnboarding extends AfElement {
         place,
         list.map((x) => (x.device_id === id ? turnPlacement(x, shapeOf(entry.info), shapeOf(entry.info, turned), others, areas) : x)),
       );
-      void this.store.value.actions.updateFrame(id, { mounting: turned }).catch((err: unknown) => (this.wallError = t("ob.saveFailed", { reason: errorMessage(err) })));
+      void this.store.value.actions.updateFrame(id, { mounting: turned }).catch((err: unknown) => (this.wallError = t("ob.saveFailed", { reason: errorReason(err) })));
     } else if (action === "slot") {
       const bg = this.store.value.background(place.background_id);
       const slot = freeSlot(
@@ -625,8 +623,10 @@ export class AfViewOnboarding extends AfElement {
                   .value=${this.placeName}
                   ?error=${taken}
                   helper=${taken ? t("ob.walls.nameTaken") : ""}
+                  maxlength=${PLACE_NAME_MAX}
                   ?disabled=${!connected}
                   @af-input=${(e: CustomEvent<string>) => this.onPlaceName(e.detail)}
+                  @focusout=${() => !this.placeName.trim() && (this.placeName = place.name)}
                 ></af-field>`
           }
           <div>
@@ -636,7 +636,15 @@ export class AfViewOnboarding extends AfElement {
               .backgrounds=${this.store.state.backgrounds}
               value=${place.background_id}
               @af-change=${(e: CustomEvent<string>) => void this.chooseBackground(place, e.detail)}
-              >${this.renderOwnPhoto(place)}</af-wall-backgrounds
+              >${renderOwnPhoto({
+                progress: this.bgProgress,
+                disabled: this.bgProgress !== null || !connected || this.wallBusy,
+                over: this.bgOver,
+                narrow,
+                setOver: (over) => (this.bgOver = over),
+                pick: () => this.bgInput?.click(),
+                take: (file) => void this.uploadWallPhoto(place, file),
+              })}</af-wall-backgrounds
             >
             ${
               this.bgError
@@ -668,57 +676,6 @@ export class AfViewOnboarding extends AfElement {
           }
         </div>
       </div>`;
-  }
-
-  /** The fifth background choice: a dropzone for an own photo of the wall. */
-  private renderOwnPhoto(place: Place): TemplateResult {
-    const uploading = this.bgProgress !== null;
-    const disabled = uploading || !this.store.state.connected || this.wallBusy;
-    return html`<div slot="extra">
-      <af-thumb
-        bare
-        class="own ${this.bgOver ? "over" : ""}"
-        ?disabled=${disabled}
-        aria-busy=${String(uploading)}
-        aria-describedby="own-photo-help"
-        @af-activate=${() => this.bgInput?.click()}
-        @dragenter=${(e: DragEvent) => this.onBgDrag(e, true)}
-        @dragover=${(e: DragEvent) => this.onBgDrag(e, true)}
-        @dragleave=${(e: DragEvent) => this.onBgDrag(e, false)}
-        @drop=${(e: DragEvent) => {
-          this.onBgDrag(e, false);
-          if (!disabled) void this.uploadWallPhoto(place, e.dataTransfer?.files?.[0]);
-        }}
-      >
-        <span slot="media" class="own-zone">
-          ${
-            uploading
-              ? html`<span>${t("ob.walls.ownPhotoUploading", { percent: formatPercent((this.bgProgress ?? 0) * 100) })}</span><span class="progress" style="--p:${this.bgProgress}"><i></i></span>`
-              : html`<af-icon name="upload" size="20"></af-icon
-                  ><small>${this.bgOver ? t("ob.walls.ownPhotoDrop") : this.size.value === "narrow" ? t("ob.walls.ownPhotoHintTouch") : t("ob.walls.ownPhotoHint")}</small>`
-          }
-        </span>
-        <span slot="caption" class="own-name">${t("ob.walls.ownPhoto")}</span>
-      </af-thumb>
-      <input
-        class="bg-file"
-        type="file"
-        hidden
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-        @change=${(e: Event) => {
-          const input = e.target as HTMLInputElement;
-          void this.uploadWallPhoto(place, input.files?.[0]);
-          input.value = "";
-        }}
-      />
-    </div>`;
-  }
-
-  private onBgDrag(e: DragEvent, over: boolean): void {
-    if (!e.dataTransfer?.types.includes("Files")) return;
-    e.preventDefault();
-    if (over) e.dataTransfer.dropEffect = "copy";
-    this.bgOver = over;
   }
 
   /** Upload the photo, make it this wall's background; the frames then drop onto it. */
@@ -759,7 +716,7 @@ export class AfViewOnboarding extends AfElement {
       const image = await this.store.value.actions.upload(file, { onProgress: (p) => (this.uploadProgress = p) });
       this.imageId = image.id;
     } catch (err) {
-      this.uploadError = t("ob.image.uploadFailed", { reason: uploadErrorText(err) });
+      this.uploadError = t("ob.image.uploadFailed", { reason: uploadErrorText(err).replace(/\.$/, "") });
     } finally {
       this.uploadProgress = null;
     }
@@ -783,7 +740,7 @@ export class AfViewOnboarding extends AfElement {
     await this.store.value.loadLibrary({ view: "all" }, false, 24);
   }
 
-  private async send(): Promise<void> {
+  private async send(): Promise<boolean | void> {
     if (!this.imageId || !this.target) return;
     this.sending = true;
     this.sendError = "";
@@ -791,7 +748,8 @@ export class AfViewOnboarding extends AfElement {
       const [first] = await this.store.value.actions.send({ image_ids: [this.imageId], targets: [this.target], fit: "cover" });
       if (first) this.deliveryId = first.id;
     } catch (err) {
-      this.sendError = errorMessage(err);
+      this.sendError = errorReason(err);
+      return false;
     } finally {
       this.sending = false;
     }
@@ -800,7 +758,7 @@ export class AfViewOnboarding extends AfElement {
   private sendReason(): string {
     const store = this.store.value;
     if (!store.state.connected) return t("ob.image.noConnection");
-    if (store.budgetExhausted()) return t("ob.image.budgetOut", { left: this.hoursLeft() });
+    if (store.budgetExhausted()) return t("ob.image.budgetOut", { left: countdownText() });
     if (!this.imageId) return t("ob.image.chooseFirst");
     return "";
   }
@@ -817,7 +775,7 @@ export class AfViewOnboarding extends AfElement {
       if (frame) {
         return html`${intro}
           <af-ob-journey .delivery=${delivery} .frame=${frame} .longest=${homeLongest(store.state.frames)} ?narrow=${narrow}>
-            ${outcome === "failed" ? html`<af-button variant="primary" icon="send" @click=${() => void this.send()} ?loading=${this.sending}>${t("ob.image.retry")}</af-button>` : nothing}
+            ${outcome === "failed" ? html`<af-button variant="primary" icon="send" .action=${() => this.send()} ?loading=${this.sending}>${t("ob.image.retry")}</af-button>` : nothing}
             <af-button @click=${() => (this.deliveryId = "")}>${t("ob.image.again")}</af-button>
           </af-ob-journey>`;
       }
@@ -833,6 +791,7 @@ export class AfViewOnboarding extends AfElement {
     const reason = this.sendReason();
     const fraction = store.usageFraction();
     const loading = !cache || (cache.loading && cache.images.length === 0);
+    const skeletonOn = this.firstLoad.sync(loading);
     const uploading = this.uploadProgress !== null;
     if (!loading && images.length === 0) {
       if (cache?.error) {
@@ -846,6 +805,7 @@ export class AfViewOnboarding extends AfElement {
             ?disabled=${!store.state.connected}
             disabled-reason=${t("ob.image.noConnection")}
             ?loading=${uploading}
+            .progress=${this.uploadProgress}
             loading-label=${t("ob.image.uploading")}
             @click=${() => this.fileInput?.click()}
             >${t("ob.image.uploadButton")}</af-button
@@ -871,8 +831,11 @@ export class AfViewOnboarding extends AfElement {
               </af-thumb>
             </li>
             ${
-              loading
-                ? Array.from({ length: 7 }, () => html`<li role="none"><af-skeleton style="--af-skeleton-h:100%;aspect-ratio:1;display:block"></af-skeleton></li>`)
+              loading || skeletonOn
+                ? Array.from(
+                    { length: 7 },
+                    () => html`<li role="none"><af-skeleton style="--af-skeleton-h:100%;aspect-ratio:1;display:block;visibility:${skeletonOn ? "visible" : "hidden"}"></af-skeleton></li>`,
+                  )
                 : repeat(
                     images,
                     (i) => i.id,
@@ -911,7 +874,7 @@ export class AfViewOnboarding extends AfElement {
               </li>`;
             })}
           </ul>
-          <af-button variant="primary" icon="send" block ?disabled=${!!reason} disabled-reason=${reason} ?loading=${this.sending} loading-label=${t("action.sending")} @click=${() => void this.send()}
+          <af-button variant="primary" icon="send" block ?disabled=${!!reason} disabled-reason=${reason} ?loading=${this.sending} loading-label=${t("action.sending")} .action=${() => this.send()}
             >${t("ob.image.send", { frame: targetEntry?.info.name ?? "" })}</af-button
           >
           ${
@@ -946,12 +909,16 @@ export class AfViewOnboarding extends AfElement {
   }
 
   private async createSchedule(rotation: Omit<Rotation, "id">): Promise<void> {
+    if (this.creating || this.created) return;
+    // what was asked for stays on screen: the sentence and the controls describe the slideshow that now exists
+    this.albumId = rotation.album_id;
+    this.scheduleTarget = rotation.target_id;
     this.creating = true;
     this.createError = "";
     try {
       this.created = await this.store.value.actions.upsertRotation(rotation);
     } catch (err) {
-      this.createError = t("ob.auto.createFailed", { reason: errorMessage(err) });
+      this.createError = t("ob.auto.createFailed", { reason: errorReason(err) });
     } finally {
       this.creating = false;
     }
@@ -976,23 +943,16 @@ export class AfViewOnboarding extends AfElement {
   }
 
   /** One album with every image of the library, so the first schedule has something to show. */
-  private async createAllAlbum(): Promise<void> {
-    const store = this.store.value;
+  private async createAllAlbum(): Promise<boolean | void> {
+    // held here, not in the button: the chapter can be left and opened again meanwhile
+    if (this.creating) return;
     this.creating = true;
     this.createError = "";
     try {
-      const all = { view: "all" } as const;
-      let cache = await store.loadLibrary(all, false, 24);
-      while (!cache.done && !cache.error) cache = await store.loadLibrary(all, true, LIBRARY_PAGE);
-      if (cache.error) throw new Error(cache.error);
-      await store.actions.createAlbum(
-        t("ob.auto.noAlbums.name"),
-        cache.images.filter((i) => !i.trashed_at).map((i) => i.id),
-      );
+      await albumOfEverything(this.store.value, t("ob.auto.noAlbums.name")).finally(() => (this.creating = false));
     } catch {
       this.createError = t("ob.auto.noAlbums.failed");
-    } finally {
-      this.creating = false;
+      return false;
     }
   }
 
@@ -1002,7 +962,7 @@ export class AfViewOnboarding extends AfElement {
     const cache = store.library({ view: "all" });
     const images = (cache?.images ?? []).filter((i) => !i.trashed_at);
     if (!cache || (cache.loading && images.length === 0)) {
-      return html`<af-skeleton line style="width:40%"></af-skeleton>`;
+      return html`<af-skeleton-gate loading><af-skeleton slot="skeleton" line style="width:40%"></af-skeleton></af-skeleton-gate>`;
     }
     if (cache.error && images.length === 0) {
       return html`<af-empty headline=${t("ob.image.libraryFailed")} text=${t("ob.image.libraryFailedText")}>
@@ -1027,7 +987,7 @@ export class AfViewOnboarding extends AfElement {
         disabled-reason=${t("ob.image.noConnection")}
         ?loading=${this.creating}
         loading-label=${t("action.saving")}
-        @click=${() => void this.createAllAlbum()}
+        .action=${() => this.createAllAlbum()}
         >${t("ob.auto.noAlbums.create", { n })}</af-button
       >
       <af-button variant="quiet" @click=${toLibrary}>${t("ob.auto.noAlbums.pick")}</af-button>
@@ -1044,14 +1004,15 @@ export class AfViewOnboarding extends AfElement {
     const usable = albums.filter((a) => a.image_ids.length > 0);
     const album = usable.find((a) => a.id === this.albumId) ?? usable[0];
     const rotation = album && target ? dailyRotation(album.id, target, this.hour, haToday(store.state.timeZone, Date.now())) : null;
-    const cost = rotation && target ? Math.max(1, target.frames) * CALLS_PER_CHANGE : 0;
+    const cost = rotation && target ? Math.max(1, target.frames) * callsPerChange(rotation) : 0;
     const base = Math.max(usage.used_today, usage.projected ?? 0);
     const level = budgetLevel(base + cost, usage.share);
     const note = costNote(level, store.budgetExhausted());
-    const clock = (h: number): string => formatClock(new Date(2026, 0, 1, h, 0));
+    const clock = (h: number): string => formatMinutes(h * 60);
     // "um 7 Uhr" in running German text, the locale's clock in English
     const at = t("ob.auto.at", { h: this.hour, clock: clock(this.hour) });
     const reason = !connected ? t("ob.image.noConnection") : "";
+    const locked = this.creating || !!this.created;
     const examples = automationExamples(this.frames()[0], albums[0], undefined);
     return html`${this.intro("automation", t("ob.auto.title"), t("ob.auto.lead"))}
       <div class="auto">
@@ -1065,7 +1026,7 @@ export class AfViewOnboarding extends AfElement {
               <span class="label">${t("ob.auto.hour")}</span>
               <af-segmented
                 label=${t("ob.auto.hour")}
-                .options=${QUICK_HOURS.map((h) => ({ id: String(h), label: clock(h) }))}
+                .options=${QUICK_HOURS.map((h) => ({ id: String(h), label: clock(h), disabled: locked && h !== this.hour }))}
                 value=${String(this.hour)}
                 @af-change=${(e: CustomEvent<string>) => (this.hour = Number(e.detail))}
               ></af-segmented>
@@ -1076,7 +1037,7 @@ export class AfViewOnboarding extends AfElement {
                         ${targets.map(
                           (x) =>
                             html`<li role="none">
-                              <af-list-item radio ?selected=${x.id === target?.id} @af-activate=${() => (this.scheduleTarget = x.id)}>
+                              <af-list-item radio ?selected=${x.id === target?.id} ?disabled=${locked && x.id !== target?.id} @af-activate=${() => (this.scheduleTarget = x.id)}>
                                 ${x.label}<span slot="meta">${t("ob.end.frames", { n: x.frames })}</span>
                               </af-list-item>
                             </li>`,
@@ -1091,7 +1052,7 @@ export class AfViewOnboarding extends AfElement {
                 ${usable.slice(0, 5).map(
                   (a) =>
                     html`<li role="none">
-                      <af-list-item radio ?selected=${a.id === album?.id} @af-activate=${() => (this.albumId = a.id)}>
+                      <af-list-item radio ?selected=${a.id === album?.id} ?disabled=${locked && a.id !== album?.id} @af-activate=${() => (this.albumId = a.id)}>
                         ${a.name}<span slot="meta">${t("ob.auto.albumCount", { n: a.image_ids.length })}</span>
                       </af-list-item>
                     </li>`,
@@ -1114,7 +1075,7 @@ export class AfViewOnboarding extends AfElement {
                   note === "fits"
                     ? t("ob.auto.costFits", { share: formatNumber(usage.share) })
                     : note === "out"
-                      ? t("ob.auto.costOut", { used: formatNumber(usage.used_today), share: formatNumber(usage.share), left: this.hoursLeft() })
+                      ? t("ob.auto.costOut", { used: formatNumber(usage.used_today), share: formatNumber(usage.share), left: countdownText() })
                       : t("ob.auto.costTight", { used: formatNumber(usage.used_today), share: formatNumber(usage.share) })
                 }</span
               >

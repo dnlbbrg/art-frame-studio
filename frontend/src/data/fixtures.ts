@@ -276,7 +276,7 @@ function frameEntry(
     current_title: spec.imageIndex === null || spec.appPicture ? null : (art?.title ?? TITLES[spec.imageIndex] ?? null),
     current_image_id: spec.imageIndex === null || spec.appPicture ? null : `img-${String(spec.imageIndex + 1).padStart(4, "0")}`,
     confirm_stats: spec.gen ? { median_s: 23, p90_s: 52 } : null,
-    next_change: spec.next ? { at: new Date(nowMs + spec.next.minutes * 60_000).toISOString(), title: spec.next.title } : null,
+    next_change: spec.next ? { at: new Date(nowMs + spec.next.minutes * 60_000).toISOString(), title: spec.next.title, rotation_id: "" } : null,
     temporary: spec.temporarySeconds ? { until: new Date(nowMs + spec.temporarySeconds * 1000).toISOString(), restores_title: frameArt(2).title ?? TITLES[2] ?? null } : null,
     schedule_paused: spec.schedulePausedMinutes ? { until: new Date(nowMs + spec.schedulePausedMinutes * 60_000).toISOString() } : null,
     poll_interval_s: 300,

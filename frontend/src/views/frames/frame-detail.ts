@@ -1,16 +1,16 @@
-import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
-import { FINAL_PHASES, type BatteryReply, type DeliveryEntry, type FrameColor, type FrameEntry, type SizeClass } from "../../api/contract";
+import { FINAL_PHASES, type BatteryReply, type DeliveryEntry, type FrameAlbum, type FrameColor, type FrameEntry, type SizeClass } from "../../api/contract";
 import { ActivityController } from "../../data/activity";
 import { arrivalFor, orientationFor } from "../../data/delivery";
 import { SizeController } from "../../data/layout";
-import { errorMessage, StoreController, type Store } from "../../data/store";
+import { errorReason, StoreController, type Store } from "../../data/store";
 import { TickController } from "../../data/ticker";
 import { ApiError } from "../../data/transport";
-import { budgetExhaustedText, formatClock, formatNumber, formatPercent, t } from "../../i18n";
+import { budgetExhaustedText, formatClock, formatNumber, formatPercent, homeDay, t } from "../../i18n";
 import { DUR, EASE, FADE_IN, play, prefersReducedMotion, translatePx } from "../../styles/motion";
 import { AfElement, baseStyles, emit, linkStyles, scrollerStyles, sectionStyles } from "../../styles/base";
 import { batteryIcon } from "../../components/af-icon";
@@ -40,13 +40,17 @@ import { frameControlStyles } from "./frame-control-styles";
 import { frameDetailHeaderStyles } from "./frame-detail-header-styles";
 import { frameDetailLowStyles } from "./frame-detail-low-styles";
 import { frameDetailSectionStyles } from "./frame-detail-sections";
-import { doomedStyles, renderDoomed } from "./frame-doomed";
+import { frameDetailStyles } from "./frame-detail-styles";
+import { NoticeFocus, SheetReturn } from "./frame-detail-focus";
+import { goes } from "./album-delete";
+import { doomedStyles, renderDeleteOldest } from "./frame-doomed";
 import { oldestEntry } from "./logic";
 import { deleteEach, toastRun } from "../../data/frame-delete";
 import "./frame-album";
 import type { AlbumLoad } from "./frame-album";
 import "./frame-picker";
 import "./frame-shows";
+import type { AfShowsEditor } from "./shows-editor";
 import "./shows-editor";
 import { flipped, orientationOptions } from "./frame-settings";
 import { factsStyles, neverReported, statusFacts } from "./frame-facts";
@@ -85,6 +89,8 @@ const SHORT = 500;
 const LOW_WIDTH = 700;
 /** Below this the bar has no room for the label of Bearbeiten: it is an icon button with the word as its name. */
 const COMPACT = 420;
+/** Below this the labelled pick button pushes the stepping bar's menu off the screen (German needs 358 px plus the gutters). */
+const TIGHT = 390;
 /** Largest stage unit in px (a landscape frame is then 636 px wide). */
 const STAGE_MAX_UNIT = 19;
 
@@ -105,192 +111,7 @@ export class AfFrameDetail extends AfElement {
     sectionStyles,
     scrollerStyles,
     frameTokens,
-    css`
-      :host {
-        display: block;
-        min-width: 0;
-        container-type: inline-size;
-      }
-      a {
-        color: inherit;
-      }
-      .detail {
-        min-height: var(--_fill, 0px);
-      }
-      /* a frame that is gone: the page of the list without frames (title on the gutter, the statement centred in the free area) */
-      .missing {
-        display: flex;
-        flex-direction: column;
-        min-height: var(--_fill, 0px);
-        padding: var(--af-page-top) var(--fr-inline) var(--af-page-end);
-      }
-      .missing af-empty {
-        flex: 1;
-      }
-      /* ------------------------------------------------------------ wide: wall left, page ground right */
-      /* the wall and the page ground run under the shell's dock padding to the bottom edge, so the
-         stage column never ends above the dock while the side column runs on (no seam under the dock) */
-      .detail.wide {
-        display: grid;
-        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-        align-items: start;
-        min-height: calc(var(--_fill, 0px) + var(--af-dock-h, 0px));
-        margin-bottom: calc(-1 * var(--af-dock-h, 0px));
-      }
-      .wide .stage-col {
-        position: sticky;
-        top: 0;
-        display: flex;
-        flex-direction: column;
-        height: var(--_fill, 100vh);
-        min-height: var(--af-stage-min-h);
-        padding: var(--af-space-6) var(--af-space-8) var(--af-space-6) var(--fr-inline);
-      }
-      /* a switch to another frame: the facts wait for its battery forecast, then fade in once */
-      .holding.wide .side > :not(.nav-row),
-      .holding.one > :not(.top):not(.control-dock) {
-        opacity: 0;
-      }
-      .wide .side {
-        align-self: stretch;
-        min-width: 0;
-        padding: var(--af-space-6) var(--fr-inline) calc(var(--af-space-16) + var(--af-dock-h, 0px)) var(--af-space-10);
-        background: var(--af-surface-ground);
-        box-shadow: calc(-1 * var(--af-line-w)) 0 0 var(--af-line);
-      }
-      .stage {
-        position: relative;
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        min-height: 0;
-      }
-      .stage af-frame {
-        --af-frame-w: var(--frame-w, 60%);
-      }
-      .caption {
-        text-align: center;
-        padding: var(--af-space-3) 0 var(--af-space-4);
-      }
-      .picture {
-        margin: 0;
-        font: var(--af-type-picture-lg);
-        text-wrap: balance;
-      }
-      /* an unknown picture is no headline: where it came from is a plain line (the frame's name heads the page) */
-      .source {
-        margin: 0;
-        font: var(--af-type-ui);
-        font-weight: var(--af-weight-regular);
-        color: var(--af-text-2);
-      }
-      .meta {
-        font: var(--af-type-meta);
-        color: var(--af-text-2);
-      }
-      .caption .meta,
-      .caption .why {
-        margin: var(--af-space-1) 0 0;
-      }
-      .caption .why {
-        font: var(--af-type-ui);
-        font-weight: var(--af-weight-regular);
-        overflow-wrap: anywhere;
-        text-wrap: balance;
-      }
-      /* "Steht auf dem Kopf? Umdrehen": one tap next to the picture, tapped again it turns back */
-      .flip {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 0 var(--af-space-1);
-        margin-top: var(--af-space-2);
-        font: var(--af-type-meta);
-        color: var(--af-text-2);
-      }
-      /* ------------------------------------------------------------ one column */
-      .detail.one {
-        display: flex;
-        flex-direction: column;
-      }
-      .one .top {
-        padding: var(--af-space-4) var(--fr-inline) 0;
-      }
-      /* one column: the stage is as tall as the frame (sized by stageRoom) plus its caption */
-      .one .stage {
-        margin-top: var(--af-space-4);
-      }
-      /* the first section's divider keeps the section gap below the control bar */
-      .one .body {
-        padding: 0 var(--fr-inline) var(--af-space-12);
-      }
-      /* the frame's name in the page type on every width (the narrow token is smaller) */
-      h1 {
-        margin: 0;
-        font: var(--af-type-page);
-        overflow-wrap: anywhere;
-      }
-      /* the summary stands above the picture and wraps rather than cut the size; the rest of the description stands under it */
-      .one .about {
-        margin: var(--af-space-1) 0 0;
-        font: var(--af-type-meta);
-        color: var(--af-text-2);
-      }
-      .one .below {
-        margin-top: var(--af-space-3);
-        font: var(--af-type-meta);
-        color: var(--af-text-2);
-      }
-      /* one type role for the whole note under the picture */
-      .one .below .hangs {
-        margin: 0;
-        font: inherit;
-      }
-      .hangs,
-      .where {
-        margin: var(--af-space-1) 0 0;
-        font: var(--af-type-ui);
-        font-weight: var(--af-weight-regular);
-        color: var(--af-text-2);
-      }
-      /* never reported: the statement sits on the page ground beside the frame, not centred in the whole area */
-      .one af-empty.never {
-        margin-inline: var(--fr-inline);
-      }
-      af-empty.never {
-        min-height: 0;
-        padding: var(--af-space-6) 0 0;
-        align-content: start;
-      }
-      /* ------------------------------------------------------------ notices and tickets */
-      /* the notices close the header block: a flow of their own (sectionStyles), the first one at the flow gap */
-      .notices {
-        display: flex;
-        flex-direction: column;
-        margin-top: var(--af-info-flow);
-      }
-      .notices:empty {
-        display: none;
-      }
-      .one .notices {
-        margin: var(--af-info-flow) var(--fr-inline) 0;
-      }
-      /* a ticket on the page is an in-page card(raised, --af-border, no shadow), not a floating
-         layer: the flat ticket drops its float shadow and radius, the host draws the border and the corner; the clip
-         keeps the float shadow of the one line receipt form, which flat does not reset, inside the card */
-      .notices af-ticket {
-        width: 100%;
-        border: var(--af-border);
-        border-radius: var(--af-radius-md);
-        overflow: clip;
-      }
-      .more-jobs-list {
-        padding-block-end: var(--af-space-2);
-      }
-    `,
+    frameDetailStyles,
     frameDetailHeaderStyles,
     frameDetailSectionStyles,
     doomedStyles,
@@ -371,6 +192,8 @@ export class AfFrameDetail extends AfElement {
   private readonly store = new StoreController(this);
   private readonly tick = new TickController(this);
   private readonly size = new SizeController(this);
+  private readonly sheetReturn = new SheetReturn(() => this.renderRoot);
+  private readonly noticeFocus = new NoticeFocus(() => this.renderRoot);
   private albumKey = "";
   /** The store's `signedAt` the album thumbnails were signed with. */
   private albumSignedAt = 0;
@@ -409,7 +232,8 @@ export class AfFrameDetail extends AfElement {
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("route") && this.route?.query.shows === "edit" && this.store.value.state.isAdmin) this.showsOpen = true;
+    this.noticeFocus.note();
+    if (changed.has("route") && this.route?.query.shows === "edit" && this.store.value.state.isAdmin) this.openShows("af-frame-shows");
     // the mat the settings sheet previewed belongs to the frame it was dragged on
     if (changed.has("deviceId") && changed.get("deviceId") !== undefined) this.previewMat = null;
     if (changed.has("deviceId") && this.deviceId !== this.settleFor && this.settled && this.hasUpdated) {
@@ -438,7 +262,7 @@ export class AfFrameDetail extends AfElement {
   private loadBattery(entry: FrameEntry): void {
     if (!showsBattery(entry)) return;
     const id = this.deviceId;
-    const key = `${id}|${entry.status?.battery}|${entry.status?.observed_at}|${new Date().toDateString()}`;
+    const key = `${id}|${entry.status?.battery}|${entry.status?.observed_at}|${homeDay(Date.now())}`;
     if (key === this.batteryKey) return;
     if (!this.batteryKey.startsWith(`${id}|`)) this.battery = null;
     this.batteryKey = key;
@@ -460,6 +284,7 @@ export class AfFrameDetail extends AfElement {
   }
 
   protected override updated(changed: PropertyValues<this>): void {
+    this.noticeFocus.keep();
     const entry = this.store.value.frame(this.deviceId);
     if (!entry) return;
     this.loadBattery(entry);
@@ -571,7 +396,7 @@ export class AfFrameDetail extends AfElement {
   }
 
   /** "Umdrehen": mounting plus 180. The preview turns at once; a failed write turns it back. Tapped again, it undoes. */
-  private async flip(): Promise<void> {
+  private async flip(): Promise<boolean | void> {
     const store = this.store.value;
     const entry = store.frame(this.deviceId);
     if (!entry || this.flipping) return;
@@ -581,10 +406,12 @@ export class AfFrameDetail extends AfElement {
     void this.playFlip();
     try {
       await store.actions.updateFrame(this.deviceId, { mounting: to });
+      return true;
     } catch (err) {
       this.flipShown = -1;
       void this.playFlip();
-      store.toast(t("frames.settings.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("frames.settings.failed", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     } finally {
       this.flipping = false;
     }
@@ -686,7 +513,7 @@ export class AfFrameDetail extends AfElement {
     try {
       await store.actions.updateFrame(this.deviceId, patch);
     } catch (err) {
-      store.toast(t("frames.settings.failed", { reason: errorMessage(err) }), { tone: "red" });
+      store.toast(t("frames.settings.failed", { reason: errorReason(err) }), { tone: "red" });
     } finally {
       const next = { ...this.wanted };
       for (const key of Object.keys(patch) as (keyof typeof patch)[]) delete next[key];
@@ -725,15 +552,43 @@ export class AfFrameDetail extends AfElement {
     void this.loadAlbum(entry);
   }
 
-  private async command(command: "next" | "previous" | "restore" | "resume_schedule" | "recheck"): Promise<void> {
+  private async command(command: "next" | "previous" | "restore" | "resume_schedule" | "recheck"): Promise<boolean | void> {
     this.busy = command;
     try {
       await this.store.value.actions.frameCommand(this.deviceId, command);
+      return true;
     } catch (err) {
-      this.store.value.toast(t("frames.commandFailed", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("frames.commandFailed", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     } finally {
       this.busy = "";
     }
+  }
+
+  /** The sheets may dock and narrow the page into its other layout, which rebuilds the control that opened them. */
+  private returnTo(selector: string): void {
+    this.sheetReturn.remember(() => {
+      const hit = this.renderRoot.querySelector(selector);
+      return selector === "af-frame-shows" ? hit?.shadowRoot?.querySelector(".more-link") : hit;
+    });
+  }
+
+  private openPicker(temporary: boolean, from: string): void {
+    this.returnTo(from);
+    this.pickerTemporary = temporary;
+    this.pickerOpen = true;
+  }
+
+  private openShows(from: string): void {
+    this.returnTo(from);
+    this.showsOpen = true;
+  }
+
+  /** Asked by the frames view before the page is left: a changed slideshow draft holds it for the discard question. */
+  leaveGuard(href: string): Promise<boolean> | null {
+    const editor = this.renderRoot.querySelector<AfShowsEditor>("af-shows-editor");
+    if (!editor?.open || !editor.isDirty() || href.split(/[?#]/)[0] === `${this.basePath}/frames/${encodeURIComponent(this.deviceId)}`) return null;
+    return editor.requestLeave();
   }
 
   private go(href: string, mode?: NavMode): (e: MouseEvent) => void {
@@ -742,13 +597,13 @@ export class AfFrameDetail extends AfElement {
 
   private async onMenu(id: string, entry: FrameEntry): Promise<void> {
     const store = this.store.value;
+    const trigger = ".control af-menu [slot=trigger]";
     switch (id) {
       case "help":
         window.open(helpUrl("help.frame.more"), "_blank", "noopener,noreferrer");
         break;
       case "temporary":
-        this.pickerTemporary = true;
-        this.pickerOpen = true;
+        this.openPicker(true, trigger);
         break;
       case "rotation": {
         const pause = pausableRotation(this.deviceId, store.state.places, store.state.rotations, store.state.isAdmin);
@@ -756,7 +611,7 @@ export class AfFrameDetail extends AfElement {
         try {
           await store.actions.setRotationEnabled(pause.rotation.id, !pause.rotation.enabled);
         } catch (err) {
-          store.toast(t("frames.commandFailed", { reason: errorMessage(err) }), { tone: "red" });
+          store.toast(t("frames.commandFailed", { reason: errorReason(err) }), { tone: "red" });
         }
         break;
       }
@@ -769,9 +624,10 @@ export class AfFrameDetail extends AfElement {
         }
         break;
       case "shows":
-        this.showsOpen = true;
+        this.openShows(trigger);
         break;
       case "settings":
+        this.returnTo(trigger);
         this.settingsOpen = true;
         break;
       case "delete":
@@ -782,9 +638,19 @@ export class AfFrameDetail extends AfElement {
     }
   }
 
+  /** The oldest picture that may leave the frame: never the one on display or one that already waits for the frame. */
+  private get oldest(): FrameAlbum["entries"][number] | undefined {
+    return this.album.status === "ready" ? oldestEntry(this.album.entries.filter(goes)) : undefined;
+  }
+
   private async confirmDelete(): Promise<void> {
     const store = this.store.value;
-    const oldest = this.album.status === "ready" ? oldestEntry(this.album.entries) : undefined;
+    const oldest = this.oldest;
+    // the last picture that could go stopped being one while the question was open
+    if (this.album.status === "ready" && !oldest) {
+      this.deleteOpen = false;
+      return;
+    }
     this.deleting = true;
     // the album is not loaded: the backend names the same picture by `which`
     const run = await deleteEach(store, [{ device_id: this.deviceId, target: oldest ? { album_id: oldest.album_id } : { which: "oldest" } }]);
@@ -793,6 +659,11 @@ export class AfFrameDetail extends AfElement {
     if (!run.error) this.deleteOpen = false;
     toastRun(store, run);
     this.retryAlbum(true);
+  }
+
+  private onPickerClose(e: Event): void {
+    this.pickerOpen = false;
+    void this.sheetReturn.restore(e.currentTarget as Element);
   }
 
   /* ------------------------------------------------------------ pieces */
@@ -907,7 +778,7 @@ export class AfFrameDetail extends AfElement {
       icon="rotate"
       ?disabled=${this.store.value.budgetExhausted()}
       ?loading=${this.busy === "recheck"}
-      @click=${() => void this.command("recheck")}
+      .action=${() => this.command("recheck")}
       >${t("action.recheck")}</af-button
     >`;
   }
@@ -963,10 +834,7 @@ export class AfFrameDetail extends AfElement {
               icon="send"
               ?disabled=${this.store.value.budgetExhausted()}
               disabled-reason=${budgetExhaustedText()}
-              @click=${() => {
-                this.pickerTemporary = false;
-                this.pickerOpen = true;
-              }}
+              @click=${() => this.openPicker(false, ".never af-button")}
               >${t("frames.noImage.action")}</af-button
             >`
           : nothing
@@ -992,14 +860,14 @@ export class AfFrameDetail extends AfElement {
         : t("frames.notice.temporaryNoTitle", { time: formatClock(entry.temporary.until) });
       rows.push(
         html`<af-notice class="temporary" tone="neutral" text=${back} help="help.send.temporary">
-          <af-button size="sm" variant="secondary" ?loading=${this.busy === "restore"} @click=${() => void this.command("restore")}>${t("frames.notice.restore")}</af-button>
+          <af-button size="sm" variant="secondary" ?loading=${this.busy === "restore"} .action=${() => this.command("restore")}>${t("frames.notice.restore")}</af-button>
         </af-notice>`,
       );
     }
     if (entry.schedule_paused) {
       rows.push(
         html`<af-notice class="schedule-paused" tone="neutral" text=${t("frames.notice.schedulePaused", { time: formatClock(entry.schedule_paused.until) })} help="help.schedules.paused">
-          ${store.state.isAdmin ? html`<af-button size="sm" variant="secondary" ?loading=${this.busy === "resume_schedule"} @click=${() => void this.command("resume_schedule")}>${t("frames.notice.resumeSchedule")}</af-button>` : nothing}
+          ${store.state.isAdmin ? html`<af-button size="sm" variant="secondary" ?loading=${this.busy === "resume_schedule"} .action=${() => this.command("resume_schedule")}>${t("frames.notice.resumeSchedule")}</af-button>` : nothing}
         </af-notice>`,
       );
     }
@@ -1056,7 +924,7 @@ export class AfFrameDetail extends AfElement {
           store.state.isAdmin
             ? html`<div class="flip">
                 <span>${t("frames.flip.ask")}</span>
-                <af-button class="flip-btn" size="sm" variant="quiet" icon="rotate" ?loading=${this.flipping} aria-label=${t("frames.flip.label", { name: info.name })} @click=${() => void this.flip()}
+                <af-button class="flip-btn" size="sm" variant="quiet" icon="rotate" ?loading=${this.flipping} aria-label=${t("frames.flip.label", { name: info.name })} .action=${() => this.flip()}
                   >${t("frames.flip")}</af-button
                 >
               </div>`
@@ -1080,6 +948,8 @@ export class AfFrameDetail extends AfElement {
     const held = !pos && this.album.status === "loading" && offers(info, "album_list") && !this.store.value.state.appAuthFailed;
     const budget = this.store.value.budgetExhausted();
     const parts: TemplateResult[] = [];
+    const tight = canStep && this.width > 0 && this.width < TIGHT;
+    const label = t(this.snug ? "frames.control.pickShort" : "frame.pickImage");
     const compact = this.width > 0 && (this.width < COMPACT || this.low);
     // the never-reported state carries the one send button beside the frame
     if (canPick && !(neverReported(entry) && !offline)) {
@@ -1087,14 +957,11 @@ export class AfFrameDetail extends AfElement {
         html`<af-button
           class="pick"
           variant="primary"
-          icon="library"
+          icon=${tight ? "" : "library"}
           ?disabled=${budget}
           disabled-reason=${budgetExhaustedText()}
-          @click=${() => {
-            this.pickerTemporary = false;
-            this.pickerOpen = true;
-          }}
-          >${t(this.snug ? "frames.control.pickShort" : "frame.pickImage")}</af-button
+          @click=${() => this.openPicker(false, ".control .pick")}
+          >${tight ? html`<af-icon name="library"></af-icon><span class="sr-only">${label}</span>` : label}</af-button
         >`,
       );
     }
@@ -1153,7 +1020,7 @@ export class AfFrameDetail extends AfElement {
         device-id=${this.deviceId}
         base-path=${this.basePath}
         .frameAlbumCount=${this.album.status === "ready" ? this.album.entries.length : null}
-        @af-edit=${() => (this.showsOpen = true)}
+        @af-edit=${() => this.openShows("af-frame-shows")}
       ></af-frame-shows>
       ${
         offers(info, "album_list")
@@ -1301,7 +1168,8 @@ export class AfFrameDetail extends AfElement {
     const gallery = this.album.status === "ready" ? this.album.entries.find((e) => e.on_frame)?.title : null;
     const picture = entry.current_title ?? (offers(info, "gallery_titles") ? gallery : null) ?? null;
     const gate = deleteGate(info, isAdmin, store.state.appAuthFailed);
-    const oldest = this.deleteOpen && this.album.status === "ready" ? oldestEntry(this.album.entries) : undefined;
+    const deletable = this.oldest;
+    const oldest = this.deleteOpen ? deletable : undefined;
 
     const items: MenuItem[] = [];
     if (offers(info, "upload")) items.push({ id: "temporary", label: t("frames.menu.temporary"), icon: "timer" });
@@ -1309,7 +1177,7 @@ export class AfFrameDetail extends AfElement {
     if (entry.current_url) items.push({ id: "download", label: t("frames.menu.download"), icon: "download" });
     if (isAdmin) items.push({ id: "shows", label: t("shows.menu"), icon: "schedules" });
     if (isAdmin) items.push({ id: "settings", label: t("frames.menu.settings"), icon: "settings" });
-    if (gate.available) items.push({ id: "delete", label: t("frames.menu.delete"), icon: "trash", destructive: true });
+    if (gate.available && (this.album.status !== "ready" || deletable)) items.push({ id: "delete", label: t("frames.menu.delete"), icon: "trash", destructive: true });
     if (items.length) items.push({ id: "help", label: t("frames.menu.help"), icon: "question" });
 
     const wide = this.twoColumns;
@@ -1341,37 +1209,37 @@ export class AfFrameDetail extends AfElement {
               base-path=${this.basePath}
               .frameAlbumCount=${this.album.status === "ready" ? this.album.entries.length : null}
               ?open=${this.showsOpen}
-              @af-close=${() => (this.showsOpen = false)}
+              @af-close=${(e: Event) => {
+                this.showsOpen = false;
+                void this.sheetReturn.restore(e.currentTarget as Element);
+              }}
               @af-navigate=${() => (this.showsOpen = false)}
             ></af-shows-editor>`
           : nothing
       }
-      <af-frame-picker device-id=${this.deviceId} ?open=${this.pickerOpen} ?temporary=${this.pickerTemporary} @af-close=${() => (this.pickerOpen = false)}></af-frame-picker>
+      <af-frame-picker device-id=${this.deviceId} ?open=${this.pickerOpen} ?temporary=${this.pickerTemporary} @af-close=${(e: Event) => this.onPickerClose(e)}></af-frame-picker>
       ${
         isAdmin
           ? html`<af-frame-settings
               device-id=${this.deviceId}
               ?open=${this.settingsOpen}
-              @af-close=${() => {
+              @af-close=${(e: Event) => {
                 this.settingsOpen = false;
                 this.previewMat = null;
+                void this.sheetReturn.restore(e.currentTarget as Element);
               }}
               @af-preview=${(e: CustomEvent<{ mat: number } | null>) => (this.previewMat = e.detail?.mat ?? null)}
             ></af-frame-settings>`
           : nothing
       }
-      <af-confirm
-        ?open=${this.deleteOpen}
-        ?busy=${this.deleting}
-        heading=${t("frames.delete.title", { frame: info.name })}
-        text=${t("frames.delete.text")}
-        confirm-label=${t("frames.delete.confirm")}
-        @af-cancel=${() => (this.deleteOpen = false)}
-        @af-confirm=${() => void this.confirmDelete()}
-      >
-        <af-help text topic="help.frame.deleteOldest"></af-help>
-        ${oldest ? renderDoomed(oldest.proxied_thumb_url, oldest.title, true) : nothing}
-      </af-confirm> `;
+      ${renderDeleteOldest({
+        open: this.deleteOpen,
+        busy: this.deleting,
+        frame: info.name,
+        oldest,
+        onCancel: () => (this.deleteOpen = false),
+        onConfirm: () => void this.confirmDelete(),
+      })}`;
   }
 }
 

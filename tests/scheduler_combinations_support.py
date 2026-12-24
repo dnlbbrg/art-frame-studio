@@ -88,8 +88,17 @@ class MatrixQueue:
     def current(self) -> Delivery | None:
         return None
 
+    def show_until(self) -> None:
+        return None
+
     def temporary(self) -> tuple[datetime, str] | None:
         return None
+
+    def show_starting(self) -> bool:
+        return False
+
+    async def restore_to(self, image_id: str, fit: str) -> bool:
+        return False
 
     def history(self) -> list[Delivery]:
         return list(self._history)

@@ -9,7 +9,7 @@ import { property } from "lit/decorators.js";
 import { customElement } from "../define";
 import type { ImageEntry } from "../api/contract";
 import { StoreController } from "../data/store";
-import { t } from "../i18n";
+import { onLanguageChange, t } from "../i18n";
 import { keycapStyles } from "../components/keycaps";
 import "../components/af-empty";
 import "../components/af-button";
@@ -17,9 +17,11 @@ import "../components/af-help";
 import { baseStyles } from "../styles/base";
 import { mountStudio, studioMarkup, type StudioApi, type Tool } from "./engine";
 import { studioTargets } from "./targets";
+import type { Resume } from "./resume";
 import { fromV2, migrateV1, type Recipe } from "./recipe";
 import css from "./studio.css?inline";
 import shortcutsCss from "./studio-shortcuts.css?inline";
+import fitCss from "./studio-fit.css?inline";
 import "./strings";
 import "./load-strings";
 
@@ -29,7 +31,7 @@ export type StudioCloseReason = "done" | "sent" | "library";
 @customElement("af-studio")
 export class AfStudio extends LitElement {
   /* base styles make built content border-box; the keycaps are shared with the shell overview */
-  static override styles = [baseStyles, keycapStyles, unsafeCSS(css), unsafeCSS(shortcutsCss)];
+  static override styles = [baseStyles, keycapStyles, unsafeCSS(css), unsafeCSS(shortcutsCss), unsafeCSS(fitCss)];
 
   /** Absent: the studio was opened without an image. */
   @property({ attribute: false }) image?: ImageEntry | undefined;
@@ -44,6 +46,8 @@ export class AfStudio extends LitElement {
   private readonly store = new StoreController(this);
   private api: StudioApi | null = null;
   private loading = 0;
+  private offLanguage?: () => void;
+  private retryT = 0;
   /** The stored edit could not be fetched: the engine stays unmounted so a save cannot replace it unseen. */
   private loadFailed = false;
   /** The image was in the library when the studio opened and is gone now. */
@@ -65,11 +69,14 @@ export class AfStudio extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.offLanguage?.();
+    clearTimeout(this.retryT);
     this.unmount();
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this.offLanguage = onLanguageChange(() => this.relocalize());
     if (this.hasUpdated && !this.api) void this.mount();
   }
 
@@ -95,7 +102,16 @@ export class AfStudio extends LitElement {
     (this.renderRoot as ShadowRoot | undefined)?.querySelector?.("#app")?.remove();
   }
 
-  private async mount(): Promise<void> {
+  /** The engine writes its copy once, so a live language or number format switch mounts it anew around the same edit. */
+  private relocalize(): void {
+    clearTimeout(this.retryT);
+    this.requestUpdate();
+    const keep = this.api?.handoff();
+    if (keep === "busy") this.retryT = window.setTimeout(() => this.relocalize(), 500);
+    else if (this.api) void this.mount(keep ?? undefined);
+  }
+
+  private async mount(resume?: Resume): Promise<void> {
     this.unmount();
     const ticket = this.loading;
     const store = this.store.value;
@@ -110,9 +126,13 @@ export class AfStudio extends LitElement {
     let stored: Recipe;
     let rev: number;
     try {
-      const reply = await store.actions.getEdit(image.id);
-      rev = reply.rev;
-      stored = reply.recipe ? fromV2(reply.recipe, image.width, image.height) : migrateV1(image.focal, image.adjustments);
+      // a handed over edit is not fetched again: a failing fetch would throw it away
+      if (resume) ({ rev, saved: stored } = resume);
+      else {
+        const reply = await store.actions.getEdit(image.id);
+        rev = reply.rev;
+        stored = reply.recipe ? fromV2(reply.recipe, image.width, image.height) : migrateV1(image.focal, image.adjustments);
+      }
     } catch {
       if (ticket === this.loading) this.setLoadFailed(true);
       return;
@@ -146,6 +166,7 @@ export class AfStudio extends LitElement {
       recipe: stored,
       draft: this.draft,
       rev,
+      resume,
       save: async (recipe, baseRev) => {
         const reply = await store.actions.saveEdit(image.id, recipe, baseRev);
         return reply.rev;

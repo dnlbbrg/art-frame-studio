@@ -46,8 +46,11 @@ export function looks(timeZone: string | undefined, nowMs: number, south = false
 export const nothingStandsOut = (p: Pick<FittingPreview, "picks" | "fitting" | "total">): boolean =>
   p.picks.length > 0 && p.picks.every((x) => x.reason.kind === "any") && (p.fitting < 2 || p.fitting === p.total);
 
-/** "34 von 120 Bildern passen gerade.", or what else holds: one of the household's days, nothing stands out, no picture at all. */
-export function countLine(p: FittingPreview, now: boolean, album: (id: string) => Pick<Album, "name" | "image_ids"> | undefined): string {
+/**
+ * "34 von 120 Bildern passen gerade.", or what else holds: one of the household's days, nothing stands out, no picture at all.
+ * `now`: the look is at this moment. `today`: it is at this day, which this evening still is.
+ */
+export function countLine(p: FittingPreview, now: boolean, album: (id: string) => Pick<Album, "name" | "image_ids"> | undefined, today = now): string {
   if (p.total === 0) return t("fit.count.none");
   const own = p.picks.filter((x) => x.reason.kind === "own_day");
   if (own.length > 0) {
@@ -55,7 +58,7 @@ export function countLine(p: FittingPreview, now: boolean, album: (id: string) =
     const days = p.moment.own_days.filter((d) => own.some((x) => x.reason.value === d.name) || (album(d.album_id)?.image_ids.length ?? 0) > 0);
     const list = (names: string[]): string => listFormat(dateLocale(), { style: "long", type: "conjunction" }).format([...new Set(names)].map((name) => t("shows.quote", { name })));
     const values = { day: list(days.map((d) => d.name)), album: list(days.map((d) => album(d.album_id)?.name ?? "")) };
-    return t(`fit.count.day${now ? "Now" : "Then"}${days.length > 1 ? ".more" : ""}`, values);
+    return t(`fit.count.day${today ? "Now" : "Then"}${days.length > 1 ? ".more" : ""}`, values);
   }
   if (nothingStandsOut(p)) return t(now ? "fit.count.allNow" : "fit.count.allThen");
   return t(now ? "fit.count.now" : "fit.count.then", { n: p.fitting, fitting: formatNumber(p.fitting), total: formatNumber(p.total) });

@@ -58,7 +58,7 @@ describe("wall view", () => {
     (all(view.shadowRoot!, 'af-icon-button[icon="edit"]')[0] as HTMLElement).click();
     await settle(view);
     expect(view.shadowRoot!.querySelector(".bar .hint")).toBeNull();
-    const parts = [...view.shadowRoot!.querySelectorAll(".stage-area > .stage-hint > span")].map((s) => s.textContent);
+    const parts = [...view.shadowRoot!.querySelectorAll(".stage-area > .stage-hint.hint > span, .stage-area > .stage-hint > .hint > span")].map((s) => s.textContent);
     expect(parts).toEqual(["Drag to move.", "Corners to resize.", "Arrow keys to nudge.", "Shift for big steps."]);
   });
 
@@ -189,7 +189,7 @@ describe("wall view", () => {
     await picker.updateComplete;
     const why = picker.shadowRoot!.querySelector(".why");
     expect(why?.classList.contains("alert")).toBe(true);
-    expect(why?.textContent).toMatch(/^Request budget used up\. Sending works again from 0:00, in (\d+\u00a0hours?( and \d+\u00a0minutes?)?|\d+\u00a0minutes?)\.$/);
+    expect(why?.textContent).toMatch(/^Request budget used up\. Sending works again from midnight, in (\d+\u00a0hours?( and \d+\u00a0minutes?)?|\d+\u00a0minutes?)\.$/);
   });
 
   it('asks for a frame once when none is chosen: no dangling "For", no second copy under the button', async () => {

@@ -30,6 +30,16 @@ describe("shortcuts dialog", () => {
     expect(dialog.heading).toBe("Tastenkürzel");
   });
 
+  it("lays out as many columns as it has groups, so a page without keys of its own leaves no gap", async () => {
+    const el = await open();
+    const columns = (): string => el.shadowRoot!.querySelector<HTMLElement>(".groups")!.style.getPropertyValue("--_groups");
+    expect(columns()).toBe("3");
+    el.section = "frames";
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelectorAll("section").length).toBe(2);
+    expect(columns()).toBe("2");
+  });
+
   for (const [lang, groups] of [
     ["de", ["Allgemein", "Bereich wechseln", "Auf der Seite"]],
     ["en", ["General", "Switch section", "On the page"]],
@@ -83,9 +93,27 @@ describe("shortcuts dialog: the page group follows the page", () => {
   it("offers Wand bearbeiten and Präsentation only on the wall", () => {
     const keysOf = (section: string): string[] => shortcutGroups(section).flatMap((g) => g.rows.flatMap((r) => r.keys));
     expect(keysOf("wall")).toEqual(expect.arrayContaining(["/", "E", "F"]));
-    expect(keysOf("frames")).toEqual(expect.arrayContaining(["/"]));
+    expect(keysOf("library")).toContain("/");
+    expect(keysOf("activity")).toContain("/");
     expect(keysOf("frames")).not.toContain("E");
     expect(keysOf("frames")).not.toContain("F");
+  });
+
+  it.each(["frames", "schedules", "settings"])("lists no search on %s, which has none, and no empty group", (section) => {
+    const groups = shortcutGroups(section);
+    expect(groups.flatMap((g) => g.rows.flatMap((r) => r.keys))).not.toContain("/");
+    expect(groups.every((g) => g.rows.length > 0)).toBe(true);
+  });
+
+  it("lists neither upload nor wall editing for a person who is not an admin", async () => {
+    const keys = shortcutGroups("wall", false).flatMap((g) => g.rows.flatMap((r) => r.keys));
+    expect(keys).not.toContain("U");
+    expect(keys).not.toContain("E");
+    expect(keys).toEqual(expect.arrayContaining(["/", "F"]));
+    const el = await open();
+    el.isAdmin = false;
+    await el.updateComplete;
+    expect([...el.shadowRoot!.querySelectorAll("kbd")].map((k) => k.textContent)).not.toContain("U");
   });
 
   it("renders the group for the section it is given", async () => {
@@ -105,5 +133,13 @@ describe("shortcuts dialog: the page group follows the page", () => {
         .flatMap((g) => g.rows)
         .find((r) => r.keys.includes("esc"))?.label,
     ).toBe("Fenster schließen");
+  });
+});
+
+describe("shortcuts dialog: a wall that does not exist yet", () => {
+  it("lists neither wall editing nor presenting", () => {
+    const keys = shortcutGroups("wall", true, false, false).flatMap((g) => g.rows.flatMap((r) => r.keys));
+    expect(keys).not.toContain("E");
+    expect(keys).not.toContain("F");
   });
 });

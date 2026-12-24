@@ -3,7 +3,7 @@ import { state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import { SizeController } from "../../data/layout";
 import { shapeOf } from "../../data/frame-specs";
-import { StoreController, errorMessage } from "../../data/store";
+import { StoreController, errorReason } from "../../data/store";
 import { localName, t } from "../../i18n";
 import { AfElement, baseStyles } from "../../styles/base";
 import { slotPlacements, defaultBackground } from "../onboarding/logic";
@@ -148,7 +148,7 @@ export class AfWallFirst extends AfElement {
     return backgrounds.find((b) => b.id === this.chosen) ?? defaultBackground(backgrounds, DEFAULT_BACKGROUND, frames.length);
   }
 
-  private async create(): Promise<void> {
+  private async create(): Promise<boolean | void> {
     const bg = this.background();
     if (!bg || this.busy || !this.store.value.state.isAdmin) return;
     const actions = this.store.value.actions;
@@ -158,7 +158,8 @@ export class AfWallFirst extends AfElement {
       // the wall is created with its frames already hung, as the preview shows: one request, so a failure leaves no empty wall
       await actions.createPlace(t("wall.first.placeName"), bg.id, firstWallPlacements(bg, ids, this.shapeById));
     } catch (err) {
-      this.store.value.toast(t("wall.placeError", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.placeError", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     } finally {
       this.busy = false;
     }
@@ -193,7 +194,7 @@ export class AfWallFirst extends AfElement {
           value=${bg.id}
           @af-change=${(e: CustomEvent<string>) => (this.chosen = e.detail)}
         ></af-wall-backgrounds>
-        ${admin ? html`<af-button class="go" variant="primary" icon="plus" ?loading=${this.busy} @click=${() => void this.create()}>${t("wall.createPlace")}</af-button>` : nothing}
+        ${admin ? html`<af-button class="go" variant="primary" icon="plus" ?loading=${this.busy} .action=${() => this.create()}>${t("wall.createPlace")}</af-button>` : nothing}
       </section>
       <section class="preview" aria-label=${t("wall.first.preview")}>
         <span class="tag">${t("wall.first.preview")}</span>

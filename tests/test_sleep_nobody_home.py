@@ -54,6 +54,15 @@ class FitQueue(FakeQueue):
         self.fits.append(fit)
         return await super().submit(image_id, fit=fit, **kw)
 
+    def show_until(self) -> None:
+        return None
+
+    def show_starting(self) -> bool:
+        return False
+
+    async def restore_to(self, image_id: str, fit: str) -> bool:
+        return False
+
 
 @dataclass
 class Home:

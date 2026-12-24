@@ -4,6 +4,7 @@
  */
 import { t } from "../i18n";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_PIXELS } from "./shrink";
+import { errorReason } from "./store-helpers";
 
 /** Codes the upload endpoints and the browser scaling step answer with. */
 const UPLOAD_CODES = ["too_large", "no_file", "unknown_album", "invalid_image", "too_many_pixels", "unsupported_format", "disk_full", "unreadable", "size", "heic"] as const;
@@ -21,7 +22,7 @@ export interface UploadErrorProblem {
 export function problemOf(err: unknown): UploadErrorProblem {
   const e = err as { code?: string; message?: string; name?: string; details?: Record<string, unknown> };
   if (e?.code === "aborted" || e?.name === "AbortError") return { code: "aborted" };
-  if (!UPLOAD_CODES.includes(e?.code as UploadCode)) return { code: "other", message: e?.message };
+  if (!UPLOAD_CODES.includes(e?.code as UploadCode)) return { code: "other", message: errorReason(err) };
   const mp = e.details?.megapixels;
   const format = e.details?.format;
   return {

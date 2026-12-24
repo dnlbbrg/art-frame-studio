@@ -65,7 +65,8 @@ describe("every frame the editor draws wears the target frame's colour", () => {
     const engine = readFileSync(join(dir, "engine.ts"), "utf8");
     expect(engine).toMatch(/of Object\.entries\(bezelVars\(tg\.bezel, hasBoard\(tg\)\)\)\) \$\("#app"\)\.style\.setProperty\(k, v\)/);
     // the skeleton sits inside #app
-    expect(engine.indexOf('id="stageLoad"')).toBeGreaterThan(engine.indexOf('<main id="app"'));
+    const markup = readFileSync(join(dir, "markup.ts"), "utf8");
+    expect(markup.indexOf('id="stageLoad"')).toBeGreaterThan(markup.indexOf('<section id="app"'));
   });
 });
 

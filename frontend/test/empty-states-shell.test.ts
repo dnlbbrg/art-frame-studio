@@ -200,7 +200,7 @@ describe("banners (H1, H2, H5)", () => {
     expect(countdownText(new Date(2026, 11, 11, 23, 0))).toBe(`1${NB}Stunde`);
     const s = await shell("budget100");
     const el = s.banner();
-    expect(el.getAttribute("text")).toMatch(/^Abrufbudget für heute aufgebraucht\. Senden geht ab 0:00 wieder, in .*(Stunde|Minute)/);
+    expect(el.getAttribute("text")).toMatch(/^Abrufbudget für heute aufgebraucht\. Senden geht ab Mitternacht wieder, in .*(Stunde|Minute)/);
     const [raise] = buttons(el);
     expect(raise!.textContent).toBe("Anteil erhöhen");
     expect(raise!.getAttribute("variant")).toBe("quiet");
@@ -209,7 +209,7 @@ describe("banners (H1, H2, H5)", () => {
     expect(go).toHaveBeenCalledWith(expect.stringMatching(/\/settings$/));
     setLanguage("en");
     expect(countdownText(new Date(2026, 11, 11, 14, 32))).toBe(`9${NB}hours and 28${NB}minutes`);
-    expect(t("banner.exhausted.text", { time: "x" })).toBe("Today's request budget is used up. Sending works again from 0:00, in x.");
+    expect(t("banner.exhausted.text", { time: "x" })).toBe("Today's request budget is used up. Sending works again from midnight, in x.");
   });
 
   it("H1: no action without admin rights", async () => {

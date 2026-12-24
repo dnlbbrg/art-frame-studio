@@ -1,5 +1,6 @@
 /** Small pure rules of the wall screen: which place shows, ordering places, which frames can be added. */
 import type { BackgroundEntry, FrameEntry, Place, SleepHold, SleepPlan } from "../../api/contract";
+import { homeDay } from "../../i18n";
 import { DAY_MIN, minutesOf, weekdayOf } from "../schedules/logic";
 import { clockMin, planSpansOn, reaches } from "../schedules/sleep-logic";
 
@@ -120,7 +121,7 @@ export function restsUntil(deviceId: string, places: readonly Place[], plans: re
     // an away hold always has a return date, so only the date branch below carries the away flag
     if (hold.until === null) return { until: null, hold: "open" };
     const end = new Date(hold.until);
-    const sameDay = end.toDateString() === new Date(nowMs).toDateString();
+    const sameDay = homeDay(end) === homeDay(nowMs);
     if (sameDay && !away) return { until: clockMin(minutesOf(end)), hold: "time" };
     return { until: null, hold: "date", on: end, ...(away ? { away } : {}) };
   }
@@ -140,3 +141,6 @@ export function restsUntil(deviceId: string, places: readonly Place[], plans: re
   }
   return { until: clockMin(end % DAY_MIN) };
 }
+
+/** The longest wall name the backend takes (const.py PLACE_NAME_MAX); it refuses more, so no field may offer it. */
+export const PLACE_NAME_MAX = 60;

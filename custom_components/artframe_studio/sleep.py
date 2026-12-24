@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 import itertools
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -24,13 +24,12 @@ from .models_schedule import SleepHold, SleepPlan
 from .scheduler_windows import LOOKAHEAD, _next_minute
 from .sleep_migration import migrate_quiet_hours
 from .sleep_nobody_home import NobodyHomeMixin, add_count, sum_days
-from .sleep_windows import sleep_window_covers, validate_window
+from .sleep_windows import sleep_window_covers, validate_plan, windows_cover_week
 from .store_data import stored_dict
 
 if TYPE_CHECKING:
     from .places import Places
 
-MAX_HOLD = timedelta(days=365)  # The longest an away hold may run.
 
 type Target = tuple[Literal["home", "place", "frame"], str | None]
 type SleepKind = Literal["plan", "away", "nobody_home", "hold"]
@@ -47,6 +46,18 @@ class SleepReason:
     plan_ids: tuple[str, ...]
     # None for an open hold or when the wake lies beyond the scan range.
     until: datetime | None
+
+
+def _a_year_on(now: datetime) -> datetime:
+    """Return the longest end of a hold: the same local date and time a year later.
+
+    A calendar year, not 365 days, so a date a year ahead also passes over a 29 February.
+    """
+    local = dt_util.as_local(now)
+    try:
+        return local.replace(year=local.year + 1)
+    except ValueError:  # 29 February
+        return local.replace(year=local.year + 1, day=28)
 
 
 class SleepManager(NobodyHomeMixin):
@@ -206,6 +217,12 @@ class SleepManager(NobodyHomeMixin):
             active.append(("nobody_home", None))
         return active
 
+    def plans_cover_week(self, device_id: str) -> bool:
+        """Return True when the plans alone never let the frame wake."""
+        plans = (p for p in self._plans.values() if p.enabled)
+        reaching = (p for p in plans if self._reaches((p.target_type, p.target_id), device_id))
+        return windows_cover_week([w for p in reaching for w in p.windows])
+
     def reason(self, device_id: str, local: datetime) -> SleepReason | None:
         """Return why the frame sleeps at `local`, None while it is awake."""
         if not (active := self._active(device_id, local)):
@@ -226,10 +243,7 @@ class SleepManager(NobodyHomeMixin):
         if key in self._wake_cache:
             return self._wake_cache[key]
         wake: datetime | None = None
-        if not self.nobody_home_holds(device_id) and not any(
-            h.until is None and self._reaches((h.target_type, h.target_id), device_id)
-            for h in self._holds.values()
-        ):
+        if self.holds_end(device_id, local) is not None and not self.plans_cover_week(device_id):
             # shortcut: minute scan, fine for a few plans, upgrade if profiling shows it.
             step = local.replace(second=0, microsecond=0)
             for _ in range(int(LOOKAHEAD.total_seconds() // 60)):
@@ -240,11 +254,27 @@ class SleepManager(NobodyHomeMixin):
         self._wake_cache[key] = wake
         return wake
 
+    def holds_end(self, device_id: str, local: datetime) -> datetime | None:
+        """Return when the last hold on the frame is over (`local` without a later one).
+
+        None while the end is open: an open hold, or nobody home. Plans are not holds.
+        """
+        ends = [
+            h.until
+            for h in self._holds.values()
+            if self._reaches((h.target_type, h.target_id), device_id)
+        ]
+        if self.nobody_home_holds(device_id) or None in ends:
+            return None
+        return max([local, *filter(None, ends)], key=dt_util.as_utc)
+
     def skipped(self, device_id: str, days: int = 7, today: date | None = None) -> int:
         """Return the changes sleep skipped on a frame in the last `days` days, today included."""
         return sum_days(self._skipped, device_id, days, today)
 
     # ------------------------------------------------------------------ plans
+
+    validate_plan = staticmethod(validate_plan)
 
     async def upsert_plan(self, plan: SleepPlan) -> SleepPlan:
         """Validate and store a plan; plans with no window are valid and inert."""
@@ -253,16 +283,6 @@ class SleepManager(NobodyHomeMixin):
         await self._save()
         self.changed()
         return plan
-
-    def validate_plan(self, plan: SleepPlan) -> None:
-        """Raise ServiceValidationError for a plan that cannot be stored."""
-        for window in plan.windows:
-            validate_window(window)
-        if plan.target_type == "home":
-            if plan.target_id is not None:
-                raise ServiceValidationError("The whole home has no target id")
-        elif not plan.target_id:
-            raise ServiceValidationError(f"A {plan.target_type} plan needs a target id")
 
     async def delete_plan(self, plan_id: str) -> None:
         """Remove a plan."""
@@ -274,7 +294,9 @@ class SleepManager(NobodyHomeMixin):
         """Switch a plan on or off."""
         plan = self._plans.get(plan_id)
         if plan is None:
-            raise ServiceValidationError(f"Sleep plan {plan_id} not found")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="sleep_plan_not_found"
+            )
         return await self.upsert_plan(replace(plan, enabled=enabled))
 
     @contextmanager
@@ -310,7 +332,7 @@ class SleepManager(NobodyHomeMixin):
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="sleep_until_past"
                 )
-            if until - now > MAX_HOLD:
+            if until > _a_year_on(now):
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="sleep_until_far"
                 )

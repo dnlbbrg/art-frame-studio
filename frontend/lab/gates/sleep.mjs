@@ -391,7 +391,7 @@ export const snapshotInPage = `async () => {
   const pageText = text(document.querySelector("artframe-studio-panel")?.shadowRoot?.host ?? document.body) + " " + all.map(text).join(" ");
   snap.next = all.filter((e) => /^(Als Nächstes|Next at) /.test(own(e) || text(e)) && e.children.length === 0).map((e) => { const m = /(?:aus|from) (.+)$/.exec(text(e)); return { frames: text(e), album: m ? m[1].trim() : "", pageText: m ? pageText.replace(text(e), "") : "" }; }).filter((n) => n.album);
   const rank = (b) => b.getAttribute("variant") ?? "secondary";
-  const editing = sheet && [...sheet.querySelectorAll("af-button")].some((b) => /löschen|Delete/.test(text(b)));
+  const editing = sheet && [...sheet.querySelectorAll("af-button, af-hold-button")].some((b) => /löschen|Delete/.test(text(b)));
   snap.buttons = all.filter((e) => e.matches("af-button, af-send-button")).map((b) => ({
     label: text(b),
     rank: rank(b),
@@ -427,7 +427,7 @@ export const snapshotInPage = `async () => {
     snap.sheet = {
       kind: sheet.getRootNode().host?.localName === "af-sleep-editor" ? (sheet.getRootNode().host.plan ? "edit" : "new") : sheet.getRootNode().host?.localName === "af-sleep-away" ? "away" : "other",
       heading: sheet.getAttribute("heading") ?? "",
-      labels: [...sheet.querySelectorAll("af-button")].map(text),
+      labels: [...sheet.querySelectorAll("af-button, af-hold-button")].map(text),
       emptyAboveFooter: Math.max(0, footTop - bottom) / vh,
     };
     snap.sideSheetEmpty = Math.max(0, footTop - bottom) / Math.max(1, footTop - rectOf(body).top);

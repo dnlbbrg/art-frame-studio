@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import { AfElement, baseStyles } from "../styles/base";
 import { animate, DUR, EASE, prefersReducedMotion, SHIFT } from "../styles/motion";
 import "./af-button";
-import { hasTopLayer, panelBox, raise, TOP_LAYER_EVENT, topLayers } from "./top-layer";
+import { hasTopLayer, panelBox, raise, TOP_LAYER_EVENT, TOP_LAYER_MOVED, topLayers } from "./top-layer";
 
 const SWATCH: Record<string, string> = {
   green: "var(--af-success)",
@@ -15,6 +15,9 @@ const SWATCH: Record<string, string> = {
   yellow: "var(--af-warning)",
   blue: "var(--af-accent)",
 };
+
+/** The room between the toast stack and the sheet footer it stands above (--af-space-2). */
+const TOAST_GAP = 8;
 
 /** One toast: result of the user's own action off-screen, never delivery progress. */
 @customElement("af-toast")
@@ -33,7 +36,8 @@ export class AfToast extends AfElement {
         min-height: var(--af-space-12);
         max-width: var(--af-toast-max);
         margin: 0 auto;
-        padding: var(--af-space-3) var(--af-space-4);
+        /* one line fills the content box exactly, so the mark's place on the first line holds for one line and six */
+        padding: calc((var(--af-space-12) - 1lh) / 2) var(--af-space-4);
         border-radius: var(--af-radius-md);
         background: var(--af-surface-inverse);
         color: var(--af-text-on-inverse);
@@ -42,6 +46,8 @@ export class AfToast extends AfElement {
       }
       .swatch {
         flex: none;
+        align-self: flex-start;
+        margin-top: calc((1lh - var(--af-mark)) / 2);
         width: var(--af-mark);
         height: var(--af-mark);
         background: var(--swatch);
@@ -55,7 +61,8 @@ export class AfToast extends AfElement {
          press layers and a white focus ring; the editor's toast uses the same form */
       af-button {
         flex: none;
-        margin: calc(var(--af-space-2) * -1) 0;
+        /* it takes one line of the toast, however tall it is, so the line and its mark never move */
+        margin: calc((1lh - var(--af-control-h)) / 2) 0;
         --af-inverse-quiet: var(--af-accent-on-inverse);
       }
     `,
@@ -135,7 +142,8 @@ export class AfToast extends AfElement {
 
 /**
  * Stack of up to three toasts, bottom centre (above the bottom navigation on narrow). A view with a bar of its own at the
- * bottom (the wall's phone edit bar) raises it by `--af-toast-lift` on the panel.
+ * bottom (the wall's phone edit bar) raises it by `--af-toast-lift` on the panel. Over an open sheet or dialog it rises
+ * above the footer it would cover (`--_foot`): the way out and the second try stay free.
  */
 @customElement("af-toast-host")
 export class AfToastHost extends AfElement {
@@ -146,7 +154,7 @@ export class AfToastHost extends AfElement {
         position: absolute;
         left: 0;
         right: 0;
-        bottom: calc(var(--af-toast-bottom, var(--af-space-6)) + var(--af-toast-lift, 0px));
+        bottom: calc(var(--af-toast-bottom, var(--af-space-6)) + var(--_foot, 0px) + var(--af-toast-lift, 0px));
         z-index: var(--af-z-toast);
         display: flex;
         flex-direction: column;
@@ -157,7 +165,7 @@ export class AfToastHost extends AfElement {
       /* above an open sheet: the host joins the top layer over the panel's box (top-layer.ts) */
       :host(:popover-open) {
         position: fixed;
-        inset: auto auto calc(var(--_vb, 0px) + var(--af-toast-bottom, var(--af-space-6)) + var(--af-toast-lift, 0px)) var(--_vl, 0px);
+        inset: auto auto calc(var(--_vb, 0px) + var(--af-toast-bottom, var(--af-space-6)) + var(--_foot, 0px) + var(--af-toast-lift, 0px)) var(--_vl, 0px);
         width: var(--_vw, 100%);
         height: auto;
         margin: 0;
@@ -174,23 +182,63 @@ export class AfToastHost extends AfElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener(TOP_LAYER_EVENT, this.lift);
+    window.addEventListener(TOP_LAYER_MOVED, this.follow);
+    window.addEventListener("resize", this.follow);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener(TOP_LAYER_EVENT, this.lift);
+    window.removeEventListener(TOP_LAYER_MOVED, this.follow);
+    window.removeEventListener("resize", this.follow);
+    this.sheets.disconnect();
+  }
+
+  /** A sheet that closes no longer pushes the stack up. */
+  private readonly sheets = new MutationObserver(() => void this.clearFooters());
+
+  /** Raise the stack above the footers of the open sheets it would lie on. */
+  private async clearFooters(): Promise<void> {
+    const toasts = [...this.renderRoot.querySelectorAll<AfToast>("af-toast")];
+    await Promise.all(toasts.map((el) => el.updateComplete));
+    this.style.removeProperty("--_foot");
+    this.sheets.disconnect();
+    if (!toasts.length) return;
+    const stack = this.getBoundingClientRect();
+    const boxes = toasts.flatMap((el) => el.renderRoot.querySelector(".toast")?.getBoundingClientRect() ?? []);
+    let rise = 0;
+    for (const layer of topLayers) {
+      const sheet = (layer.getRootNode() as ShadowRoot).host;
+      this.sheets.observe(sheet, { attributeFilter: ["open"] });
+      const foot = sheet.hasAttribute("open") ? layer.querySelector("footer:not([hidden])")?.getBoundingClientRect() : undefined;
+      if (!foot?.height || stack.bottom <= foot.top || stack.top >= foot.bottom) continue;
+      if (boxes.some((b) => b.left < foot.right && b.right > foot.left)) rise = Math.max(rise, stack.bottom - foot.top + TOAST_GAP);
+    }
+    if (rise) this.style.setProperty("--_foot", `${rise}px`);
   }
 
   /** A sheet entered the top layer: toasts go back above it while there are any. */
   private readonly lift = (): void => {
     if (!hasTopLayer(this) || !this.store.value.state.toasts.length) return;
     this.setAttribute("popover", "manual");
+    this.overPanel();
+    raise(this);
+    void this.clearFooters();
+  };
+
+  /** The raised stack stays where it is in the top layer and takes its place again: rotation, a sheet at rest or gone. */
+  private readonly follow = (): void => {
+    if (!this.hasAttribute("popover")) return;
+    this.overPanel();
+    void this.clearFooters();
+  };
+
+  private overPanel(): void {
     const box = panelBox(this);
     this.style.setProperty("--_vl", `${box.left}px`);
     this.style.setProperty("--_vw", `${box.width}px`);
     this.style.setProperty("--_vb", `${innerHeight - box.top - box.height}px`);
-    raise(this);
-  };
+  }
   private rects = new Map<number, DOMRect>();
 
   protected override willUpdate(_changed: PropertyValues): void {
@@ -206,6 +254,7 @@ export class AfToastHost extends AfElement {
     else if (!this.store.value.state.toasts.length && this.hasAttribute("popover")) {
       if (this.matches(":popover-open")) this.hidePopover();
       this.removeAttribute("popover");
+      void this.clearFooters();
     }
     if (prefersReducedMotion()) return;
     for (const el of this.renderRoot.querySelectorAll<AfToast>("af-toast")) {

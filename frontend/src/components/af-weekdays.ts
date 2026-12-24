@@ -1,7 +1,7 @@
 import { css, html, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { customElement } from "../define";
-import { dateFormat, dateLocale, firstWeekday } from "../i18n";
+import { dateFormat, dateLocale, firstWeekday, weekdayDate } from "../i18n";
 import { AfElement, baseStyles, emit } from "../styles/base";
 
 /**
@@ -31,8 +31,27 @@ class AfWeekdays extends AfElement {
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
       }
+      /* on touch the seven days share the row with no dead strip between them, 44 px each where the row has the room,
+         and reach 44 px in height without growing */
+      @media (pointer: coarse) {
+        .days {
+          gap: 0;
+        }
+        button {
+          position: relative;
+          flex: 1 1 0;
+          max-width: var(--af-target-min);
+        }
+        button::after {
+          content: "";
+          position: absolute;
+          inset: 50% 0 auto;
+          height: var(--af-target-min);
+          transform: translateY(-50%);
+        }
+      }
       button span {
-        display: block;
+        display: inline-block;
         padding: var(--af-space-2) var(--af-space-1);
         font: var(--af-type-ui);
         color: var(--af-text-2);
@@ -72,10 +91,7 @@ class AfWeekdays extends AfElement {
 
   override render(): TemplateResult {
     // 2024-01-01 is a Monday; the row starts on Home Assistant's first weekday.
-    const name = (d: number, weekday: "long" | "short"): string =>
-      dateFormat(dateLocale(), { weekday })
-        .format(new Date(2024, 0, 1 + d))
-        .replace(".", "");
+    const name = (d: number, weekday: "long" | "short"): string => dateFormat(dateLocale(), { weekday, timeZone: "UTC" }).format(weekdayDate(d)).replace(".", "");
     return html`<div class="days" role="group" aria-label=${this.label} aria-describedby=${this.error ? "error" : nothing}>
         ${[0, 1, 2, 3, 4, 5, 6]
           .map((i) => (firstWeekday() + i) % 7)

@@ -76,7 +76,7 @@ describe("failure reasons in words (machine codes never reach the copy)", () => 
       "Das Album auf Flur ist voll. Ohne gesicherte Kopie wird dort nichts gelöscht. Entferne ein Bild in der SwitchBot-App oder verbinde das App-Konto in den Optionen der Integration.",
     );
     expect(phaseText(job("failed", { error: "budget: daily share of 5000 requests used (5000)" }), ctx)).toBe(
-      "Das Abrufbudget für heute war aufgebraucht. Flur zeigt weiter das vorige Bild. Ab 0:00 geht Senden wieder.",
+      "Das Abrufbudget für heute war aufgebraucht. Flur zeigt weiter das vorige Bild. Ab Mitternacht geht Senden wieder.",
     );
     expect(phaseText(job("failed", { error: "auth: Credentials were rejected" }), ctx)).toBe("SwitchBot hat die Anmeldung abgelehnt. Flur zeigt weiter das vorige Bild.");
     setLanguage("en");
@@ -136,7 +136,7 @@ describe("send errors in the panel's language", () => {
       (e: unknown) => e,
     )) as Error & { code: string };
     expect(err.code).toBe("budget_exhausted");
-    expect(err.message).toMatch(/^Abrufbudget aufgebraucht\. Senden geht ab 0:00 wieder/);
+    expect(err.message).toMatch(/^Abrufbudget aufgebraucht\. Senden geht ab Mitternacht wieder/);
   });
 });
 

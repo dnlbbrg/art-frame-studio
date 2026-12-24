@@ -50,11 +50,13 @@ export const emptyStyles = css`
     display: flex;
     flex-direction: column;
     /* a fixed width, not the text's own: every page state starts on the same x, whatever the length of its
-       text (the grid column below shrinks it when the area is narrower) */
+       text. Never wider than its column, whatever the column is */
     flex: 0 1 auto;
     width: var(--af-statement-max);
     min-width: 0;
-    max-width: var(--af-statement-max);
+    max-width: min(100%, var(--af-statement-max));
+    /* a long file name in a headline breaks instead of widening the page */
+    overflow-wrap: anywhere;
   }
   .art {
     margin-bottom: var(--af-space-4);

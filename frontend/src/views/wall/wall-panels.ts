@@ -4,9 +4,9 @@ import { customElement } from "../../define";
 import { arrivalFor, orientationFor } from "../../data/delivery";
 import { frameState, offlineSince } from "../../data/frame-state";
 import { SizeController } from "../../data/layout";
-import { StoreController, errorMessage } from "../../data/store";
+import { StoreController, errorReason } from "../../data/store";
 import { TickController } from "../../data/ticker";
-import { formatClock, formatPercent, formatSince, t } from "../../i18n";
+import { formatPercent, formatSince, t } from "../../i18n";
 import { withFrom } from "../../return-path";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { batteryIcon } from "../../components/af-icon";
@@ -24,6 +24,7 @@ import "../../components/af-ticket";
 import "./strings";
 import { restsUntil, type Rest } from "./model";
 import { showsPhrase } from "../frames/shows-logic";
+import { clockOrWhen } from "../schedules/describe";
 import { holdDate } from "../schedules/sleep-logic";
 
 /**
@@ -36,6 +37,18 @@ export function restWords(rest: Rest): string {
   if (rest.hold === "time" && rest.until) return t("wall.restsUntil", { time: rest.until });
   if (rest.hold) return t("sched.sleep.holdTitle");
   return rest.until ? t("wall.restsUntil", { time: rest.until }) : t("wall.restsAllDay");
+}
+
+/**
+ * The next change: "Als Nächstes 15:00" beside the slideshow's name. The name is optional, without one the time is the
+ * row's value like in every other row.
+ */
+function nextRow(time: string, title: string | null): TemplateResult {
+  const label = t("frame.next", { time: title ? time : "", title: "" }).trim();
+  return html`<div class="row">
+    <dt>${label}</dt>
+    <dd class=${title ? "picture-title" : ""}>${title || time}</dd>
+  </div>`;
 }
 
 /**
@@ -156,7 +169,7 @@ export class AfWallFrameDetail extends AfElement {
     try {
       await this.store.value.actions.frameCommand(this.deviceId, command);
     } catch (err) {
-      this.store.value.toast(t("wall.commandFailed", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("wall.commandFailed", { reason: errorReason(err) }), { tone: "red" });
     }
   }
 
@@ -218,10 +231,7 @@ export class AfWallFrameDetail extends AfElement {
                 <dd></dd>
               </div>`
             : entry.next_change
-              ? html`<div class="row">
-                  <dt>${t("frame.next", { time: formatClock(entry.next_change.at), title: "" }).trim()}</dt>
-                  <dd class="picture-title">${entry.next_change.title ?? ""}</dd>
-                </div>`
+              ? nextRow(clockOrWhen(new Date(entry.next_change.at), new Date(now)), entry.next_change.title)
               : nothing
         }
         ${

@@ -60,10 +60,12 @@ async def merge_pictures(
     if keeper_id is None:
         live = [dupe_input(i) for i in images if i.trashed_at is None]
         if not live:
-            raise LibraryError("Nothing to merge: every picture is in the trash")
+            raise LibraryError("Nothing to merge: every picture is in the trash", "image_in_trash")
         keeper_id = keeper_order(live)[0].id
     elif keeper_id not in {i.id for i in images} or library.image(keeper_id).trashed_at:
-        raise LibraryError(f"Keeper {keeper_id} is not among the live pictures to merge")
+        raise LibraryError(
+            f"Keeper {keeper_id} is not among the live pictures to merge", "image_in_trash"
+        )
     result = MergeResult(keeper_id)
     for loser_id in (i.id for i in images if i.id != keeper_id):
         if library.pinned(loser_id):

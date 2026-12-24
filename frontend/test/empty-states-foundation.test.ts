@@ -120,7 +120,7 @@ describe("af-empty tiers and slots", () => {
   });
 
   it("S3.2: the statement column is capped by the token and the object gap is a token", () => {
-    expect(cssOf(AfEmpty)).toMatch(/max-width: var\(--af-statement-max\)/);
+    expect(cssOf(AfEmpty)).toMatch(/max-width: min\(100%, var\(--af-statement-max\)\)/);
     expect(cssOf(AfEmpty)).toMatch(/margin-block: var\(--af-object-gap\)/);
     expect(tokens).toMatch(/--af-statement-max: 520px;/);
     expect(tokens).toMatch(/--af-object-gap: var\(--af-space-16\);/);

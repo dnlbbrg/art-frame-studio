@@ -1,7 +1,8 @@
 import type { BatteryWhatIf, Rotation } from "../../api/contract";
 import { span } from "../../data/battery-span";
-import { currentLanguage, dateFormat, dateLocale, formatClock, listFormat, t } from "../../i18n";
+import { currentLanguage, dateFormat, dateLocale, formatClock, listFormat, t, untilMidnight } from "../../i18n";
 import { dayDistance, intervalWording } from "./logic";
+import "./strings";
 
 /** `3 h`, `45 min`, `2 Tage`: whole days above one day as days, whole hours when the minutes allow. */
 export function intervalLabel(minutes: number): string {
@@ -15,12 +16,16 @@ export function placeLine(_r: Rotation, targets: string[]): string {
   return targets.join(", ");
 }
 
-/** Standalone label (a heading, a table cell): "16:00" today, "Morgen, 7:00" tomorrow, "Mo, 7:00" later. */
+/** A weekday name a week or more ahead is ambiguous ("am Freitag" would also be this Friday): the date stands there. */
+const isFar = (days: number): boolean => days > 6;
+const dateText = (at: Date): string => dateFormat(dateLocale(), { day: "numeric", month: "long" }).format(at);
+
+/** Standalone label (a heading, a table cell): "16:00" today, "Morgen, 7:00" tomorrow, "Mo, 7:00" within the week, "15. Januar, 7:00" later. */
 export function timeLabel(at: Date, now: Date): string {
   const clock = formatClock(at);
   const days = dayDistance(at, now);
   if (days <= 0) return clock;
-  const day = days === 1 ? t("sched.tomorrow") : dateFormat(dateLocale(), { weekday: "short" }).format(at).replace(".", "");
+  const day = days === 1 ? t("sched.tomorrow") : isFar(days) ? dateText(at) : dateFormat(dateLocale(), { weekday: "short" }).format(at).replace(".", "");
   return t("sched.label.day", { day, time: clock });
 }
 
@@ -30,15 +35,18 @@ export function whenPhrase(at: Date, now: Date): string {
   const days = dayDistance(at, now);
   if (days <= 0) return t("sched.when.today", { time });
   if (days === 1) return t("sched.when.tomorrow", { time });
-  // a weekday name a week or more ahead is ambiguous: "am Freitag" would also be this Friday
-  if (days > 6) return t("sched.when.date", { date: dateFormat(dateLocale(), { day: "numeric", month: "long" }).format(at), time });
+  if (isFar(days)) return t("sched.when.date", { date: dateText(at), time });
   return t("sched.when.later", { day: dateFormat(dateLocale(), { weekday: "long" }).format(at), time });
+}
+
+/** The moment after "bis" or "Als Nächstes": the bare clock time today ("18:00"), else like `whenPhrase` ("morgen um 7:00", "am 15. Januar um 7:00"). */
+export function clockOrWhen(at: Date, now: Date): string {
+  return dayDistance(at, now) <= 0 ? formatClock(at) : whenPhrase(at, now);
 }
 
 /** Time left until midnight as a duration, never like a clock time: "2 Std. 29 Min.", "40 Min.", "weniger als 1 Min.". */
 export function untilNewDay(now: Date): string {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
-  const ms = Math.max(0, midnight - now.getTime());
+  const ms = untilMidnight(now);
   if (ms < 60_000) return t("set.budget.left.less");
   const minutes = Math.ceil(ms / 60_000);
   const h = Math.floor(minutes / 60);
@@ -88,8 +96,7 @@ export function batteryRows(rows: readonly BatteryWhatIf[], pickedMinutes: numbe
 
 /** The same time left, spelled out for a sentence: "9 Stunden und 28 Minuten", "40 Minuten", "weniger als einer Minute". */
 export function untilNewDaySpelled(now: Date): string {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
-  const ms = Math.max(0, midnight - now.getTime());
+  const ms = untilMidnight(now);
   if (ms < 60_000) return t("sched.left.less");
   const minutes = Math.ceil(ms / 60_000);
   const h = Math.floor(minutes / 60);

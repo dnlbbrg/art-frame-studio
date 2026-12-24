@@ -151,7 +151,7 @@ def async_write_device(
         changes["name_by_user"] = (name or "").strip() or None
     if set_area:
         if area_id is not None and ar.async_get(hass).async_get_area(area_id) is None:
-            raise ServiceValidationError(f"Unknown area {area_id}")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_area")
         changes["area_id"] = area_id
     if changes:
         registry.async_update_device(device.id, **changes)

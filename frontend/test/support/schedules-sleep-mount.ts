@@ -12,7 +12,7 @@ import "../../src/views/schedules/schedules-view";
 /** The fields of a sent command this file reads. */
 type SentPayload = { plan: SleepPlan };
 
-const NOW = Date.UTC(2026, 11, 10, 12);
+export const NOW = Date.UTC(2026, 11, 10, 12);
 /** The sheet writes and previews this long after the last edit (APPLY_MS 300 in sleep-editor.ts). */
 export const APPLIED = 400;
 
@@ -97,6 +97,10 @@ export async function type(ed: LitElement, field: Element, value: string): Promi
 export const field = (ed: LitElement, label: string, index = 0): HTMLElement => qa(ed, `af-field[label="${label}"]`)[index]!;
 export const dayLabels = (ed: LitElement, win = 0): string[] =>
   [...qa(ed, ".win")[win]!.querySelector("af-weekdays")!.shadowRoot!.querySelectorAll<HTMLElement>(".day[aria-pressed='true']")].map((d) => d.getAttribute("aria-label")!);
-export const footer = (ed: LitElement, label: string): HTMLElement => qa(ed, "af-button[slot=footer]").find((b) => b.textContent!.trim() === label)!;
+/** The delete button is held, not clicked: the event its finished hold fires. */
+export const holdDelete = (ed: LitElement): void => {
+  q(ed, "af-hold-button")!.dispatchEvent(new CustomEvent("af-hold", { bubbles: true, composed: true }));
+};
+export const footer = (ed: LitElement, label: string): HTMLElement => qa(ed, "[slot=footer] af-button").find((b) => b.textContent!.trim() === label)!;
 export const isOpen = (ed: LitElement): boolean => ed.hasAttribute("open") || (ed as unknown as { open: boolean }).open;
 export const lastPlan = (m: Mounted): SleepPlan => m.writes("plan_upsert").at(-1)!.payload.plan as SleepPlan;

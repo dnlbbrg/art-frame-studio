@@ -133,7 +133,7 @@ describe("af-budget-share", () => {
   it("a share outside 1 000 to 9 500 or off the hundreds is explained inline with the options flow's words and not sent", async () => {
     const { share, shares } = await mount("default");
     const field = q(share, "af-field")!;
-    for (const text of ["12000", "999", "", "2500.5", "2550"]) {
+    for (const text of ["12000", "999", "2500.5", "2550"]) {
       type(field, text);
       enter(field);
       await settle(share);
@@ -152,6 +152,61 @@ describe("af-budget-share", () => {
     type(field, "3000");
     await settle(share);
     expect(field.hasAttribute("error")).toBe(false);
+  });
+
+  /** The entry as a keyboard makes it in the real box: one input event a figure, then the field is left. */
+  async function keys(share: LitElement, values: string[]): Promise<void> {
+    const input = q(q(share, "af-field")!, "input") as HTMLInputElement;
+    for (const value of values) {
+      input.value = value;
+      input.dispatchEvent(new Event("input"));
+      await settle(share, 1);
+    }
+  }
+  async function leave(share: LitElement): Promise<void> {
+    const input = q(q(share, "af-field")!, "input") as HTMLInputElement;
+    input.dispatchEvent(new Event("change"));
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
+    await settle(share);
+  }
+  const shown = (share: Element): string[] => {
+    const field = q(share, "af-field") as HTMLElement & { value: string };
+    return [field.value, (q(field, "input") as HTMLInputElement).value];
+  };
+
+  it("an entry emptied in the box puts the saved share back instead of complaining", async () => {
+    const { share, shares } = await mount("default");
+    await keys(share, ["500", "50", "5", ""]);
+    await leave(share);
+    expect(shown(share)).toEqual(["5000", "5000"]);
+    expect(q(share, "af-field")!.hasAttribute("error")).toBe(false);
+    expect(shares()).toEqual([]);
+  });
+
+  it("emptying the box after a save keeps what was saved, not the figure from before it", async () => {
+    const { share, store, shares } = await mount("default");
+    q(q(share, "af-field")!, "input")!.dispatchEvent(new FocusEvent("focus"));
+    await keys(share, ["8", "80", "800", "8000"]);
+    await new Promise((r) => setTimeout(r, 600));
+    await settle(share);
+    expect(shares()).toEqual([{ share: 8000 }]);
+    await keys(share, ["800", "80", "8", ""]);
+    await leave(share);
+    expect(shown(share)).toEqual(["8000", "8000"]);
+    expect(store.state.usage.share).toBe(8000);
+    expect(shares()).toHaveLength(1);
+  });
+
+  it("emptying the box under a range error clears the error with the entry", async () => {
+    const { share, shares } = await mount("default");
+    type(q(share, "af-field")!, "12000");
+    enter(q(share, "af-field")!);
+    await settle(share);
+    await keys(share, [""]);
+    await leave(share);
+    expect(shown(share)).toEqual(["5000", "5000"]);
+    expect(q(share, "af-field")!.hasAttribute("error")).toBe(false);
+    expect(shares()).toEqual([]);
   });
 
   it("the backend's range refusal shows the same words", async () => {

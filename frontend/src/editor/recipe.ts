@@ -114,13 +114,13 @@ const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
  * Working recipe to wire form. Flips are stored after the quarter turns, the working model
  * keeps them before, so an odd number of turns swaps the axes.
  */
-export function toV2(g: Geo, cache?: Map<string, number>): RecipeV2 {
+export function toV2(g: Geo, cache?: Map<string, number>, matOf: (key: Aspect) => number = () => g.rec.mat?.pct ?? 0): RecipeV2 {
   const r = g.rec;
   const odd = r.q % 2 === 1;
   const crops: Partial<Record<Aspect, CropV2>> = {};
   for (const key of ASPECTS) {
     if (!r.crops[key]) continue;
-    const c = cropSize(g, key, cache);
+    const c = cropSize(g, key, cache, matOf(key));
     const own = r.fit === "contain" ? r.crops[key]!.ar : undefined;
     crops[key] = { cx: r5(c.cx), cy: r5(c.cy), size: r5(c.size), ar: own ?? "frame", made_for: key === "3:4" ? "portrait" : "landscape" };
     if (own === "free") crops[key]!.ratio = r4(freeRatio(r.crops[key]!.ratio ?? 1));
@@ -181,6 +181,9 @@ export function fromV2(v2: RecipeV2 | null | undefined, w: number, h: number): R
   }
   return rec;
 }
+
+/** True when the saved recipe changes the picture: then discarding goes back to it, not to the plain original. */
+export const hasSavedEdit = (saved: Recipe): boolean => !same({ ...saved, focal: [0.5, 0.5] }, defaultRecipe());
 
 /** Old focal point and enhancement factors (brightness, contrast, saturation; 1 = unchanged) to a recipe. */
 export function migrateV1(focal: readonly [number, number] | undefined, adjustments: Record<string, number> | undefined): Recipe {

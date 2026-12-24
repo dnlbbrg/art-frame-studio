@@ -77,11 +77,10 @@ describe("small helpers", () => {
     expect(appConnectionPatch({ type: "app_auth", failed: true }, "ok")).toEqual({ appAuthFailed: true, appConnection: "needs_login" });
   });
 
-  it("falls back to the plain message when an error names no key, and passes placeholders on", () => {
+  it("asks for the general sentence when an error names no key, and passes placeholders on", () => {
     const translate = vi.fn(() => "translated");
-    expect(errorReason(new Error("plain"), translate)).toBe("plain");
-    expect(errorReason(new ApiError("api", "x"), translate)).toBe("api");
-    expect(translate).not.toHaveBeenCalled();
+    expect(errorReason(new Error("plain"), translate)).toBe("translated");
+    expect(translate).toHaveBeenCalledWith("err.unknown");
     const err = new ApiError("api", "x", {}, { key: "boom", placeholders: { n: "3" } });
     expect(errorReason(err, translate)).toBe("translated");
     expect(translate).toHaveBeenCalledWith("err.boom", { n: "3" });

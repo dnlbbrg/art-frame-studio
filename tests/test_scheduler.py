@@ -86,7 +86,7 @@ class FakeQueue:
     def current(self) -> Delivery | None:
         return None
 
-    def temporary(self) -> tuple[datetime, str] | None:
+    def show_until(self) -> None:
         return None
 
     def history(self) -> list[Delivery]:

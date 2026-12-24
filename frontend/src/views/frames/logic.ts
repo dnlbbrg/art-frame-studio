@@ -6,12 +6,12 @@
 import { FINAL_PHASES, type Album, type Capability, type DeliveryEntry, type FrameEntry, type FrameInfo, type Place, type Rotation } from "../../api/contract";
 import { allOfflineSince, frameState, offlineSince, type FrameState } from "../../data/frame-state";
 import { frameLook, geometryOf, homeLongest, slotScale } from "../../data/frame-specs";
-import { dateFormat, dateLocale, formatClock, formatNumber, formatPercent, formatSince, t } from "../../i18n";
+import { dateFormat, dateLocale, formatClock, formatNumber, formatPercent, formatSince, homeDay, t } from "../../i18n";
+import { whenPhrase } from "../schedules/describe";
 import { withFrom } from "../../return-path";
 import { imageHref } from "../library/logic";
 import "./strings";
 import "./shows-strings";
-import { startOfDay } from "./activity-logic";
 export * from "./activity-logic";
 
 /* ------------------------------------------------------------------ frames */
@@ -72,7 +72,8 @@ export function headline(frames: readonly FrameEntry[], nowMs = Date.now(), stat
   const low = frames.find((f) => showsBattery(f) && batteryLevel(f.status?.battery ?? 100) !== "ok");
   if (low) return { title, fact: t("frames.head.lowBattery", { name: nameOf(low), percent: formatPercent(low.status?.battery ?? 0) }), tone: "warning", allOffline: false, noSchedule: false };
   const next = frames.filter((f) => f.next_change).sort((a, b) => Date.parse(a.next_change!.at) - Date.parse(b.next_change!.at))[0];
-  if (next?.next_change) return { title, fact: t("frames.head.next", { name: nameOf(next), time: formatClock(next.next_change.at) }), tone: "", allOffline: false, noSchedule: false };
+  if (next?.next_change)
+    return { title, fact: t("frames.head.next", { name: nameOf(next), when: whenPhrase(new Date(next.next_change.at), new Date(nowMs)) }), tone: "", allOffline: false, noSchedule: false };
   // "every picture stays" only holds when no frame may run its own slideshow (Gen 1 reports lag)
   if (frames.some((f) => f.reported_may_lag)) return { title, fact: t("frames.head.noScheduleOnly"), tone: "", allOffline: false, noSchedule: true };
   // the frame spec sentence replaces the count sentence; the action to fix it sits in the same row
@@ -216,15 +217,14 @@ export function scheduleText(rotation: Rotation, albums: readonly Album[]): stri
   return album ? t("frames.schedule", { album, how }) : t("frames.scheduleNoAlbum", { how });
 }
 
-/** "Heute um 18:00", "Morgen um 7:00", or the weekday for later days. */
+/** "Heute um 18:00", "Morgen um 7:00", "Samstag um 7:00" within the week, "15. Januar um 7:00" later. */
 export function whenText(at: string, nowMs: number): string {
-  const day = startOfDay(Date.parse(at));
-  const today = startOfDay(nowMs);
+  const days = homeDay(Date.parse(at)) - homeDay(nowMs);
   const time = formatClock(at);
-  if (day === today) return t("frames.when.today", { time });
-  if (day === startOfDay(today + 86_400_000 + 3_600_000)) return t("frames.when.tomorrow", { time });
-  const weekday = dateFormat(dateLocale(), { weekday: "long" }).format(day);
-  return t("frames.when.day", { day: weekday, time });
+  if (days === 0) return t("frames.when.today", { time });
+  if (days === 1) return t("frames.when.tomorrow", { time });
+  const day = dateFormat(dateLocale(), days > 1 && days < 7 ? { weekday: "long" } : { day: "numeric", month: "long" }).format(Date.parse(at));
+  return t("frames.when.day", { day, time });
 }
 
 /**

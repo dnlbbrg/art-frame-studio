@@ -123,7 +123,10 @@ class LibraryAbsorb(LibraryIndex):
         async with self._lock:
             keeper, loser = self._require(keeper_id), self._require(loser_id)
             if keeper.trashed_at is not None:
-                raise LibraryError(f"Keeper {keeper_id} went to the trash, nothing merged into it")
+                raise LibraryError(
+                    f"Keeper {keeper_id} went to the trash, nothing merged into it",
+                    "image_in_trash",
+                )
             if self.pinned(loser_id):
                 return False
             await self._hass.async_add_executor_job(

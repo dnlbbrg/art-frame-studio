@@ -851,8 +851,9 @@ def test_translation_use_table_size() -> None:
     # moved to translation keys (delivery, media import, websocket, places) and the
     # store_too_new repair; 103: the websocket rotation, sleep plan and time errors, the four
     # source errors, rotation mode and source; 104 frame album; 113 import, tidy, wall order;
-    # 128 time rules, nobody home; 131 setup retry; 126 one delete raise; 131 AI; 132 offline
-    assert len(USES) == 132
+    # 128 time rules, nobody home; 131 setup retry; 126 one delete raise; 131 AI; 132 offline;
+    # 133 trashed picture in a send; 140 the sleep, rotation, room and album refusals
+    assert len(USES) == 140
     assert {p.values[0] for p in USES} == {"exceptions", "issues"}
 
 
@@ -926,15 +927,14 @@ def _flow_abort_reasons() -> set[str]:
     reasons = {
         str(k.value.value)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and _call_name(node) in {"async_abort", "async_update_reload_and_abort"}
+        if isinstance(node, ast.Call) and _call_name(node) in {"async_abort", "update_and_reload"}
         for k in node.keywords
         if k.arg == "reason" and isinstance(k.value, ast.Constant)
     }
     calls = {_call_name(n) for n in ast.walk(tree) if isinstance(n, ast.Call)}
     if "_abort_if_unique_id_configured" in calls:
         reasons.add("already_configured")
-    if "async_update_reload_and_abort" in calls:
+    if "update_and_reload" in calls:
         reasons |= {"reauth_successful", "reconfigure_successful"}
     return reasons
 

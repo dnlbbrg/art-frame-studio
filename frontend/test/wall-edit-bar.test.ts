@@ -37,6 +37,22 @@ describe("the phone edit bar", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
+  it("never shrinks the help mark, which Fertig would cover, and spaces the row so a 320 px phone holds it", () => {
+    expect(css).toMatch(/\.edit-bar af-help \{[^}]*flex: none/);
+    expect(css).toMatch(/@media \(width < 480px\) \{ \.edit-bar \{ gap: var\(--af-space-1\); padding-inline: var\(--af-space-2\)/);
+  });
+
+  // a quiet button's words stand in from its box by its padding, beside the hint's edge; the link variant has no box
+  it.each([
+    ["narrow", "link"],
+    ["wide", "quiet"],
+  ] as const)("shows the estimated wall width on %s as a %s button", async (size, variant) => {
+    const { view } = await mount("default", size);
+    await (view as unknown as Internals).enterEdit();
+    await settle(view);
+    expect(view.shadowRoot!.querySelector(".scale af-button")?.getAttribute("variant")).toBe(variant);
+  });
+
   it("takes a failed save to a line of its own, above the tools", async () => {
     const { view, store } = await mount("default", "narrow");
     vi.spyOn(store.actions, "setPlacements").mockRejectedValue(new Error("offline"));

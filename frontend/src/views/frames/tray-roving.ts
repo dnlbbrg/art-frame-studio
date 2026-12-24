@@ -59,6 +59,13 @@ export class TrayRoving implements ReactiveController {
     this.host.removeEventListener("focusin", this.onFocusIn);
   }
 
+  /** Puts the focus on a picture; on the tab stop, else the search, when that picture is no longer listed. */
+  focus(id: string, options: FocusOptions): void {
+    const root = this.host.shadowRoot;
+    const tile = root?.querySelector<HTMLElement>(`.cell[data-id="${CSS.escape(id)}"] .tile`) ?? root?.querySelector<HTMLElement>(".tile:not([no-tab])");
+    (tile ?? control(root?.querySelector(".search-toggle") ?? null))?.focus(options);
+  }
+
   /** Whether this picture holds the tab stop: the one last focused while it is still listed, else the first. */
   isStop(id: string, images: readonly { id: string }[]): boolean {
     return id === (images.some((i) => i.id === this.stop) ? this.stop : images[0]?.id);

@@ -57,6 +57,18 @@ export class AfFilterRegister extends AfElement {
       .inline.scrolled.fits {
         --_fade: linear-gradient(90deg, transparent, var(--af-mask) var(--af-fade-edge));
       }
+      @media (pointer: coarse) {
+        /* 44 px touch targets that nobody sees: the strip clips, so it pads upwards and hangs by the same amount */
+        .inline {
+          margin-top: calc(var(--af-space-2) - var(--af-space-4));
+          padding-top: var(--af-space-4);
+        }
+        .inline button::before {
+          content: "";
+          position: absolute;
+          inset: calc(-1 * var(--af-space-4)) calc(-1 * var(--af-space-2)) calc(-1 * var(--af-space-2));
+        }
+      }
       .inline::-webkit-scrollbar {
         display: none;
       }
@@ -90,6 +102,11 @@ export class AfFilterRegister extends AfElement {
         background: var(--af-mark-preview);
         opacity: 0;
         transition: opacity var(--af-dur-state) var(--af-ease-state);
+      }
+      /* until the travelling mark is placed the chosen option draws its own */
+      .inline:not([data-placed]) button[aria-checked="true"]::after {
+        background: var(--af-choice-mark);
+        opacity: 1;
       }
       /* hover: the mark preview alone (one cue) */
       @media (hover: hover) {
@@ -212,7 +229,8 @@ export class AfFilterRegister extends AfElement {
   private readonly rule = new IndicatorController(this, {
     container: () => this.renderRoot.querySelector(".inline"),
     indicator: () => this.renderRoot.querySelector(".inline .rule"),
-    current: () => this.renderRoot.querySelector('.inline button[aria-checked="true"] .l'),
+    current: () => this.renderRoot.querySelector('.inline button[aria-checked="true"]'),
+    row: () => this.renderRoot.querySelector('.inline button[aria-checked="true"]'),
     inFrame: true,
   });
 

@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { AfEntityPicker, type EntityCandidate } from "../src/components/af-entity-picker";
 import "../src/components/af-entity-picker";
+import type { AfPanel } from "../src/components/af-choice-panel";
 import type { AfSheet } from "../src/components/af-sheet";
 import { topLayers } from "../src/components/top-layer";
 import { setLanguage } from "../src/i18n";
@@ -60,7 +61,7 @@ async function mount(props: Partial<AfEntityPicker> = {}, size: "wide" | "narrow
 
 const root = (el: AfEntityPicker): ShadowRoot => el.shadowRoot!;
 const trigger = (el: AfEntityPicker): HTMLElement => root(el).querySelector<HTMLElement>(".trigger af-list-item")!;
-const sheet = (el: AfEntityPicker): AfSheet => root(el).querySelector<AfSheet>("af-sheet")!;
+const choices = (el: AfEntityPicker): AfPanel => root(el).querySelector<AfPanel>("af-choice-panel")!;
 const rows = (el: AfEntityPicker): HTMLElement[] => [...root(el).querySelectorAll<HTMLElement>("af-list-item[data-id]")];
 const text = (n: Element | null | undefined): string => (n?.textContent ?? "").replace(/\s+/g, " ").trim();
 
@@ -86,8 +87,8 @@ describe("af-entity-picker", () => {
   it("offers only candidates grouped by area", async () => {
     const el = await mount();
     await open(el);
-    expect(sheet(el).open).toBe(true);
-    expect(sheet(el).variant).toBe("dialog");
+    expect(choices(el).open).toBe(true);
+    expect(choices(el).anchor).toBe(root(el).querySelector(".trigger"));
     expect(rows(el).map((r) => r.dataset.id)).toEqual(["schedule.work", "binary_sensor.window", "input_boolean.guest", "input_boolean.party", "switch.lamp"]);
     expect([...root(el).querySelectorAll(".area")].map((a) => text(a))).toEqual(["Büro", "Küche", "Wohnzimmer", "Ohne Bereich"]);
     // a row names the entity and its state in the domain's words, with the glyph of its kind
@@ -149,14 +150,14 @@ describe("af-entity-picker", () => {
     expect(el.value).toBe("light.reading");
   });
 
-  it("a tap chooses at once and closes the dialog", async () => {
+  it("a tap chooses at once and closes the panel", async () => {
     const el = await mount();
     const got = changes(el);
     await open(el);
     tap(rows(el)[3]!);
     await settle(el);
     expect(got).toEqual(["input_boolean.party"]);
-    expect(sheet(el).open).toBe(false);
+    expect(choices(el).open).toBe(false);
   });
 
   it("keyboard picks with arrows and enter", async () => {
@@ -174,15 +175,15 @@ describe("af-entity-picker", () => {
         .map((r) => r.dataset.id),
     ).toEqual(["input_boolean.guest"]);
     expect(got).toEqual([]);
-    expect(sheet(el).open).toBe(true);
+    expect(choices(el).open).toBe(true);
     // Enter on the marked row chooses it and closes
     key(rows(el)[2]!, "Enter");
     await settle(el);
     expect(got).toEqual(["input_boolean.guest"]);
-    expect(sheet(el).open).toBe(false);
+    expect(choices(el).open).toBe(false);
   });
 
-  it("escape closes only the dialog", async () => {
+  it("escape closes only the panel", async () => {
     const outer = panel("wide");
     const holder = document.createElement("af-sheet") as AfSheet;
     holder.heading = "Bedingung";
@@ -194,10 +195,10 @@ describe("af-entity-picker", () => {
     await settle(holder);
     const got = changes(el);
     await open(el);
-    expect(sheet(el).open).toBe(true);
+    expect(choices(el).open).toBe(true);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     await settle(el);
-    expect(sheet(el).open).toBe(false);
+    expect(choices(el).open).toBe(false);
     expect(holder.open).toBe(true);
     expect(got).toEqual([]);
   });

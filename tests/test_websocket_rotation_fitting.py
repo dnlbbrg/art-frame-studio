@@ -102,3 +102,15 @@ async def test_frame_entry_tells_why_the_picture_is_there(
 def test_start_rotation_takes_the_fitting_order() -> None:
     data = START_ROTATION_SCHEMA({"entity_id": "image.x", "album_id": "A", "order": "fitting"})
     assert data["order"] == "fitting"
+
+
+async def test_next_change_names_its_slideshow_by_id(
+    hass: HomeAssistant, rt: FakeRuntime, hass_ws_client
+) -> None:
+    client = await hass_ws_client(hass)
+    draft = {**DRAFT, "order": "shuffle", "name": "Natur"}
+    saved = (await call(client, {"type": "artframe_studio/rotation/upsert", "rotation": draft}))[
+        "result"
+    ]
+    planned = wire.frame_entry(rt, "F1", lambda path: path)["next_change"]
+    assert (planned["title"], planned["rotation_id"]) == ("Natur", saved["id"])

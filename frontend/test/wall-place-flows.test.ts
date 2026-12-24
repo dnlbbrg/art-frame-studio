@@ -5,6 +5,7 @@
  */
 import { ContextProvider } from "@lit/context";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { MenuItem } from "../src/components/af-menu";
 import type { Placement } from "../src/api/contract";
 import { layerPhaseContext, type LayerPhase } from "../src/data/activity";
 import type { FixtureName } from "../src/data/fixtures";
@@ -168,7 +169,7 @@ describe("rename", () => {
     const dialog = root(view).querySelector('af-dialog[heading="Wand umbenennen"]')!;
     footer(dialog, "Speichern").click();
     await settle(view);
-    expect(toasts).toEqual(["Das hat nicht geklappt: Zeitüberschreitung"]);
+    expect(toasts).toEqual(["Das hat nicht geklappt: Unerwarteter Fehler. Genaueres steht im Protokoll von Home Assistant."]);
     expect(dialog.hasAttribute("open")).toBe(true);
     expect(store.place(first.id)?.name).toBe(first.name);
   });
@@ -204,33 +205,28 @@ describe("reorder", () => {
     failPlaces(store);
     arrows(rows(view)[0]!)[1]!.click();
     await settle(view);
-    expect(toasts).toEqual(["Das hat nicht geklappt: Zeitüberschreitung"]);
+    expect(toasts).toEqual(["Das hat nicht geklappt: Unerwarteter Fehler. Genaueres steht im Protokoll von Home Assistant."]);
     expect(sorted(store).map((p) => p.id)).toEqual(before);
   });
 });
 
 describe("delete", () => {
-  const confirm = (view: AfViewWall) => root(view).querySelector("af-confirm")!;
-
-  it("asks first, deletes the shown wall and goes to the next one", async () => {
+  it("is held with its consequence beside it, deletes the shown wall and goes to the next one", async () => {
     const { view, store, navigated } = await mount();
     const [first, second] = sorted(store);
+    const item = (view as unknown as { moreItems: () => MenuItem[] }).moreItems().find((i) => i.id === "delete")!;
+    expect(item.hold).toBe("short");
+    expect(item.hint).toBe("Die Wand verschwindet. Deine Rahmen und Bilder bleiben erhalten. Gelöscht wird auch: 1\u00a0Diashow.");
     await more(view, "delete");
-    expect(confirm(view).hasAttribute("open")).toBe(true);
-    expect(confirm(view).getAttribute("heading")).toBe(`${first!.name} löschen?`);
-    expect(confirm(view).getAttribute("text")).toBe("Die Wand verschwindet. Deine Rahmen und Bilder bleiben erhalten. Gelöscht wird auch: 1\u00a0Diashow.");
-    confirm(view).dispatchEvent(new CustomEvent("af-confirm"));
     await settle(view);
     expect(store.place(first!.id)).toBeUndefined();
     expect(navigated.at(-1)).toBe(`/wall/${second!.id}`);
-    expect(confirm(view).hasAttribute("open")).toBe(false);
   });
 
   it("deletes the last wall and goes to the bare wall page", async () => {
     const { view, store, navigated } = await mount("wallBare");
     expect(store.state.places).toHaveLength(1);
     await more(view, "delete");
-    confirm(view).dispatchEvent(new CustomEvent("af-confirm"));
     await settle(view);
     expect(store.state.places).toHaveLength(0);
     expect(navigated.at(-1)).toBe("/wall");
@@ -247,7 +243,6 @@ describe("delete", () => {
     expect(inner(view).editing).toBe(true);
     const calls = placeCalls(store);
     await more(view, "delete");
-    confirm(view).dispatchEvent(new CustomEvent("af-confirm"));
     await settle(view);
     expect(inner(view).editing).toBe(false);
     expect(calls).toEqual(["artframe_studio/place/delete"]);
@@ -257,13 +252,11 @@ describe("delete", () => {
   it("says why a delete failed in a red toast and keeps the wall", async () => {
     const { view, store, toasts } = await mount();
     const first = sorted(store)[0]!;
-    await more(view, "delete");
     failPlaces(store);
-    confirm(view).dispatchEvent(new CustomEvent("af-confirm"));
+    await more(view, "delete");
     await settle(view);
-    expect(toasts).toEqual(["Das hat nicht geklappt: Zeitüberschreitung"]);
+    expect(toasts).toEqual(["Das hat nicht geklappt: Unerwarteter Fehler. Genaueres steht im Protokoll von Home Assistant."]);
     expect(store.place(first.id)).toBeDefined();
-    expect(confirm(view).hasAttribute("open")).toBe(true);
   });
 });
 
@@ -707,7 +700,7 @@ describe("own wall photos get their own names", () => {
     await more(view, "background");
     const grid = root(view).querySelector("af-sheet af-wall-backgrounds") as HTMLElement & { updateComplete: Promise<unknown> };
     await settle(grid);
-    const photos = grid.shadowRoot!.querySelector("af-wall-photos") as HTMLElement & { add(f: File): Promise<void> };
+    const photos = root(view).querySelector("af-wall-photos.place-photos") as HTMLElement & { add(f: File): Promise<void> };
     const file = (): File => new File([new Uint8Array([1, 2, 3])], "wand.jpg", { type: "image/jpeg" });
     // each upload opens the photo editor; closing it hands the photo over, as a person would before the next upload
     for (let i = 0; i < 3; i += 1) {

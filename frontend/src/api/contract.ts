@@ -293,7 +293,7 @@ export interface FrameEntry {
   /** Library copy of the picture the frame reports (or the last delivery shown), null when none. */
   current_image_id: string | null;
   confirm_stats: ConfirmStats | null;
-  next_change: { at: Iso; title: string | null } | null;
+  next_change: { at: Iso; title: string | null; rotation_id: string } | null;
   /** Set while a temporary show is running. */
   temporary: { until: Iso; restores_title: string | null } | null;
   /** Set while a manual send holds the frame's schedules back; they continue at `until` by themselves. */

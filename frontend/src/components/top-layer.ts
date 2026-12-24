@@ -9,6 +9,10 @@
 /** Fired on window when a layer entered the top layer; layers that must stay above it raise themselves again. */
 export const TOP_LAYER_EVENT = "af-top-layer";
 
+/** Fired on window when a sheet's layer moved, came to rest or left: whatever stands around its footer measures again. */
+export const TOP_LAYER_MOVED = "af-top-layer-moved";
+export const layersMoved = (): boolean => window.dispatchEvent(new Event(TOP_LAYER_MOVED));
+
 /** Sheet layers in the top layer right now. */
 export const topLayers = new Set<HTMLElement>();
 
@@ -41,6 +45,20 @@ export function panelBox(el: Node): Box {
     return { top, left, width: Math.min(r.right, innerWidth) - left, height: Math.min(r.bottom, innerHeight) - top };
   }
   return { top: 0, left: 0, width: innerWidth, height: innerHeight };
+}
+
+/**
+ * Where the undimmed banner band starts inside the panel's box; `edge` (no band) when no banner is
+ * in sight. The sheets' own scrims leave the hit test for that moment.
+ */
+export function bandStart(edge: number, box: Box, bannerTopInSight: () => number | null): number {
+  for (const l of topLayers) l.style.setProperty("--_hit", "none");
+  try {
+    const top = bannerTopInSight();
+    return top === null ? edge : Math.max(0, Math.min(edge, top - box.top));
+  } finally {
+    for (const l of topLayers) l.style.removeProperty("--_hit");
+  }
 }
 
 /** Put `el` (a `popover="manual"` element) on top of everything in the top layer, also when it is already there. */

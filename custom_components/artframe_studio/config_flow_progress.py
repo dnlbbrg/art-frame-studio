@@ -7,6 +7,7 @@ from collections.abc import Callable, Coroutine
 import logging
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
 from homeassistant.core import HomeAssistant
 
 from .api.errors import ApiClockSkewError
@@ -26,6 +27,17 @@ def common_placeholders(language: str) -> dict[str, str]:
         "logs_url": LOGS_URL,
         "logger": LOGGER_NAME,
     }
+
+
+def update_and_reload(flow: ConfigFlow, entry: ConfigEntry, **changes: Any) -> ConfigFlowResult:
+    """Save the changes and reload the entry once, also when nothing changed (a renewed login).
+
+    Home Assistant wants no `async_update_reload_and_abort` for an entry with an update
+    listener, and ours reloads only for a changed app account.
+    """
+    result = flow.async_update_and_abort(entry, **changes)
+    flow.hass.config_entries.async_schedule_reload(entry.entry_id)
+    return result
 
 
 class _ProgressSteps:

@@ -5,9 +5,9 @@ import { repeat } from "lit/directives/repeat.js";
 import type { BatteryReply, FrameEntry, HomeArea, ImageEntry } from "../../api/contract";
 import { frameState } from "../../data/frame-state";
 import type { House, HouseRoom, HouseSection } from "../../data/house";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { ApiError } from "../../data/transport";
-import { currentLanguage, t } from "../../i18n";
+import { homeDay, t } from "../../i18n";
 import { REAUTH_HREF, type ParsedRoute } from "../../nav";
 import { AfElement, baseStyles, emit, FrameRead } from "../../styles/base";
 import { DUR, play, translatePx } from "../../styles/motion";
@@ -17,7 +17,6 @@ import "../../components/af-empty";
 import "../../components/af-frame";
 import "../../components/af-help";
 import "../../components/af-icon";
-import "../../components/af-image";
 import "../../components/af-page-header";
 import "./frame-detail";
 import "./battery-overview";
@@ -25,17 +24,18 @@ import "./frame-unit";
 import "./frames-tray";
 import type { AfFramesTray, TraySend } from "./frames-tray";
 import { frameTokens } from "./frames-styles";
+import { armbar, armbarStyles } from "./frames-view-armbar";
+import { PictureWatch } from "./picture-watch";
 import { type BatteryRow } from "./battery";
 import { headline, showsBattery, type Headline } from "./logic";
 import { navClick, scrollHost } from "./ui";
 import "./strings";
 
 /**
- * Frames section: the house overview. Floors, rooms (Home Assistant areas) and one compact
- * item per frame; all four frames of a tidy house fit the first phone screen. A state sentence heads the page.
- * Beside the board (from 900 px) or under it (not on a phone) the library tray (`af-frames-tray`): drag a picture
- * onto a frame, click it (arm) and then a frame ("Hier zeigen"), or press Enter to send it.
- * `/frames/:deviceId` renders the frame detail instead.
+ * Frames section: the house overview. Floors, rooms (Home Assistant areas) and one compact item per frame; all four frames of a tidy
+ * house fit the first phone screen. A state sentence heads the page. Beside the board (from 900 px) or under it (not on a phone) the
+ * library tray (`af-frames-tray`): drag a picture onto a frame, click it (arm) and then a frame ("Hier zeigen"), or press Enter to
+ * send it. `/frames/:deviceId` renders the frame detail instead.
  */
 @customElement("af-view-frames")
 export class AfViewFrames extends AfElement {
@@ -43,6 +43,7 @@ export class AfViewFrames extends AfElement {
     baseStyles,
     frameTokens,
     dropTargetStyles,
+    armbarStyles,
     css`
       :host {
         display: block;
@@ -94,10 +95,13 @@ export class AfViewFrames extends AfElement {
         align-items: start;
         padding-top: var(--af-space-6);
       }
-      :host([side]) .board.with-tray {
+      :host([side]) .board.with-tray,
+      :host([side]) .armrow {
         grid-template-columns: minmax(0, 1fr) clamp(var(--af-popover-max), 30%, var(--af-side-sheet));
-        grid-template-rows: auto 1fr;
         column-gap: var(--af-space-10);
+      }
+      :host([side]) .board.with-tray {
+        grid-template-rows: auto 1fr;
       }
       /* beside the board the tray spans the frames and the batteries: it stays in view down to the board's end */
       :host([side]) .board.with-tray > af-frames-tray {
@@ -203,7 +207,6 @@ export class AfViewFrames extends AfElement {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         gap: var(--af-space-1) var(--af-space-3);
-        max-width: var(--af-measure);
         margin-top: var(--af-space-6);
         padding-top: var(--af-space-4);
         border-top: var(--af-border);
@@ -216,6 +219,10 @@ export class AfViewFrames extends AfElement {
       .note strong {
         font: var(--af-type-ui-strong);
         color: var(--af-text);
+      }
+      /* the rule spans the column like the rows above it, only the words are capped */
+      .note :is(strong, span) {
+        max-width: var(--af-measure);
       }
       .note span {
         font: var(--af-type-body);
@@ -231,45 +238,6 @@ export class AfViewFrames extends AfElement {
       }
       .col.fill af-empty {
         flex: 1;
-      }
-      /* ------------------------------------------------------------ arming and dragging */
-      .armbar {
-        position: sticky;
-        bottom: calc(var(--af-space-4) + var(--af-safe-bottom));
-        z-index: var(--af-z-selection-bar);
-        display: flex;
-        align-items: center;
-        gap: var(--af-space-3);
-        width: min(var(--af-measure), calc(100% - 2 * var(--af-gutter)));
-        margin: calc(-1 * (var(--af-control-h-lg) + var(--af-space-4) * 2)) auto var(--af-space-4);
-        padding: var(--af-space-2) var(--af-space-2) var(--af-space-2) var(--af-space-3);
-        background: var(--af-surface-raised);
-        border-radius: var(--af-radius-md);
-        box-shadow: var(--af-shadow-float);
-        font: var(--af-type-ui);
-        animation: rise var(--af-dur-base) var(--af-ease-out);
-      }
-      .armbar af-image {
-        flex: none;
-        width: var(--af-thumb-xs);
-        height: var(--af-thumb-sm);
-        border-radius: var(--af-radius-xs);
-      }
-      .armbar span {
-        flex: 1;
-        min-width: 0;
-        text-wrap: pretty;
-      }
-      @keyframes rise {
-        from {
-          opacity: 0;
-          transform: translateY(var(--af-shift-under));
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .armbar {
-          animation: none;
-        }
       }
     `,
   ];
@@ -288,6 +256,7 @@ export class AfViewFrames extends AfElement {
   @query("af-frames-tray") private trayEl?: AfFramesTray;
   /** The library picture chosen by a tap, waiting for a frame. */
   @state() private armed: ImageEntry | null = null;
+  private readonly watch = new PictureWatch();
   /** Device id under a dragged picture. */
   @state() private dropOn = "";
   private readonly store = new StoreController(this);
@@ -303,6 +272,8 @@ export class AfViewFrames extends AfElement {
   @state() private battery = new Map<string, BatteryReply>();
   @state() private batteryAt = 0;
   private batteryKey = "";
+  /** Asked by the shell before this page is left: the open frame page may hold it for an unsaved slideshow draft. */
+  readonly leaveGuard = (href: string): Promise<boolean> | null => this.renderRoot.querySelector("af-frame-detail")?.leaveGuard(href) ?? null;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -327,6 +298,12 @@ export class AfViewFrames extends AfElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
+    // an armed picture that went elsewhere has nothing left to send
+    const store = this.store.value;
+    if (store)
+      this.watch.check(store, this.armed?.id ?? "", (id) => {
+        if (this.armed?.id === id) this.armed = null;
+      });
     // the known width classifies the first render, so the phone never paints the tray and then drops it
     if (!this.hasUpdated) this.measure(this.getBoundingClientRect().width);
   }
@@ -346,7 +323,7 @@ export class AfViewFrames extends AfElement {
   private loadBattery(): void {
     const store = this.store.value;
     const frames = store.state.frames.filter(showsBattery);
-    const key = `${new Date().toDateString()}|${frames.map((f) => `${f.info.device_id}:${f.status?.battery}:${f.status?.observed_at}`).join(",")}`;
+    const key = `${homeDay(Date.now())}|${frames.map((f) => `${f.info.device_id}:${f.status?.battery}:${f.status?.observed_at}`).join(",")}`;
     if (key === this.batteryKey) return;
     this.batteryKey = key;
     void Promise.all(
@@ -374,11 +351,10 @@ export class AfViewFrames extends AfElement {
   }
 
   /**
-   * An item whose place changed with the registry (a rename, a new room) glides there in the push time; a change of
-   * the page width only moves everything and is left alone. Only a new order or grouping of the items glides: content
-   * that arrives (the battery lines, the rooms, units laid out after the first render) moves nothing, or every frame
-   * twitched on entering the page. Runs in the frame after a render. Places are measured against the page and without
-   * the item's own glide, so the page's entering slide and a glide in flight never count as a move.
+   * An item whose place changed with the registry (a rename, a new room) glides there in the push time; a change of the page width only moves everything and is left
+   * alone. Only a new order or grouping of the items glides: content that arrives (the battery lines, the rooms, units laid out after the first render) moves nothing, or
+   * every frame twitched on entering the page. Runs in the frame after a render. Places are measured against the page and without the item's own glide, so the page's
+   * entering slide and a glide in flight never count as a move.
    */
   private glide(): void {
     const units = [...this.renderRoot.querySelectorAll<HTMLElement>("af-frame-unit")];
@@ -428,10 +404,19 @@ export class AfViewFrames extends AfElement {
 
   private onKey = (e: KeyboardEvent): void => {
     if (e.key === "Escape" && (this.armed || this.trayEl?.drag)) {
-      this.armed = null;
+      this.disarm();
       this.endDrag();
     }
   };
+
+  /** Let the armed picture go. Focus inside the bar goes back to that picture, never to the start of the page. */
+  private disarm(preventScroll = false): void {
+    const id = this.armed?.id;
+    if (!id) return;
+    const held = !!this.shadowRoot?.activeElement?.closest(".armbar");
+    this.armed = null;
+    if (held) this.trayEl?.roving.focus(id, { preventScroll });
+  }
 
   /** The one action in the header's fact row: it checks again, or offers the first schedule (admins). */
   private headAction(head: Headline, isAdmin: boolean): TemplateResult | typeof nothing {
@@ -469,7 +454,7 @@ export class AfViewFrames extends AfElement {
       // delivery progress is the dock's ticket, never a toast; only a failure speaks here
       await store.actions.send({ image_ids: [image.id], targets: [deviceId], fit: "cover", temporary_seconds: null });
     } catch (err) {
-      const reason = err instanceof ApiError && err.code === "budget_exhausted" ? t("term.budgetExhausted") : errorMessage(err);
+      const reason = err instanceof ApiError && err.code === "budget_exhausted" ? t("term.budgetExhausted") : errorReason(err);
       store.toast(t("frames.sendFailed", { reason }), { tone: "red" });
     }
   }
@@ -663,15 +648,7 @@ export class AfViewFrames extends AfElement {
           <af-battery-overview .rows=${this.batteryRows()} .now=${this.batteryAt} base-path=${this.basePath}></af-battery-overview>
         </div>
       </section>
-      ${
-        this.armed
-          ? html`<div class="armbar" role="status">
-              <af-image src=${this.armed.thumb_url} avg-color=${this.armed.avg_color} alt="" eager></af-image>
-              <span>${this.armed.title?.trim() ? t("frames.arm.prompt", { title: this.armed.title.trim() }) : t("frames.arm.promptPicture")}</span>
-              <af-button variant="quiet" @click=${() => (this.armed = null)}>${t("action.cancel")}</af-button>
-            </div>`
-          : nothing
-      }
+      ${this.armed ? armbar(this.armed, (e) => this.disarm(e.detail > 0)) : nothing}
       <af-frame-picker device-id=${this.pickFor} ?open=${this.pickOpen} @af-close=${() => (this.pickOpen = false)}></af-frame-picker>
     </div>`;
   }

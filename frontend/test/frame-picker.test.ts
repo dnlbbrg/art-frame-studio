@@ -5,9 +5,10 @@ import type { DeliveryEntry, FrameEntry, ImageEntry } from "../src/api/contract"
 import { sizeContext, type PanelSize } from "../src/data/layout";
 import { createMockTransport } from "../src/data/mock";
 import { Store, storeContext } from "../src/data/store";
-import type { Transport } from "../src/data/transport";
+import { PanelError, type Transport } from "../src/data/transport";
 import { setLanguage } from "../src/i18n";
-import { FIRST_TILES, orientationOf, pictureState, uploadable, type AfFramePicker, type AfPickerUpload } from "../src/views/frames/frame-picker";
+import { DUR } from "../src/styles/motion";
+import { FIRST_TILES, orientationOf, pictureState, type AfFramePicker, type AfPickerUpload } from "../src/views/frames/frame-picker";
 import "../src/views/frames/frame-picker";
 
 (HTMLElement.prototype as { animate?: unknown }).animate = undefined;
@@ -42,7 +43,7 @@ async function rig(size: PanelSize, options: Options = {}): Promise<Rig> {
     subscribe: (h) => mock.subscribe(h),
     upload: async (f, o) => {
       uploads.push({ name: f.name, albumId: o?.albumId });
-      if (options.uploadError) throw new Error(options.uploadError);
+      if (options.uploadError) throw new PanelError(options.uploadError, "x");
       return mock.upload(f, o);
     },
     uploadBackground: (f, n, o) => mock.uploadBackground(f, n, o),
@@ -101,11 +102,6 @@ describe("picker helpers", () => {
     expect(pictureState("b", "a", sent)).toBe("onFrame");
     expect(pictureState("c", "a", sent)).toBe("");
     expect(pictureState("c", null, new Set())).toBe("");
-  });
-
-  it("takes images and HEIC photos, nothing else", () => {
-    const files = [new File(["x"], "a.jpg", { type: "image/jpeg" }), new File(["x"], "b.HEIC"), new File(["x"], "c.pdf", { type: "application/pdf" })];
-    expect(uploadable(files).map((f) => f.name)).toEqual(["a.jpg", "b.HEIC"]);
   });
 });
 
@@ -443,7 +439,7 @@ describe("empty picker: upload in place (DIALOGS-4)", () => {
     await u.upload([file()]);
     await settle(p);
     const toast = r.store.state.toasts.at(-1);
-    expect(toast?.text).toBe("Hochladen fehlgeschlagen: Datei zu groß");
+    expect(toast?.text).toBe("Nicht hochgeladen: neu.jpg (Datei zu groß)");
     expect(toast?.tone).toBe("red");
     expect((p as unknown as { selected: string }).selected).toBe("");
   });
@@ -482,7 +478,7 @@ describe("picker opening (SHEETS-PICKER-OPEN-CLOSE)", () => {
   });
 
   for (const delay of [20, 260]) {
-    it(`library answers after ${delay} ms: ${delay < 150 ? "the tiles come straight, never a skeleton" : "the skeleton shows after 150 ms and holds 300 ms, then the tiles"}`, async () => {
+    it(`library answers after ${delay} ms: ${delay < DUR.wait ? "the tiles come straight, never a skeleton" : "the skeleton shows after 300 ms and holds 400 ms, then the tiles"}`, async () => {
       const r = await rig("narrow", { libraryDelay: delay });
       const el = document.createElement("af-frame-picker") as AfFramePicker;
       el.deviceId = r.store.state.frames[0]!.info.device_id;
@@ -490,21 +486,21 @@ describe("picker opening (SHEETS-PICKER-OPEN-CLOSE)", () => {
       const seen: { t: number; skeleton: boolean; tiles: number }[] = [];
       r.host.append(el);
       el.open = true;
-      for (let t = 10; t <= 700; t += 10) {
+      for (let t = 10; t <= 1400; t += 10) {
         await vi.advanceTimersByTimeAsync(10);
         seen.push({ t, skeleton: !!$(el, "af-skeleton-gate")?.shadowRoot?.querySelector(".skeleton"), tiles: $$(el, ".tile").length });
       }
       vi.useRealTimers();
       const shown = seen.filter((s) => s.skeleton);
-      if (delay < 150) expect(shown).toHaveLength(0);
+      if (delay < DUR.wait) expect(shown).toHaveLength(0);
       else {
-        expect(shown[0]!.t).toBeGreaterThanOrEqual(140);
-        expect(shown.at(-1)!.t - shown[0]!.t).toBeGreaterThanOrEqual(280);
+        expect(shown[0]!.t).toBeGreaterThanOrEqual(DUR.wait - 10);
+        expect(shown.at(-1)!.t - shown[0]!.t).toBeGreaterThanOrEqual(DUR.waitMin - 20);
       }
       // once the skeleton is gone the tiles are there: never an empty grid between them
       const after = seen.filter((s) => !s.skeleton && s.t > (shown.at(-1)?.t ?? 0));
       const firstEmpty = after.findIndex((s) => s.tiles === 0);
-      if (delay >= 150) expect(firstEmpty).toBe(-1);
+      if (delay >= DUR.wait) expect(firstEmpty).toBe(-1);
       expect(seen.at(-1)!.tiles).toBeGreaterThan(0);
     });
   }

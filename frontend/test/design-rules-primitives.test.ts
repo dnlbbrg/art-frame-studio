@@ -145,9 +145,10 @@ describe("button disabled and loading per variant (LOOK-DISABLED-PRIMARY)", () =
     expect(btn.getAttribute("aria-busy")).toBe(String(loading));
     expect(b.hasAttribute("disabled")).toBe(disabled);
     expect(btn.getAttribute("title")).toBe(disabled ? "Erst ein Bild wählen" : null);
-    expect(!!b.shadowRoot!.querySelector("af-spinner")).toBe(loading);
-    // the resting and the busy label share one grid cell: both are in the DOM, the hidden one is off screen
-    expect(b.shadowRoot!.querySelector(".swap [hidden]")!.textContent!.trim()).toBe(loading ? "" : "Sendet …");
+    // the look of work waits 300 ms (button-action.test.ts), the button takes no click from the first moment
+    expect(b.shadowRoot!.querySelector(".run, af-spinner")).toBeNull();
+    // the resting and the busy label share one grid cell: both are in the DOM, the one that is off keeps its width
+    expect(b.shadowRoot!.querySelector(".swap .off")!.textContent!.trim()).toBe("Sendet …");
     let reached = false;
     b.addEventListener("click", () => (reached = true));
     btn.click();
@@ -176,7 +177,8 @@ describe("icon button state layer", () => {
     c.confirmLabel = "Endgültig löschen";
     document.body.append(c);
     await c.updateComplete;
-    expect(c.shadowRoot!.querySelector("af-button[variant=destructive]")?.textContent?.trim()).toBe("Endgültig löschen");
+    expect(c.shadowRoot!.querySelector("af-hold-button")?.textContent?.trim()).toBe("Endgültig löschen");
+    expect((c.shadowRoot!.querySelector("af-hold-button") as AfButton).variant).toBe("destructive");
     expect(c.shadowRoot!.querySelector("af-button[variant=quiet]")).not.toBeNull();
   });
 });
@@ -286,7 +288,7 @@ describe("controls system variants", () => {
   it("af-button link has no box, the accent ink, and a 44 px hit area on touch only", () => {
     const css = cssOf(AfButton.styles);
     expect(rule(css, ':host([variant="link"]) .btn')).toMatch(/height: auto;[^}]*padding: 0;[^}]*color: var\(--af-link-color, var\(--af-accent-text\)\)/);
-    expect(css).toMatch(/@media \(pointer: coarse\) \{ :host\(\[variant="link"\]\) \.btn::after \{[^}]*var\(--af-target-min\)/);
+    expect(css).toMatch(/@media \(pointer: coarse\) \{ \.btn::after \{[^}]*var\(--af-target-min\)/);
   });
 
   it("af-banner inline sits in the flow without a bar and takes the neutral tone", async () => {

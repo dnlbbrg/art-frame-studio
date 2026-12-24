@@ -1,281 +1,38 @@
-import { css, html, nothing, type TemplateResult } from "lit";
-import { property } from "lit/decorators.js";
+import { type PropertyValues, html, nothing, type CSSResult, type TemplateResult } from "lit";
+import { property, state } from "lit/decorators.js";
 import { customElement } from "../define";
+import { t } from "../i18n";
 import { AfElement, baseStyles } from "../styles/base";
+import { DUR } from "../styles/motion";
+import { buttonStyles } from "./af-button-styles";
+import { busyLine, busyLineStyles } from "./busy-line";
+import { PendingController } from "./pending";
 import "./af-icon";
-import "./af-spinner";
 
 /** `send` is an alias of `primary` and `danger` and `danger-quiet` of the destructive pair, kept for one release. */
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "destructive" | "destructive-quiet" | "send" | "danger" | "danger-quiet" | "link" | "on-image";
 
+/** What a button tells after its work, over its own label. */
+export interface Told {
+  text: string;
+  icon?: string;
+  /** Said to a screen reader as well. */
+  tone: "done" | "error" | "hint";
+}
+
+/** The work behind a button: true is told as done, false (or a throw) as failed, nothing puts the button back to rest. */
+export type ButtonAction = () => unknown;
+
 /**
- * Button. The label goes in the default slot; when `loading` and a
- * `loading-label` exists, that progressive form ("Speichert …") replaces it.
+ * Button. The label goes in the default slot. Work is either the host's (`loading`) or the button's own: `action` runs
+ * once per click, a second click while it runs does nothing, and its answer is told on the button for 1.6 s
+ * (`done-label`, `failed-label`). Work shows only after 300 ms, as a line along the bottom edge: a travelling segment,
+ * or a bar when `progress` (0 to 1) is known; a `loading-label` ("Speichert …") replaces the label then. None of it
+ * changes the button's width, and a working button is never `disabled`, so the focus stays on it.
  */
 @customElement("af-button")
 export class AfButton extends AfElement {
-  static override styles = [
-    baseStyles,
-    css`
-      :host {
-        display: inline-flex;
-        vertical-align: middle;
-      }
-      :host([block]) {
-        display: flex;
-        width: 100%;
-      }
-      .btn {
-        position: relative;
-        isolation: isolate;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: var(--af-space-2);
-        width: 100%;
-        height: var(--af-control-h);
-        padding: 0 var(--af-button-pad-x);
-        border: var(--af-line-w) solid transparent;
-        border-radius: var(--af-control-radius, var(--af-radius-sm));
-        background: transparent;
-        color: var(--af-text);
-        font: var(--af-type-ui);
-        white-space: nowrap;
-        text-decoration: none;
-        cursor: pointer;
-        user-select: none;
-        -webkit-user-select: none;
-        -webkit-tap-highlight-color: transparent;
-        transition: var(--af-state-transition);
-      }
-      /* one height per size and one padding for every variant, with or without icon */
-      :host([size="sm"]) .btn {
-        height: var(--af-control-h-sm);
-      }
-      /* sm keeps a 44 px hit area on touch */
-      :host([size="sm"]) .btn::after {
-        content: "";
-        position: absolute;
-        inset: 50% 0 auto;
-        height: max(100%, var(--af-target-min));
-        transform: translateY(-50%);
-      }
-      .btn:active:not([aria-disabled="true"]) {
-        transform: translateY(var(--af-press-shift));
-      }
-      .trail {
-        --af-icon-px: var(--af-icon-sm);
-      }
-      .label {
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .lead {
-        display: grid;
-        place-items: center;
-        width: var(--af-icon-size);
-      }
-
-      /* primary: the one main action of a surface. send is its alias for this release. */
-      :host(:is([variant="primary"], [variant="send"])) .btn {
-        background-color: var(--af-primary);
-        color: var(--af-text-on-primary);
-      }
-      :host(:is([variant="primary"], [variant="send"])) .btn:active:not([aria-disabled="true"]) {
-        background-color: var(--af-primary-pressed);
-      }
-      /* secondary (default): a bordered action beside the main one; hover and press change the border, never the fill */
-      :host(:not([variant])) .btn,
-      :host([variant="secondary"]) .btn {
-        background-color: var(--af-surface-raised);
-        border-color: var(--af-line-strong);
-      }
-      :host(:not([variant])) .btn:active:not([aria-disabled="true"]),
-      :host([variant="secondary"]) .btn:active:not([aria-disabled="true"]) {
-        border-color: var(--af-text);
-      }
-      /* quiet and destructive-quiet: text with no fill at rest; hover and press lay the state layer over the button's
-         own box (never an underline); a sheet footer on a phone gives quiet a line (af-sheet) */
-      :host(:is([variant="quiet"], [variant="destructive-quiet"], [variant="danger-quiet"])) .btn {
-        border-color: var(--af-button-quiet-line, transparent);
-      }
-      :host(:is([variant="quiet"], [variant="destructive-quiet"], [variant="danger-quiet"])) .label {
-        padding-block: var(--af-space-0);
-      }
-      :host(:is([variant="quiet"], [variant="destructive-quiet"], [variant="danger-quiet"])) .btn:active:not([aria-disabled="true"]) {
-        background-color: var(--af-layer-pressed);
-      }
-      :host(:is([variant="destructive-quiet"], [variant="danger-quiet"])) .btn {
-        color: var(--af-destructive-text);
-      }
-      /* link: a text action in the accent ink, no box and no padding, so its label starts exactly on the edge of the
-         text above it; the height of the line, a 44 px hit area on touch. Hover underlines the label (the one cue), press dims it; nothing is painted behind it, so it never reads as a chip. */
-      :host([variant="link"]) {
-        vertical-align: baseline;
-      }
-      :host([variant="link"]) .btn {
-        width: auto;
-        height: auto;
-        padding: 0;
-        border: 0;
-        border-radius: 0;
-        color: var(--af-link-color, var(--af-accent-text));
-        font: var(--af-type-ui);
-        text-decoration: underline var(--af-line-w) transparent;
-        text-underline-offset: var(--af-underline-offset);
-      }
-      :host([variant="link"]) .btn:active:not([aria-disabled="true"]) {
-        opacity: var(--af-press-opacity);
-        transform: none;
-      }
-      @media (pointer: coarse) {
-        :host([variant="link"]) .btn::after {
-          content: "";
-          position: absolute;
-          inset: 50% 0 auto;
-          height: max(100%, var(--af-target-min));
-          transform: translateY(-50%);
-        }
-      }
-      /* destructive: only the confirm button of an irreversible action; danger is its alias */
-      :host(:is([variant="destructive"], [variant="danger"])) .btn {
-        background-color: var(--af-destructive);
-        color: var(--af-text-on-destructive);
-      }
-      :host(:is([variant="destructive"], [variant="danger"])) .btn:active:not([aria-disabled="true"]) {
-        background-color: var(--af-destructive-pressed);
-      }
-      @media (hover: hover) {
-        :host(:is([variant="primary"], [variant="send"])) .btn:hover:not([aria-disabled="true"]):not(:active) {
-          background-color: var(--af-primary-hover);
-        }
-        :host(:is([variant="destructive"], [variant="danger"])) .btn:hover:not([aria-disabled="true"]):not(:active) {
-          background-color: var(--af-destructive-hover);
-        }
-        :host(:not([variant])) .btn:hover:not([aria-disabled="true"]),
-        :host([variant="secondary"]) .btn:hover:not([aria-disabled="true"]) {
-          border-color: var(--af-text);
-        }
-        :host(:is([variant="quiet"], [variant="destructive-quiet"], [variant="danger-quiet"])) .btn:hover:not([aria-disabled="true"]):not(:active) {
-          background-color: var(--af-layer-hover);
-        }
-        :host([variant="link"]) .btn:hover:not([aria-disabled="true"]) {
-          text-decoration-color: currentColor;
-        }
-      }
-
-      /* on-image: a labelled action on a picture (a hovered library tile): the dark scrim with the white ink of
-         af-icon-button tone="on-image" beside it; hover and press deepen the scrim, the one cue */
-      :host([variant="on-image"]) .btn {
-        background-color: var(--af-on-image-scrim);
-        color: var(--af-on-image);
-      }
-      :host([variant="on-image"]) .btn:active:not([aria-disabled="true"]) {
-        background-color: var(--af-on-image-scrim-hover);
-      }
-      @media (hover: hover) {
-        :host([variant="on-image"]) .btn:hover:not([aria-disabled="true"]):not(:active) {
-          background-color: var(--af-on-image-scrim-hover);
-        }
-      }
-
-      /* inverse: on the inverse ground of the selection bar, a toast or a tooltip. The ink is the inverse text, the
-         quiet and the destructive form take their inverse tints, the primary turns white on black. */
-      :host([inverse]) {
-        --af-focus: var(--af-text-on-inverse);
-        --af-focus-ring: none;
-      }
-      :host([inverse]) .btn {
-        color: var(--af-text-on-inverse);
-      }
-      :host([inverse][variant="quiet"]) .btn {
-        color: var(--af-inverse-quiet);
-      }
-      :host([inverse]:is([variant="destructive-quiet"], [variant="danger-quiet"])) .btn {
-        color: var(--af-inverse-danger);
-      }
-      :host([inverse]:is([variant="primary"], [variant="send"])) .btn {
-        background-color: var(--af-text-on-inverse);
-        color: var(--af-surface-inverse);
-        font: var(--af-type-ui-strong);
-      }
-      :host([inverse]:is([variant="primary"], [variant="send"])) .btn:active:not([aria-disabled="true"]) {
-        background-color: var(--af-inverse-go-pressed);
-      }
-      :host([inverse]:is([variant="quiet"], [variant="destructive-quiet"], [variant="danger-quiet"])) .btn:active:not([aria-disabled="true"]) {
-        background-color: var(--af-inverse-pressed);
-      }
-      @media (hover: hover) {
-        :host([inverse]:is([variant="primary"], [variant="send"])) .btn:hover:not([aria-disabled="true"]):not(:active) {
-          background-color: var(--af-inverse-go-hover);
-        }
-        :host([inverse]:is([variant="quiet"], [variant="destructive-quiet"], [variant="danger-quiet"])) .btn:hover:not([aria-disabled="true"]):not(:active) {
-          background-color: var(--af-inverse-hover);
-        }
-      }
-
-      /* pressed: a toggle with a visible label (Auto, Übersicht, Original). The selected fill wins over the hover and
-         the press of every variant, the inverse hover included: the doubled .btn raises the rank above those rules, and the
-         ink is set in every state because quiet changes it on press. */
-      :host([pressed]) .btn.btn[aria-pressed="true"] {
-        background-color: var(--af-selected);
-        border-color: transparent;
-        color: var(--af-text-on-selected);
-      }
-      :host([pressed]) .btn.btn[aria-pressed="true"] .label {
-        text-decoration-line: none;
-      }
-      @media (hover: hover) {
-        :host([pressed]) .btn.btn[aria-pressed="true"]:hover:not([aria-disabled="true"]) {
-          background-color: var(--af-selected-hover);
-        }
-      }
-      :host([pressed]) .btn.btn[aria-pressed="true"]:active:not([aria-disabled="true"]) {
-        background-color: var(--af-strong-pressed);
-        color: var(--af-text-on-selected);
-      }
-
-      /* Off: 42 % opacity, filled and destructive ones also grey (a red or orange fill at partial opacity
-         turns pink or peach and looks half active). Loading is not off: it keeps its fill and shows the spinner. */
-      :host([disabled]) .btn {
-        opacity: var(--af-disabled-opacity);
-        cursor: not-allowed;
-      }
-      :host([disabled]:is([variant="primary"], [variant="send"], [variant="destructive"], [variant="danger"], [variant="destructive-quiet"], [variant="danger-quiet"])) .btn {
-        filter: grayscale(1);
-      }
-      /* the resting and the busy label share one grid cell, so busy never changes the width */
-      .swap {
-        display: inline-grid;
-        min-width: 0;
-      }
-      .swap > * {
-        display: block;
-        grid-area: 1 / 1;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .swap > [hidden] {
-        visibility: hidden;
-      }
-      /* a trailing chevron turns when the trigger it belongs to is open (an af-menu sets aria-expanded on its trigger) */
-      .trail {
-        transition: transform var(--af-dur-fast) var(--af-ease-out);
-      }
-      :host([aria-expanded="true"]) .trail {
-        transform: rotate(180deg);
-      }
-      /* reduced motion: the transforms jump, colour and opacity still ease */
-      @media (prefers-reduced-motion: reduce) {
-        .trail {
-          transition: none;
-        }
-      }
-      .btn[aria-busy="true"] {
-        cursor: progress;
-      }
-    `,
-  ];
+  static override styles: CSSResult[] = [baseStyles, buttonStyles, busyLineStyles];
 
   @property({ reflect: true }) variant: ButtonVariant = "secondary";
   @property({ reflect: true }) size: "md" | "sm" = "md";
@@ -298,52 +55,127 @@ export class AfButton extends AfElement {
   /** The reason a disabled button is disabled; shown as its title (desktop tooltip). */
   @property({ attribute: "disabled-reason" }) disabledReason = "";
 
-  private onClick(e: MouseEvent): void {
-    if (this.disabled || this.loading) {
+  /** The button's own work; see `ButtonAction`. */
+  @property({ attribute: false }) action?: ButtonAction;
+  /** Known progress of the running work, 0 to 1; null while it is not known. */
+  @property({ type: Number }) progress: number | null = null;
+  @property({ attribute: "done-label" }) doneLabel = "";
+  @property({ attribute: "failed-label" }) failedLabel = "";
+
+  @state() protected working = false;
+  @state() private told: Told | null = null;
+  private toldTimer = 0;
+  /** Counts the runs of `action`: an answer that comes after the host let go and a new run began belongs to nobody. */
+  private runs = 0;
+  private readonly pending = new PendingController(this);
+
+  /** Off, or at work for the host or for itself. */
+  protected get blocked(): boolean {
+    return this.disabled || this.loading || this.working;
+  }
+
+  /** Lay a few words over the label for a moment. */
+  protected tell(told: Told | null, ms: number = DUR.told): void {
+    window.clearTimeout(this.toldTimer);
+    this.told = told;
+    if (told) this.toldTimer = window.setTimeout(() => (this.told = null), ms);
+  }
+
+  protected doneWord(): string {
+    return t("action.done");
+  }
+
+  protected async run(): Promise<void> {
+    if (!this.action || this.working) return;
+    this.tell(null);
+    this.working = true;
+    const run = ++this.runs;
+    let answer: unknown = false;
+    try {
+      answer = await this.action();
+    } catch (err) {
+      // the button tells that it failed, the console tells why
+      globalThis.reportError?.(err);
+    }
+    if (run !== this.runs) return;
+    this.working = false;
+    if (!this.isConnected) return;
+    if (answer === true) this.tell({ text: this.doneLabel || this.doneWord(), icon: "check", tone: "done" });
+    else if (answer === false) this.tell({ text: this.failedLabel || t("action.failed"), icon: "alert", tone: "error" });
+  }
+
+  protected onClick(e: MouseEvent): void {
+    // the second half of a double click, after quick work, would start it again
+    if (this.blocked || (this.told && e.detail > 1)) {
       e.preventDefault();
       e.stopImmediatePropagation();
+      return;
     }
+    if (this.action) void this.run();
   }
+
+  private readonly guard = (e: Event): void => this.onClick(e as MouseEvent);
 
   override connectedCallback(): void {
     super.connectedCallback();
     // Capture so a click on a disabled or loading button never reaches host listeners.
-    this.addEventListener("click", this.onClick as EventListener, true);
+    this.addEventListener("click", this.guard, true);
   }
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.removeEventListener("click", this.onClick as EventListener, true);
+    this.tell(null);
+    this.removeEventListener("click", this.guard, true);
   }
 
-  override render(): TemplateResult {
-    const inert = this.disabled || this.loading;
-    const lead = this.loading ? html`<af-spinner></af-spinner>` : this.icon ? html`<af-icon name=${this.icon}></af-icon>` : nothing;
-    const hasIcon = this.loading || !!this.icon;
-    // shortcut: a button without an icon grows by the spinner while busy, give it an icon when that jump matters
-    const label = this.loadingLabel
-      ? html`<span class="swap"
-          ><span ?hidden=${this.loading}><slot></slot></span><span ?hidden=${!this.loading}>${this.loadingLabel}</span></span
-        >`
-      : html`<slot></slot>`;
-    const content = html`${hasIcon ? html`<span class="lead">${lead}</span>` : nothing}<span class="label">${label}</span>${
-        this.trailingIcon ? html`<af-icon class="trail" name=${this.trailingIcon}></af-icon>` : nothing
-      }`;
-    const title = this.disabled && this.disabledReason ? this.disabledReason : nothing;
-    if (this.href && !inert) {
-      return html`<a class="btn" href=${this.href} title=${title}>${content}</a>`;
-    }
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    // the host drives `loading` beside the action and ended it: a dialog that opened again must not wait for old work
+    if (changed.get("loading") === true && !this.loading) this.working = false;
+    this.pending.sync(this.loading || this.working);
+  }
+
+  /** The label; the busy words share its grid cell, so the wider of the two sets the width from the start. */
+  protected renderLabel(busy: boolean): TemplateResult {
+    if (!this.loadingLabel) return html`<slot></slot>`;
+    return html`<span class="swap"
+      ><span class=${busy ? "off" : ""}><slot></slot></span><span class=${busy ? "" : "off"}>${this.loadingLabel}</span></span
+    >`;
+  }
+
+  /** A layer behind the content (the fill of a held button). */
+  protected renderUnder(): TemplateResult | typeof nothing {
+    return nothing;
+  }
+
+  private renderFace(busy: boolean): TemplateResult {
+    const told = this.told;
+    return html`${this.renderUnder()}<span class="face ${told ? "away" : ""}"
+        >${this.icon ? html`<span class="lead"><af-icon name=${this.icon}></af-icon></span>` : nothing}<span class="label">${this.renderLabel(busy)}</span>${
+          this.trailingIcon ? html`<af-icon class="trail" name=${this.trailingIcon}></af-icon>` : nothing
+        }</span
+      >${told ? html`<span class="told" aria-hidden="true">${told.icon ? html`<af-icon name=${told.icon}></af-icon>` : nothing}<span class="told-text">${told.text}</span></span>` : nothing}${busyLine(busy, this.progress)}`;
+  }
+
+  /** What the real button carries beside the shared attributes (the hold of a held button). */
+  protected renderButton(content: TemplateResult, title: string | typeof nothing): TemplateResult {
     return html`<button
       class="btn"
       type=${this.type}
-      ?disabled=${false}
-      aria-disabled=${inert ? "true" : "false"}
-      aria-busy=${this.loading ? "true" : "false"}
+      aria-disabled=${this.blocked ? "true" : "false"}
+      aria-busy=${this.loading || this.working ? "true" : "false"}
       aria-expanded=${this.expanded || nothing}
       aria-pressed=${this.toggle || this.pressed ? String(this.pressed) : nothing}
       title=${title}
     >
       ${content}
     </button>`;
+  }
+
+  override render(): TemplateResult {
+    const content = this.renderFace(this.pending.shown);
+    const title = this.disabled && this.disabledReason ? this.disabledReason : nothing;
+    if (this.href && !this.blocked) return html`<a class="btn" href=${this.href} title=${title}>${content}</a>`;
+    // the live region stands before there is something to say, or a screen reader misses the first words
+    return html`${this.renderButton(content, title)}${this.action || this.told ? html`<span class="sr-only" role="status">${this.told?.text ?? ""}</span>` : nothing}`;
   }
 }
 

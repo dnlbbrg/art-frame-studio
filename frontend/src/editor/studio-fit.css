@@ -1,0 +1,189 @@
+/* What has to stay whole where room runs out: names are shown in full or not at all, never cut through a letter. */
+
+/* medium: the format goes first, the help mark only where both fit; where not even the format fits, the mark alone */
+#app[data-size="medium"] .tb-m {
+  container: titlebar / inline-size;
+}
+@container titlebar (width < 160px) {
+  #app[data-size="medium"] .c-title af-help {
+    display: none;
+  }
+}
+@container titlebar (width < 120px) {
+  #app[data-size="medium"] .c-title .fmt {
+    display: none;
+  }
+  #app[data-size="medium"] .c-title af-help {
+    display: inline-block;
+  }
+}
+
+/* a crowded medium bar (600 to about 660 px): a mark that cannot stand whole (44 px behind its 4 px margin) leaves the bar, the more
+   menu carries its link then (engine.ts moreMenu reads this rule) */
+@container titlebar (width < 48px) {
+  #app[data-size="medium"] .c-title af-help {
+    display: none;
+  }
+}
+
+/* a short phone: the bar has no room for a 44 px help link beside the actions, its link moves into the more menu */
+#app[data-size="narrow"][data-short] .c-title af-help {
+  display: none;
+}
+
+/* tiny (a 320 px phone): the title has a line of its own across the whole bar, its format stands below it between the x
+   and the actions */
+#app[data-size="narrow"][data-tiny] .topbar {
+  padding-block-start: var(--af-space-1);
+}
+#app[data-size="narrow"][data-tiny] :is(.tb-m, .c-title) {
+  display: contents;
+}
+#app[data-size="narrow"][data-tiny] .c-title .title {
+  grid-area: 1 / 1 / 2 / -1;
+}
+#app[data-size="narrow"][data-tiny] .c-title .fmt {
+  grid-area: 2 / 2;
+  align-self: center;
+  white-space: normal;
+}
+#app[data-size="narrow"][data-tiny] :is(.tb-l, .tb-r) {
+  grid-row: 2;
+}
+#app[data-size="narrow"][data-tiny] .tb-l {
+  grid-column: 1;
+}
+#app[data-size="narrow"][data-tiny] .tb-r {
+  grid-column: 3;
+}
+/* the help link keeps its 44 px target: the middle of the bar clips what overflows, so it is as tall as the bar and the
+   mark has room on both sides; on a phone the mark stands on the middle of title and format, on the title line alone
+   the target would reach past the top of the screen */
+#app .tb-m {
+  align-self: stretch;
+}
+#app .c-title af-help {
+  margin-inline-end: var(--af-space-1);
+}
+#app:not([data-short]) .c-title af-help {
+  margin-inline-start: var(--af-space-1);
+}
+#app[data-size="narrow"]:not([data-short]) .c-title af-help {
+  grid-area: 1 / 2 / 3 / 3;
+}
+#app[data-size="narrow"]:not([data-short]) .c-title .fmt {
+  grid-area: 2 / 1;
+}
+
+/* a picture tile is never narrower than its name; the tiles with short names give up the room. The previews keep one
+   height whatever the width of their tile (2:1 at the full width, flatter on a short phone) */
+.tiles .tile {
+  --c-tile-ratio: auto;
+  min-width: max-content;
+}
+.tile .pv {
+  position: static;
+  height: calc((var(--af-space-16) + var(--af-space-10)) / 2);
+}
+#app[data-size="narrow"][data-short] .tile .pv {
+  height: calc((var(--af-space-16) + var(--af-space-2)) / 3);
+}
+
+/* a phone held sideways: the console stands beside the stage as a phone-wide column, the top bar spans both.
+   The stage is never narrower than the view plate (264), on a narrow panel the column gives up the room */
+#app[data-side] {
+  grid-template-columns: minmax(calc(4 * var(--af-space-16) + var(--af-space-2)), 1fr) minmax(0, calc(var(--af-popover-max) + var(--af-space-16)));
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#app[data-side] .topbar {
+  grid-column: 1 / -1;
+}
+#app[data-side] .console {
+  grid-area: 2 / 2;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 0;
+  border-inline-start: var(--af-border);
+}
+#app[data-side] {
+  container: side / inline-size;
+}
+/* under 640 px the column is narrower than a phone's console with its page edge: it gets a slimmer edge and a head
+   that starts with the value, like a tiny phone */
+@container side (width < 640px) {
+  #app[data-side] .console > * {
+    --c-pad: var(--af-space-2);
+  }
+  #app[data-side] .lv3 > .c-hl > .k,
+  #app[data-side] .lv3 > .c-hl > af-help {
+    display: none;
+  }
+  #app[data-side] .lv3:has(> .c-hl > .k) > .c-vl {
+    grid-column: 1 / 3;
+  }
+}
+/* the stage is narrow here (283 px on a 667 px phone): the view plate takes nearly all of it */
+#app[data-side] .view-corner {
+  padding-inline: var(--af-space-1);
+}
+#app[data-side].clean,
+#app[data-side].no-img {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* "Rahmen wählen" never leaves the screen: heading and foot stay, the frames between them scroll */
+.tpick {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - var(--af-space-4));
+}
+/* the side inset moves from the box to its parts: the scroller would clip the rows' focus ring at its own edge */
+.tpick,
+.tpick.sheet {
+  padding-inline: 0;
+}
+.tpick :is(.tp-h, .tp-foot) {
+  flex: none;
+  margin-inline: var(--af-space-1);
+}
+.tpick .tp-all {
+  padding-inline: var(--af-space-1);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block-end: var(--af-scroll-fade-h);
+}
+
+/* a low panel (on-screen keyboard, strong zoom): a menu's rows scroll inside it */
+.menu {
+  max-height: calc(100% - 2 * var(--af-space-2));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block-end: var(--af-scroll-fade-h);
+}
+/* more rows below a menu or the frame list (scroll-cue.ts): the last visible one sinks into the ground under a chevron */
+.more-cue {
+  display: none;
+}
+.more > .more-cue {
+  display: grid;
+  place-items: end center;
+  position: sticky;
+  bottom: 0;
+  height: var(--af-scroll-fade-h);
+  margin-top: calc(-1 * var(--af-scroll-fade-h));
+  background: linear-gradient(transparent, var(--af-surface-raised) 60%);
+  color: var(--af-text-2);
+  pointer-events: none;
+}
+.menu > .more-cue {
+  bottom: calc(-1 * var(--af-space-1));
+}
+
+/* short phone: the control is as tall as its row, at the full height it lay over the head and took the value's taps */
+#app[data-size="narrow"][data-short] .lv3 {
+  --c-ctl-h: var(--af-space-12);
+}
+#app[data-size="narrow"][data-short] .c-ctl .dial {
+  height: var(--af-space-12);
+}

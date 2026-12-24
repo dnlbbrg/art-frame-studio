@@ -1,13 +1,13 @@
 /**
  * What the backend sends of the rules, for the mock transport: the spans, next start and end of a rotation
  * (`wire_rotation.py`) and the answer of `rotation/preview_rules` (`rules_preview.py`). The dates come from the mirror
- * in mock-rules.ts, which does no zone work; the wall clock turns into instants here with the browser's zone.
- * shortcut: Home Assistant's zone is the browser's, so a lab run in another zone shows the spans in its own;
- * upgrade when a screenshot needs a fixed zone.
+ * in mock-rules.ts, which does no zone work; the wall clock turns into instants here, in the zone of the bootstrap.
  */
-import type { Outside, Rotation, RulePreview, RulesPreview, TimeRule, WallOccurrence } from "../api/contract";
+import type { Outside, Rotation, RotationDraft, RulePreview, RulesPreview, TimeRule, WallOccurrence } from "../api/contract";
 import { dayOf, firstOccurrence, inertExceptions, isoOf, type MirrorOccurrence, wallOccurrences, weekdayOf } from "./mock-rules";
 import { haToday } from "./store-rules";
+import { dayOfIso, homeInstant } from "../i18n";
+import { normalizeRotation } from "../views/frames/shows-logic";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -18,9 +18,8 @@ const HORIZON_DAYS = 800;
 const GRID_DAYS = 42;
 const RULE_MAX_DAYS = 7;
 
-/** The instant of a wall clock text "YYYY-MM-DDTHH:MM" in the browser's zone (the local constructor, no getters). */
-const instantOf = (wall: string): number =>
-  new Date(Number(wall.slice(0, 4)), Number(wall.slice(5, 7)) - 1, Number(wall.slice(8, 10)), Number(wall.slice(11, 13)), Number(wall.slice(14, 16))).getTime();
+/** The instant of a wall clock text "YYYY-MM-DDTHH:MM" on Home Assistant's clock. */
+const instantOf = (wall: string): number => homeInstant(dayOfIso(wall.slice(0, 10)), minutesOfClock(wall.slice(11))).getTime();
 
 interface Occurrence {
   rule: TimeRule;
@@ -51,6 +50,15 @@ export function wireRotation(rotation: Rotation, nowMs: number, timeZone?: strin
     ended: live && rotation.rules.length > 0 && upcoming.length === 0,
   };
 }
+
+/** A draft as it is stored, like the backend: what it leaves out of the rules keeps its stored value. */
+export const storedRotation = (draft: RotationDraft, id: string, stored?: Rotation): Rotation => ({
+  ...normalizeRotation(draft),
+  id,
+  rules: draft.rules ?? stored?.rules ?? [],
+  outside: draft.outside ?? stored?.outside ?? "hold",
+  conditions: draft.conditions ?? stored?.conditions ?? [],
+});
 
 const entry = (o: MirrorOccurrence, running: boolean): WallOccurrence => ({
   rule_id: o.rule_id,

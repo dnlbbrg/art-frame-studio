@@ -108,6 +108,8 @@ describe("frames wall", () => {
     expect(whenText("2026-12-10T18:00:00", NOW)).toBe("Heute um 18:00");
     expect(whenText("2026-12-11T07:00:00", NOW)).toBe("Morgen um 7:00");
     expect(whenText("2026-12-12T07:00:00", NOW)).toBe("Samstag um 7:00");
+    // the same weekday is two weeks off: only the date is clear
+    expect(whenText("2026-12-26T07:00:00", NOW)).toBe("26. Dezember um 7:00");
   });
 });
 

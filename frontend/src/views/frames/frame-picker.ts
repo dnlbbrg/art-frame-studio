@@ -6,14 +6,14 @@ import type { FrameEntry, ImageEntry } from "../../api/contract";
 import { ApiError } from "../../data/transport";
 import { frameLook, geometryOf, homeLongest } from "../../data/frame-specs";
 import { SizeController } from "../../data/layout";
-import { errorMessage, StoreController, type LibraryCache, type LibraryQuery, type Store } from "../../data/store";
-import { uploadErrorText } from "../../data/upload-errors";
+import { errorReason, StoreController, type LibraryCache, type LibraryQuery } from "../../data/store";
 import { t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { DUR } from "../../styles/motion";
 import { registerStrings } from "../mobile/m-common";
 import { fitTitles } from "../library/fit-title";
 import { pickerCaptionStyles } from "./picker-caption";
+import { pickerFootStyles } from "./frame-picker-foot-styles";
 import "../../components/af-button";
 import "../../components/af-empty";
 import "../../components/af-fields";
@@ -26,6 +26,8 @@ import "../../components/af-icon";
 import "../../components/af-sheet";
 import "../../components/af-skeleton";
 import "../../components/af-thumb";
+import { PictureWatch } from "./picture-watch";
+import { takeDrop, UploadLine } from "./upload-all";
 import "./strings";
 
 registerStrings({
@@ -45,27 +47,6 @@ registerStrings({
   "picker.drop": ["Oder Bilder hierher ziehen.", "Or drag pictures here."],
   "picker.dropNow": ["Loslassen zum Hochladen", "Release to upload"],
 });
-
-/** Images and HEIC photos; anything else dropped on the picker is left alone. */
-export function uploadable(files: readonly File[]): File[] {
-  return files.filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
-}
-
-/** The one upload loop (picker and library tray): sends the images, toasts the outcome, returns what arrived. */
-export async function uploadAll(store: Store, files: readonly File[], albumId: string | null): Promise<ImageEntry[]> {
-  const done: ImageEntry[] = [];
-  let failure = "";
-  for (const file of uploadable(files)) {
-    try {
-      done.push(await store.actions.upload(file, { albumId }));
-    } catch (err) {
-      failure = uploadErrorText(err);
-    }
-  }
-  if (done.length) store.toast(t("toast.uploaded", { n: done.length }), { tone: "green" });
-  if (failure) store.toast(t("toast.uploadFailed", { reason: failure }), { tone: "red" });
-  return done;
-}
 
 /** The frame hangs in portrait or landscape: its info says so, or its mounting (90 and 270 lie on the side). */
 export function orientationOf(entry: FrameEntry): "portrait" | "landscape" {
@@ -194,69 +175,8 @@ export class AfFramePicker extends AfElement {
       .gate {
         display: contents;
       }
-      /* ------------------------------------------------------------ footer */
-      .foot {
-        display: flex;
-        flex: 1;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: flex-end;
-        gap: var(--af-space-3);
-        min-width: 0;
-      }
-      .summary {
-        flex: 1 1 var(--af-toolbar-field-w);
-        margin: 0;
-        min-width: 0;
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-        text-wrap: pretty;
-      }
-      .summary.reason {
-        color: var(--af-danger-text);
-      }
-      /* ------------------------------------------------------------ narrow */
-      .nbody {
-        display: grid;
-        gap: var(--af-space-3);
-      }
-      .nbody .grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--af-space-4) var(--af-space-3);
-      }
-      .dock {
-        display: grid;
-        grid-template-columns: var(--af-thumb-lg) minmax(0, 1fr);
-        align-items: start;
-        gap: var(--af-space-2) var(--af-space-4);
-        width: 100%;
-      }
-      .dock af-frame {
-        --af-frame-w: calc(var(--af-frame-scale-dock) * var(--_w) / var(--_l));
-      }
-      .dock .opts {
-        display: grid;
-        gap: var(--af-space-2);
-        min-width: 0;
-      }
-      .dock .help {
-        max-width: none;
-      }
-      .nfoot {
-        display: grid;
-        gap: var(--af-space-3);
-        width: 100%;
-      }
-      /* the sheet footer's pattern: two equal columns, bordered Abbrechen and the action */
-      .nfoot .actions {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--af-space-3);
-      }
-      .nfoot .summary.reason {
-        flex: none;
-      }
     `,
+    pickerFootStyles,
     pickerCaptionStyles,
   ];
 
@@ -283,6 +203,15 @@ export class AfFramePicker extends AfElement {
   private tilesTimer = 0;
   private idle = 0;
   private lastKey = "";
+  private readonly watch = new PictureWatch();
+  private held?: ImageEntry;
+
+  /** The chosen picture. It stays in hand while the pages that listed it come and go (another search). */
+  private get chosen(): ImageEntry | undefined {
+    const found = this.selected ? this.store.value.image(this.selected) : undefined;
+    if (found) this.held = found;
+    return found ?? (this.held?.id === this.selected ? this.held : undefined);
+  }
 
   private get query(): LibraryQuery {
     return { view: "all", album: this.album === "all" ? null : this.album, query: this.search };
@@ -316,6 +245,12 @@ export class AfFramePicker extends AfElement {
       // the rest once the slide (DUR.slow, often a frame or two late) and the shell's reaction to it are done
       this.tilesTimer = window.setTimeout(() => (this.tiles = Number.POSITIVE_INFINITY), DUR.slow + 160);
     }
+    // a chosen picture that went elsewhere is no choice any more: nothing to show, nothing to send
+    const store = this.store.value;
+    if (store)
+      this.watch.check(store, this.selected, (id) => {
+        if (this.selected === id) this.selected = "";
+      });
   }
 
   protected override updated(): void {
@@ -351,18 +286,19 @@ export class AfFramePicker extends AfElement {
 
   private async send(): Promise<void> {
     const store = this.store.value;
-    if (!this.selected || this.sending) return;
+    const chosen = this.chosen;
+    if (!chosen || this.sending) return;
     this.sending = true;
     try {
       await store.actions.send({
-        image_ids: [this.selected],
+        image_ids: [chosen.id],
         targets: [this.deviceId],
         fit: this.fit,
         temporary_seconds: this.temp ? 3600 : null,
       });
       emit(this, "af-close");
     } catch (err) {
-      const reason = err instanceof ApiError && err.code === "budget_exhausted" ? t("term.budgetExhausted") : errorMessage(err);
+      const reason = err instanceof ApiError && err.code === "budget_exhausted" ? t("term.budgetExhausted") : errorReason(err);
       store.toast(t("frames.sendFailed", { reason }), { tone: "red" });
     } finally {
       this.sending = false;
@@ -380,7 +316,6 @@ export class AfFramePicker extends AfElement {
     this.requestUpdate();
   };
 
-  /** a search without a hit offers to clear the search, nothing else. */
   private clearSearch = (): void => {
     window.clearTimeout(this.searchTimer);
     this.search = "";
@@ -403,7 +338,7 @@ export class AfFramePicker extends AfElement {
   private renderGrid(frame: FrameEntry, ratio: string): TemplateResult {
     const store = this.store.value;
     const cache = store.library(this.query);
-    // The gate shows the skeleton only after 150 ms and then holds it for 300 ms: a quick answer goes straight to the tiles, whose pictures fade in over their colour.
+    // The gate shows the skeleton only after 300 ms and then holds it for 400 ms: a quick answer goes straight to the tiles, whose pictures fade in over their colour.
     const loading = !cache || (cache.loading && cache.images.length === 0);
     return html`<af-skeleton-gate class="gate" ?loading=${loading}>
       <div slot="skeleton" class="grid" style="--_ratio:${ratio}">${Array.from({ length: 12 }, () => html`<af-skeleton class="skeleton"></af-skeleton>`)}</div>
@@ -473,7 +408,7 @@ export class AfFramePicker extends AfElement {
     const budget = store.budgetExhausted();
     const all = store.library({ view: "all", album: null, query: "" })?.total;
     const options = [{ id: "all", label: t("frames.picker.all"), ...(all != null ? { count: all } : {}) }, ...store.state.albums.map((a) => ({ id: a.id, label: a.name, count: a.image_ids.length }))];
-    const chosen = store.library(this.query)?.images.find((i) => i.id === this.selected) ?? store.image(this.selected);
+    const chosen = this.chosen;
     const register = (variant: "inline" | "list"): TemplateResult =>
       html`<af-filter-register
         variant=${variant}
@@ -540,7 +475,7 @@ export class AfFramePicker extends AfElement {
         ?narrow=${block}
         .targets=${[{ id: frame.info.device_id, name, orientation }]}
         ?busy=${this.sending}
-        ?disabled=${!this.selected || budget}
+        ?disabled=${!chosen || budget}
         disabled-reason=${budget ? t("term.budgetExhausted") : t("frames.picker.pickFirst")}
         @af-send=${() => void this.send()}
       ></af-send-button>`;
@@ -554,14 +489,14 @@ export class AfFramePicker extends AfElement {
         <div class="nbody">${register("inline")}${search}${this.renderGrid(frame, ratio)}</div>
         <div class="nfoot" slot="footer">
           ${
-            this.selected
+            chosen
               ? html`<div class="dock">
                   ${preview}
                   <div class="opts">${fit}${help}${temp}</div>
                 </div>`
               : nothing
           }
-          ${budget || !this.selected ? summary : nothing}
+          ${budget || !chosen ? summary : nothing}
           <div class="actions">
             <af-button block @click=${() => emit(this, "af-close")}>${t("action.cancel")}</af-button>
             ${sendButton(true)}
@@ -571,8 +506,9 @@ export class AfFramePicker extends AfElement {
     }
     const medium = size === "medium";
     const cache = store.library(this.query);
-    const bare = !!cache && !cache.loading && !cache.error && cache.images.length === 0;
-    // no pictures at all: no album column and no search, only the statement and its upload
+    // a picture chosen before the search stays sendable, so its preview and options stay too
+    const bare = !chosen && !!cache && !cache.loading && !cache.error && cache.images.length === 0;
+    // no pictures at all: only the statement and its upload
     const none = bare && this.album === "all" && !this.search;
     return html`<af-dialog size="xl" ?open=${this.open} focus-title heading=${t("frames.picker.title")} sub=${sub} @af-close=${close}>
       <div class="layout ${medium ? "medium" : ""} ${bare ? "bare" : ""} ${none ? "none" : ""}">
@@ -627,17 +563,18 @@ export class AfPickerUpload extends AfElement {
   @property() text = "";
   /** Album the pictures go into; empty for the library without an album. */
   @property({ attribute: "album-id" }) albumId = "";
-  @state() private uploading = false;
+  /** The share of the running upload that is through, 0 to 1; null while none runs. */
+  @state() private uploaded: number | null = null;
   @state() private over = false;
   @query("input[type=file]") private input?: HTMLInputElement;
   private readonly store = new StoreController(this);
   private readonly size = new SizeController(this);
 
+  private readonly line = new UploadLine((share) => (this.uploaded = share));
+
   async upload(files: readonly File[]): Promise<void> {
-    if (!this.store.value.state.isAdmin || !uploadable(files).length || this.uploading) return;
-    this.uploading = true;
-    const done = await uploadAll(this.store.value, files, this.albumId || null);
-    this.uploading = false;
+    if (!this.store.value.state.isAdmin) return;
+    const done = await this.line.add(this.store.value, files, this.albumId || null);
     if (done.length) emit(this, "af-uploaded", done);
   }
 
@@ -658,13 +595,8 @@ export class AfPickerUpload extends AfElement {
 
   private onDrop = (e: DragEvent): void => {
     if (!this.files(e)) return;
-    e.preventDefault();
-    e.stopPropagation();
     this.over = false;
-    void this.upload([...(e.dataTransfer?.files ?? [])]);
-    // shortcut: the shell also tracks a file drag over the whole panel; an empty drop event (no files)
-    // ends that without a second upload. Upgrade to a shared drop owner once the shell offers one.
-    this.dispatchEvent(new Event("drop", { bubbles: true, composed: true }));
+    takeDrop(e, this, this.store.value, (files) => this.upload(files));
   };
 
   override render(): TemplateResult {
@@ -672,7 +604,9 @@ export class AfPickerUpload extends AfElement {
     if (!this.store.value.state.isAdmin) return html`<af-empty headline=${this.headline}></af-empty>`;
     return html`<div class="drop ${this.over ? "over" : ""}" @dragenter=${this.onOver} @dragover=${this.onOver} @dragleave=${this.onLeave} @drop=${this.onDrop}>
       <af-empty headline=${this.headline} text=${this.text}>
-        <af-button variant="primary" icon="upload" ?loading=${this.uploading} loading-label=${t("picker.uploading")} @click=${() => this.input?.click()}>${t("picker.empty.library.action")}</af-button>
+        <af-button variant="primary" icon="upload" ?loading=${this.uploaded !== null} .progress=${this.uploaded} loading-label=${t("picker.uploading")} @click=${() => this.input?.click()}
+          >${t("picker.empty.library.action")}</af-button
+        >
       </af-empty>
       ${this.size.value === "narrow" ? nothing : html`<p class="hint" aria-hidden="true">${this.over ? t("picker.dropNow") : t("picker.drop")}</p>`}
       <input

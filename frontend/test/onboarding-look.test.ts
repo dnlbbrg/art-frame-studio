@@ -46,7 +46,7 @@ describe("first run: chapters 3 and 4 read right", () => {
     expect(items.length).toBeGreaterThan(6);
     expect(cells % 6).toBe(0);
     const css = (el.constructor as unknown as { styles: { cssText: string }[] }).styles.map((x) => x.cssText).join("");
-    expect(css).toMatch(/\.upload-face \{[^}]*height: calc\(\(100cqi - var\(--_gap\)\) \/ 2\)/);
+    expect(css).toMatch(/\.upload-face \{[^}]*min-height: max\(var\(--af-thumb-lg\), \(100cqi - var\(--_gap\)\) \/ 2\)/);
   });
 
   it("tells about schedules, not images, when the schedule chapter is skipped", async () => {

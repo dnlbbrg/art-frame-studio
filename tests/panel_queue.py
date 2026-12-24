@@ -68,6 +68,9 @@ class FakeQueue:
         self.listeners.append(listener)
         return lambda: self.listeners.remove(listener)
 
+    def show_until(self) -> None:
+        return None
+
     def temporary(self) -> tuple[datetime, str] | None:
         return None
 

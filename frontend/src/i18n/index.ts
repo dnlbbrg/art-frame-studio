@@ -6,8 +6,10 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import de from "./de.json";
 import en from "./en.json";
 import { dateFormat, numberFormat as sharedNumberFormat, pluralRules } from "./intl";
+import { homeDay, untilMidnight } from "./zone";
 
-export { dateFormat, listFormat } from "./intl";
+export { dateFormat, listFormat, setTimeZone } from "./intl";
+export * from "./zone";
 
 export type Lang = "de" | "en";
 export type Params = Record<string, string | number>;
@@ -199,20 +201,23 @@ export function formatSeconds(seconds: number): string {
 }
 
 /** Clock time as Home Assistant's `time_format` says: 24 h for German and 12 h for English unless it is set. */
-export function formatClock(date: Date | string | number): string {
+export function formatClock(date: Date | string | number, timeZone?: string): string {
   const d = date instanceof Date ? date : new Date(date);
   // "9:19 AM" never breaks between the time and AM or PM
-  return dateFormat(clockLocale(), { hour: "numeric", minute: "2-digit", hour12: uses12HourClock() })
+  return dateFormat(clockLocale(), { hour: "numeric", minute: "2-digit", hour12: uses12HourClock(), ...(timeZone ? { timeZone } : {}) })
     .format(d)
     .replace(/[\s\u202f]+(?=[AaPp]\.?[Mm])/, UNIT_GAP);
+}
+
+/** A bare clock time from minutes since midnight ("7:00" for 420 and for 1860), written like `formatClock` and the same in every time zone. */
+export function formatMinutes(minutes: number): string {
+  return formatClock(minutes * 60_000, "UTC");
 }
 
 /** The start of something that may have lasted for days: "3:29" today, "Sonntag, 3:29" within the week, "12. Dezember" before that. `short` for a label one line high: "3:29", "So", "12.12.". */
 export function formatSince(date: Date | string | number, nowMs = Date.now(), short = false): string {
   const d = new Date(date);
-  const midnight = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
-  // rounded, a day with a clock change has 23 or 25 hours
-  const days = Math.round((midnight(nowMs) - midnight(d.getTime())) / 86_400_000);
+  const days = homeDay(nowMs) - homeDay(d);
   if (days <= 0) return formatClock(d);
   if (short) return dateFormat(dateLocale(), days < 7 ? { weekday: "short" } : { day: "numeric", month: "numeric" }).format(d);
   if (days < 7) return `${dateFormat(dateLocale(), { weekday: "long" }).format(d)}, ${formatClock(d)}`;
@@ -222,14 +227,14 @@ export function formatSince(date: Date | string | number, nowMs = Date.now(), sh
 /** A whole hour as an axis label: "06" on a 24 hour clock, "6 AM" on a 12 hour one. */
 export function formatHour(hour: number): string {
   if (!uses12HourClock()) return String(hour).padStart(2, "0");
-  return dateFormat(clockLocale(), { hour: "numeric", hour12: true })
-    .format(new Date(2000, 0, 1, hour))
+  return dateFormat(clockLocale(), { hour: "numeric", hour12: true, timeZone: "UTC" })
+    .format(hour * 3_600_000)
     .replace(/[\s\u202f]+(?=[AaPp]\.?[Mm])/, UNIT_GAP);
 }
 
-/** Hours and minutes until local midnight, spelled out ("9 Stunden und 28 Minuten"): when the request budget starts over. */
+/** Hours and minutes until Home Assistant's midnight, spelled out ("9 Stunden und 28 Minuten"): when the request budget starts over. */
 export function countdownText(now: Date = new Date()): string {
-  const left = 1440 - (now.getHours() * 60 + now.getMinutes());
+  const left = Math.ceil(untilMidnight(now) / 60_000);
   const hours = Math.floor(left / 60);
   const minutes = left % 60;
   const h = t("countdown.hours", { n: hours });

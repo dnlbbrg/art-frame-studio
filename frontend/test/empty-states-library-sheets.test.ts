@@ -219,7 +219,7 @@ describe("D: import sheet", () => {
     expect(action.getAttribute("variant")).toBe("primary");
     expect(action.getAttribute("href")).toBe("/media-browser");
     expect(action.getAttribute("trailing-icon")).toBe("external");
-    expect(action.textContent?.trim()).toBe("Medien in Home Assistant öffnen");
+    expect(action.textContent?.trim()).toBe("Medien öffnen");
   });
 
   it("D1: the empty import sheet fits its content, with no crumb label and no footer", async () => {

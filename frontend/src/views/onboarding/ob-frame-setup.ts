@@ -3,7 +3,7 @@ import { property, query, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import type { FrameEntry } from "../../api/contract";
 import { frameState } from "../../data/frame-state";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { formatPercent, t } from "../../i18n";
 import { AfElement, baseStyles } from "../../styles/base";
 import { animate, DUR, EASE } from "../../styles/motion";
@@ -220,7 +220,7 @@ export class AfObFrameSetup extends AfElement {
       this.savedTimer = window.setTimeout(() => (this.save = "idle"), SAVED_SHOWN_MS);
     } catch (err) {
       this.save = "error";
-      this.saveError = errorMessage(err);
+      this.saveError = errorReason(err);
     }
   }
 
@@ -292,6 +292,7 @@ export class AfObFrameSetup extends AfElement {
         ?disabled=${this.disabled}
         ?error=${this.save === "error"}
         @af-input=${(e: CustomEvent<string>) => this.onName(e.detail)}
+        @focusout=${() => !this.name.trim() && (this.name = info.name)}
       ></af-field>
       <div class="group">
         <span class="label">${t("ob.frames.hang")}</span>

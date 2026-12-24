@@ -145,8 +145,13 @@ export const wallViewStyles = css`
   .scale af-field {
     flex: none;
   }
+  /* a phone keeps the whole label: where it does not fit beside the stepper, the stepper goes on the next line */
   :host([size="narrow"]) .scale {
+    flex-wrap: wrap;
     padding: 0 var(--af-gutter) var(--af-space-3);
+  }
+  :host([size="narrow"]) .scale-label {
+    white-space: normal;
   }
   /* edit mode: the tabs keep their own width and the edit row takes the rest */
   .bar.editing .places {
@@ -234,12 +239,12 @@ export const wallViewStyles = css`
     height: auto;
     --stage-radius: 0;
   }
-  /* the wall photo notice: the photo above, the notice under it */
-  .stage-area:has(> .photo-note) {
+  /* the wall photo notice: the photo above, the notice under it (the medium band above it, see below) */
+  .stage-area:has(> .photo-note, > .stage-hint.band) {
     display: flex;
     flex-direction: column;
   }
-  .stage-area:has(> .photo-note) > .swap {
+  .stage-area:has(> .photo-note, > .stage-hint.band) > .swap {
     flex: 1 1 0;
   }
   /* narrow: the stage is as tall as its photo (height auto), so it takes no share of the column */
@@ -299,6 +304,33 @@ export const wallViewStyles = css`
     align-content: center;
     justify-content: center;
     text-align: center;
+  }
+  /* medium: the hint and the wall width share the band. It stands in the column and grows with its lines; where the hint
+     would get less than seven 48px steps beside the control, the control goes under it */
+  .stage-area:has(> .stage-hint.band) {
+    padding-top: 0;
+  }
+  .stage-hint.band {
+    position: static;
+    flex: none;
+    height: auto;
+    min-height: var(--af-space-12);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--af-space-1) var(--af-space-4);
+    padding-block: var(--af-space-1);
+  }
+  .band > * {
+    min-width: 0;
+  }
+  .band > .hint {
+    flex: 1 1 calc(7 * var(--af-space-12));
+    justify-content: center;
+  }
+  .band > .scale {
+    flex: none;
   }
   /* narrow: a short line just above the edit bar */
   :host([size="narrow"]) .hint {

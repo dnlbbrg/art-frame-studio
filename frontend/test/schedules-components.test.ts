@@ -355,11 +355,11 @@ describe("schedules view", () => {
     host.remove();
   });
 
-  it("with a used-up budget promises no time: active rows pause until 0:00", async () => {
+  it("with a used-up budget promises no time: active rows pause until midnight", async () => {
     const { view, host } = await schedules("budget100");
     const runs = qa<HTMLElement>(view, ".row > .run").map((r) => r.textContent!.trim());
-    expect(runs).toContain("Pausiert bis 0:00");
-    for (const run of runs) expect(run).toMatch(/^(Pausiert bis 0:00|Pausiert)$/);
+    expect(runs).toContain("Pausiert bis Mitternacht");
+    for (const run of runs) expect(run).toMatch(/^(Pausiert bis Mitternacht|Pausiert)$/);
     expect(qa(view, ".run-inline.spent").length).toBeGreaterThan(0);
     host.remove();
   });
@@ -514,7 +514,7 @@ describe("settings view layout", () => {
     expect(q(spent.view, ".countdown")).toBeNull();
     const line = q(spent.view, "af-empty[tier='section']")!.getAttribute("headline")!;
     expect(line).toMatch(
-      /^Das Abrufbudget ist aufgebraucht\. Bildwechsel und Senden pausieren bis 0:00, also noch (\d+\u00a0Stunden?( und \d+\u00a0Minuten?)?|\d+\u00a0Minuten?|weniger als einer Minute)\.$/,
+      /^Das Abrufbudget ist aufgebraucht\. Bildwechsel und Senden pausieren bis Mitternacht, also noch (\d+\u00a0Stunden?( und \d+\u00a0Minuten?)?|\d+\u00a0Minuten?|weniger als einer Minute)\.$/,
     );
     expect(text(spent.view)).not.toContain("Senden geht ab");
     spent.host.remove();
@@ -669,8 +669,8 @@ describe("schedule editor footer on a phone (DIALOGS-FOOTER)", () => {
       .join(" ")
       .replace(/\s+/g, " ");
     const phone = css.slice(css.indexOf("@media (width < 600px) { .actions"));
-    expect(phone).toContain(".actions { flex-wrap: wrap; gap: var(--af-space-3); }");
-    expect(phone).toContain(".actions .err { flex: 1 1 100%; }");
+    expect(phone).toContain(".actions { gap: var(--af-space-3); }");
+    for (const rule of [".actions { display: flex; flex-wrap: wrap;", ".actions .err { flex: 1 1 100%;"]) expect(css).toContain(rule);
     expect(phone).toContain(".actions af-button { flex: 1 1 calc((100% - var(--af-space-3)) / 2); min-width: fit-content; }");
   });
 });

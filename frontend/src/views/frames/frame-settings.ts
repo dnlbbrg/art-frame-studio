@@ -3,7 +3,7 @@ import { property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
 import { customElement } from "../../define";
 import type { ConditionCandidate } from "../../api/contract";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { formatPercent, t } from "../../i18n";
 import { orientationFor } from "../../data/delivery";
 import { AfElement, baseStyles, emit } from "../../styles/base";
@@ -73,7 +73,14 @@ export class AfFrameSettings extends AfElement {
         font: var(--af-type-meta);
         color: var(--af-text-3);
       }
+      /* the last line of a scrolling form: it sticks to the sheet's lower edge, so a save is seen where it was made */
       .status {
+        position: sticky;
+        bottom: calc(-1 * var(--af-sheet-inset));
+        margin-bottom: calc(-1 * var(--af-sheet-inset));
+        padding: var(--af-space-2) 0 var(--af-sheet-inset);
+        z-index: var(--af-z-sticky);
+        pointer-events: none;
         display: inline-flex;
         align-items: center;
         gap: var(--af-space-2);
@@ -87,6 +94,7 @@ export class AfFrameSettings extends AfElement {
           transform var(--af-dur-fast) var(--af-ease-out);
       }
       .status.on {
+        background: var(--af-surface-raised);
         opacity: 1;
         transform: none;
       }
@@ -116,6 +124,8 @@ export class AfFrameSettings extends AfElement {
   private pending: Record<string, string | number | boolean | null> = {};
   /** The frame the pending patch was typed for: a switch to another frame still sends it there. */
   private pendingFor = "";
+  /** How often each field was queued: the answer to an earlier save leaves a later one of the same field alone. */
+  private queued: Record<string, number> = {};
   /** The persons Home Assistant offers, null until known (or when it could not say). */
   @state() private persons: ConditionCandidate[] | null = null;
   /** The pause switch: the value being saved (null while idle) and the failure of the last save. */
@@ -156,6 +166,7 @@ export class AfFrameSettings extends AfElement {
 
   private queue(patch: Record<string, string | number | boolean | null>, delay: number): void {
     this.pending = { ...this.pending, ...patch };
+    for (const key of Object.keys(patch)) this.queued[key] = (this.queued[key] ?? 0) + 1;
     this.pendingFor = this.deviceId;
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => void this.flush(), delay);
@@ -165,6 +176,15 @@ export class AfFrameSettings extends AfElement {
   private choose(patch: Record<string, string | number | boolean | null>): void {
     this.wanted = { ...this.wanted, ...patch };
     this.queue(patch, 0);
+  }
+
+  /** "Upside down" flips what the sheet shows: a second tap before the save answered takes the first one back. */
+  private turnOver(stored: number): void {
+    const shown = Number(this.wanted.mounting ?? stored);
+    const flippedShown = shown === 90 || shown === 180;
+    const landscape = (this.wanted.orientation ?? orientationFor(shown)) === "landscape";
+    const upright = landscape ? 270 : 0;
+    this.choose({ mounting: flippedShown ? upright : flipped(upright) });
   }
 
   /** An emptied field sends nothing: drop the earlier keystroke, and the timer when nothing else waits. */
@@ -181,12 +201,14 @@ export class AfFrameSettings extends AfElement {
     const id = this.pendingFor;
     this.pending = {};
     if (!Object.keys(patch).length) return;
+    const sent = { ...this.queued };
+    const latest = (key: string): boolean => key in patch && this.queued[key] === sent[key];
     const store = this.store.value;
     let failure = "";
     try {
       await store.actions.updateFrame(id, patch);
     } catch (err) {
-      failure = t("frames.settings.failed", { reason: errorMessage(err) });
+      failure = t("frames.settings.failed", { reason: errorReason(err) });
     }
     // the sheet already shows another frame or is gone: a refusal still reaches the user, a success needs no word
     if (id !== this.deviceId || !this.isConnected) {
@@ -194,7 +216,13 @@ export class AfFrameSettings extends AfElement {
       return;
     }
     const next = { ...this.wanted };
-    for (const key of Object.keys(patch)) delete next[key];
+    // a refused white border puts the slider and the preview back, unless it was dragged on meanwhile
+    if (failure && latest("mat_percent")) {
+      this.mat = store.frame(id)?.info.mat_percent ?? 0;
+      emit(this, "af-preview", null);
+    }
+    // a later choice of the same control is still on its way: it stays shown
+    for (const key of Object.keys(patch)) if (latest(key)) delete next[key];
     this.wanted = next;
     this.status = failure ? "error" : "saved";
     this.message = failure || t("frames.settings.saved");
@@ -220,7 +248,7 @@ export class AfFrameSettings extends AfElement {
     try {
       await store.actions.setNobodyHome({ device_ids: on ? [...others, id] : others });
     } catch (err) {
-      failure = t("frames.settings.failed", { reason: errorMessage(err) });
+      failure = t("frames.settings.failed", { reason: errorReason(err) });
     }
     if (id === this.deviceId) this.nobody = { wanted: null, failure };
     else if (failure) store.toast(failure, { tone: "red" });
@@ -304,6 +332,7 @@ export class AfFrameSettings extends AfElement {
           label=${t("frames.settings.name")}
           placeholder=${info.name}
           helper=${t("frames.settings.nameHelper")}
+          maxlength="64"
           .value=${this.name}
           @af-input=${(e: CustomEvent<string>) => {
             this.name = e.detail;
@@ -326,7 +355,7 @@ export class AfFrameSettings extends AfElement {
           <af-switch
             label=${t("frames.settings.flipped")}
             .checked=${live(this.wanted.mounting === undefined ? info.mounting === 90 || info.mounting === 180 : this.wanted.mounting === 90 || this.wanted.mounting === 180)}
-            @af-change=${() => this.choose({ mounting: flipped(info.mounting) })}
+            @af-change=${() => this.turnOver(info.mounting)}
           ></af-switch>
           <span class="helper">${t("frames.settings.flippedHelper")} <af-help topic="help.frame.upsideDown" about=${t("frames.settings.flipped")}></af-help></span>
         </div>

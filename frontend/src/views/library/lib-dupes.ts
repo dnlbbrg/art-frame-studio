@@ -1,9 +1,10 @@
 import { css, html, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
 import { customElement } from "../../define";
 import type { ImageEntry } from "../../api/contract";
 import { SizeController } from "../../data/layout";
-import { StoreController } from "../../data/store";
+import { StoreController, errorReason } from "../../data/store";
 import { t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import "../../components/af-button";
@@ -38,9 +39,11 @@ export const dupeStyles = css`
     flex-wrap: wrap;
     gap: var(--af-space-3);
   }
+  /* a title without a space breaks inside its own column instead of printing over the next one */
   .version {
     width: var(--dupe-tile);
     min-width: 0;
+    overflow-wrap: anywhere;
   }
   .group.narrow .versions {
     display: grid;
@@ -120,10 +123,10 @@ export class LibCompareLayer extends AfElement {
   }
 
   private failed(err: unknown): void {
-    this.store.value.toast(t("tidy.error.call", { reason: err instanceof Error ? err.message : String(err) }), { tone: "red" });
+    this.store.value.toast(t("tidy.error.call", { reason: errorReason(err) }), { tone: "red" });
   }
 
-  private async merge(pair: NearPair): Promise<void> {
+  private async merge(pair: NearPair): Promise<boolean | void> {
     const store = this.store.value;
     const [keeper, other] = keeperFirst(pair.image, pair.near);
     this.busy = pair.image.id;
@@ -141,6 +144,7 @@ export class LibCompareLayer extends AfElement {
       store.toast(t("tidy.compare.merged", { title }), { action: { label: t("tidy.compare.undo"), run: undo } });
     } catch (err) {
       this.failed(err);
+      return false;
     } finally {
       this.busy = "";
     }
@@ -162,15 +166,19 @@ export class LibCompareLayer extends AfElement {
     const narrow = this.size.value === "narrow";
     return html`<af-sheet heading=${t("tidy.compare.title")} focus-title detent=${narrow ? "full" : ""} ?open=${this.open} @af-close=${() => emit(this, "lib-close")}>
       <p class="lead">${t("tidy.compare.lead")}</p>
-      ${this.pairs.map((pair) => {
-        const [keeper, other] = keeperFirst(pair.image, pair.near);
-        const wait = this.busy === pair.image.id;
-        const actions = html`<af-button size="sm" variant="primary" data-action="merge" ?loading=${wait} ?disabled=${!!this.busy && !wait} @click=${() => void this.merge(pair)}
-            >${t("tidy.compare.merge")}</af-button
-          >
-          <af-button size="sm" variant="quiet" data-action="keep-both" ?disabled=${!!this.busy} @click=${() => void this.keepBoth(pair)}>${t("tidy.compare.keepBoth")}</af-button>`;
-        return html`${renderDupeGroup({ keeper, others: [other] }, { narrow, actions })}`;
-      })}
+      ${repeat(
+        this.pairs,
+        (p) => `${p.image.id} ${p.near.id}`,
+        (pair) => {
+          const [keeper, other] = keeperFirst(pair.image, pair.near);
+          const wait = this.busy === pair.image.id;
+          const actions = html`<af-button size="sm" variant="primary" data-action="merge" ?loading=${wait} ?disabled=${!!this.busy && !wait} .action=${() => this.merge(pair)}
+              >${t("tidy.compare.merge")}</af-button
+            >
+            <af-button size="sm" variant="quiet" data-action="keep-both" ?disabled=${!!this.busy} @click=${() => void this.keepBoth(pair)}>${t("tidy.compare.keepBoth")}</af-button>`;
+          return html`${renderDupeGroup({ keeper, others: [other] }, { narrow, actions })}`;
+        },
+      )}
     </af-sheet>`;
   }
 }

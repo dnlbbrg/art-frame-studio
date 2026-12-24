@@ -1,9 +1,11 @@
 import { css } from "lit";
 import { baseStyles } from "../../styles/base";
+import { footStyles } from "./sleep-foot";
 
 /** Styles split out of sleep-editor.ts to keep the component file small. */
 export const sleepEditorStyles = [
   baseStyles,
+  footStyles,
   css`
     .form {
       display: flex;
@@ -85,11 +87,6 @@ export const sleepEditorStyles = [
     }
     .delete {
       align-self: flex-start;
-    }
-    .error {
-      margin: 0;
-      font: var(--af-type-meta);
-      color: var(--af-accent-text);
     }
   `,
 ];

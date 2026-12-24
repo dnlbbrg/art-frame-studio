@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { setLanguage } from "../src/i18n";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { setLanguage, setTimeZone } from "../src/i18n";
 import type { FrameEntry, Place, SleepHold, SleepPlan } from "../src/api/contract";
 import { addableFrames, movedIds, nameTaken, resolvePlaceId, restsUntil, sortedPlaces } from "../src/views/wall/model";
 
@@ -162,5 +162,20 @@ describe("restsUntil", () => {
       const on = new Date(2026, 0, 8);
       expect(rest([hold({}), hold({ id: "a", source: "away", until: on.toISOString() })])).toEqual({ until: null, hold: "date", on, away: true });
     });
+  });
+});
+
+describe("restsUntil by Home Assistant's clock", () => {
+  beforeAll(() => setTimeZone("Pacific/Auckland"));
+  afterAll(() => setTimeZone(undefined));
+
+  it("reads the plan window and a hold's day there, not in the browser's zone", () => {
+    const placed = [place("a", 0, ["F1"])];
+    const night: SleepPlan = { id: "p", name: null, origin_rotation_id: null, target_type: "place", target_id: "a", windows: [{ days: [0], start: "22:00", end: "23:00" }], enabled: true };
+    // Monday 5 January 2026, 22:30 in Auckland (09:30 UTC)
+    const now = Date.UTC(2026, 0, 5, 9, 30);
+    expect(restsUntil("F1", placed, [night], now)).toEqual({ until: "23:00" });
+    const hold: SleepHold = { id: "h", source: "service", target_type: "frame", target_id: "F1", until: new Date(Date.UTC(2026, 0, 5, 10, 45)).toISOString(), created_at: new Date(now).toISOString() };
+    expect(restsUntil("F1", placed, [], now, [hold])).toEqual({ until: "23:45", hold: "time" });
   });
 });

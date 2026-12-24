@@ -1,4 +1,4 @@
-import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { html, noChange, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, query, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import { keyed } from "lit/directives/keyed.js";
@@ -6,6 +6,7 @@ import type { Album, FrameEntry, ImageEntry } from "../../api/contract";
 import { ActivityController } from "../../data/activity";
 import { dateFormat, dateLocale, formatNumber, t } from "../../i18n";
 import { AfElement, baseStyles, emit, linkStyles } from "../../styles/base";
+import { deepActiveElement, focusButton, focusQuietly, showsFocusRing } from "../../styles/focus";
 import "../../components/af-button";
 import "../../components/af-empty";
 import "../../components/af-fields";
@@ -20,9 +21,15 @@ import { renderFit } from "./viewer-fit";
 import { creditLine } from "./lib-credit";
 import { trashable } from "./copies";
 import { sendAction, trashDaysLeft } from "./logic";
+import { viewerStyles } from "./lib-viewer-styles";
+import "./note-strings";
 import "../../components/af-icon";
 
 const SWIPE = 56;
+
+/** The longest title the backend takes (TITLE_MAX in const.py; a test keeps both equal). The count shows from TITLE_NOTICE short of it. */
+const TITLE_MAX = 120;
+const TITLE_NOTICE = 20;
 
 /**
  * Image viewer: the picture contained on the page ground with step buttons, an info
@@ -32,349 +39,7 @@ const SWIPE = 56;
  */
 @customElement("lib-viewer")
 export class LibViewer extends AfElement {
-  static override styles = [
-    baseStyles,
-    linkStyles,
-    cropStyles,
-    css`
-      :host {
-        position: absolute;
-        inset: 0;
-        z-index: var(--af-z-sheet);
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) var(--af-side-sheet);
-        background: var(--af-surface-ground);
-        animation: viewer-in var(--af-dur-base) var(--af-ease-out) both;
-      }
-      /* Narrow: a full screen layer (the library places it over the shell toolbar and the dock). */
-      :host([narrow]) {
-        display: flex;
-        flex-direction: column;
-        grid-template-columns: none;
-        overflow: hidden;
-        --bar-h: calc(var(--af-bottom-nav-h) + var(--af-safe-bottom));
-        --peek: var(--af-target-min);
-      }
-      @keyframes viewer-in {
-        from {
-          opacity: 0;
-          transform: scale(var(--af-press-scale));
-        }
-      }
-      .stage {
-        position: relative;
-        display: grid;
-        place-items: center;
-        min-width: 0;
-        min-height: 0;
-        padding: var(--af-toolbar-h) var(--af-space-8) var(--af-space-8);
-        overflow: hidden;
-        touch-action: none;
-        container-type: size;
-      }
-      :host([narrow]) .stage {
-        flex: 1;
-        padding: var(--af-space-3);
-        padding-top: calc(var(--af-toolbar-h) + var(--af-space-3));
-        padding-bottom: calc(var(--bar-h) + var(--peek) + var(--af-space-3));
-      }
-      .photo {
-        position: relative;
-        display: block;
-        /* As large as the stage allows at the picture's own proportion, small sources included. */
-        width: min(100cqw, calc(100cqh * var(--ar, 1)));
-        height: auto;
-        object-fit: contain;
-        box-shadow: var(--af-shadow-float);
-        transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--zoom, 1));
-        transition: transform var(--af-dur-base) var(--af-ease-out);
-        -webkit-user-drag: none;
-      }
-      /* a picture in the trash: the statement's object, dimmed through the stale token, no shadow, no panel */
-      .photo.trashed {
-        width: calc(var(--af-thumb-lg) * 3);
-        max-width: 100%;
-        box-shadow: none;
-        opacity: var(--af-dim-stale);
-        transition: none;
-      }
-      af-empty.trashed {
-        grid-column: 1;
-        grid-row: 1;
-        width: 100%;
-      }
-      .photo.dragging {
-        transition: none;
-      }
-      .photo.in-next {
-        animation: slide-next var(--af-dur-slow) var(--af-ease-out) both;
-      }
-      .photo.in-prev {
-        animation: slide-prev var(--af-dur-slow) var(--af-ease-out) both;
-      }
-      @keyframes slide-next {
-        from {
-          opacity: 0;
-          transform: translateX(var(--af-shift-push));
-        }
-      }
-      @keyframes slide-prev {
-        from {
-          opacity: 0;
-          transform: translateX(calc(-1 * var(--af-shift-push)));
-        }
-      }
-      .holder {
-        position: relative;
-        display: grid;
-        place-items: center;
-        width: 100%;
-        height: 100%;
-        background-size: contain;
-      }
-      .holder .ground {
-        position: absolute;
-        inset: 50% auto auto 50%;
-        width: var(--af-frame-mini);
-        height: calc(var(--af-frame-mini) * 4 / 3);
-        translate: -50% -50%;
-        border-radius: var(--af-radius-xs);
-        background: var(--ground, var(--af-surface-sunken));
-        opacity: var(--af-dim-stale);
-      }
-      /* one toolbar high header row: close, then where we are in the list */
-      .head {
-        position: absolute;
-        inset: 0 0 auto 0;
-        z-index: var(--af-z-local-2);
-        display: flex;
-        align-items: center;
-        gap: var(--af-space-2);
-        height: var(--af-toolbar-h);
-        padding: 0 var(--af-space-3);
-        pointer-events: none;
-      }
-      .head > * {
-        pointer-events: auto;
-      }
-      .head .name {
-        display: none;
-      }
-      :host([narrow]) .head {
-        padding: 0 var(--af-space-4) 0 var(--af-space-1);
-        background: var(--af-surface-ground);
-        border-bottom: var(--af-border);
-      }
-      :host([narrow]) .head .name {
-        display: block;
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        font: var(--af-type-subhead);
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .step {
-        position: absolute;
-        top: 50%;
-        z-index: var(--af-z-local-2);
-        translate: 0 -50%;
-      }
-      .step.prev {
-        left: var(--af-space-3);
-      }
-      .step.next {
-        right: var(--af-space-3);
-      }
-      .step[hidden] {
-        display: none;
-      }
-      .counter {
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-        font-variant-numeric: tabular-nums;
-      }
-      aside {
-        display: flex;
-        flex-direction: column;
-        gap: var(--af-space-5);
-        min-height: 0;
-        padding: var(--af-space-6);
-        overflow: auto;
-        background: var(--af-surface-raised);
-        border-left: var(--af-border);
-      }
-      :host([narrow]) aside {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: var(--af-z-local-3);
-        max-height: 78%;
-        padding: 0 var(--af-space-4) var(--af-space-4);
-        border: 0;
-        border-radius: var(--af-radius-lg) var(--af-radius-lg) 0 0;
-        box-shadow: var(--af-shadow-overlay);
-        bottom: var(--bar-h);
-        /* closed, only the grabber shows above the action bar */
-        transform: translateY(calc(100% - var(--peek)));
-        transition: transform var(--af-dur-slow) var(--af-ease-out);
-      }
-      :host([narrow]) aside.open {
-        transform: none;
-      }
-      /* closed, the content behind the action bar is neither seen nor reached by Tab */
-      :host([narrow]) aside:not(.open) > :not(.grabber) {
-        visibility: hidden;
-        transition: visibility 0s var(--af-ease-linear) var(--af-dur-slow);
-      }
-      .grabber {
-        display: none;
-      }
-      :host([narrow]) .grabber {
-        display: flex;
-        flex: none;
-        flex-direction: column;
-        align-items: center;
-        width: 100%;
-        height: var(--peek);
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-        text-align: center;
-        cursor: pointer;
-      }
-      /* the handle takes what the label leaves of the peek: at its own hit height it pushed the label under the bar */
-      .grabber af-resize-handle {
-        flex: 1 1 0;
-        min-height: 0;
-      }
-      .grabber span {
-        display: block;
-      }
-      /* the title is renamed where it stands: the shared in-place field in the picture font. It hangs by its padding
-         and border, so it sits on the column edge at rest, on hover and while typing */
-      af-field.title {
-        font: var(--af-type-picture-lg);
-      }
-      .meta {
-        margin-top: var(--af-space-1);
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-      }
-      /* a sub-heading of the info column, its content at the sub-heading gap */
-      h3 {
-        margin: 0 0 var(--af-info-sub-gap);
-        color: var(--af-text);
-        font: var(--af-type-sub);
-      }
-      .albums {
-        display: grid;
-        gap: 0;
-      }
-      .album-row {
-        display: flex;
-        align-items: center;
-        gap: var(--af-space-2);
-        min-height: var(--af-control-h);
-        border-bottom: var(--af-border);
-        font: var(--af-type-ui);
-      }
-      .album-row a {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        text-decoration: none;
-      }
-      @media (hover: hover) {
-        .album-row a:hover {
-          text-decoration: underline;
-        }
-      }
-      /* the previews line up at the top, captions of any length hang below */
-      .crops {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--af-space-4);
-      }
-      .crops figure {
-        margin: 0;
-      }
-      .crops figcaption {
-        margin-top: var(--af-space-1);
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-      }
-      .crops figcaption .word {
-        display: block;
-        color: var(--af-text);
-      }
-      .crops + af-button {
-        margin-top: var(--af-space-2);
-      }
-      .crops .p {
-        width: var(--af-thumb-lg);
-      }
-      .crops .l {
-        width: var(--af-frame-mini);
-      }
-      .actions {
-        display: grid;
-        gap: var(--af-space-2);
-        margin-top: auto;
-      }
-      .actions .row {
-        display: flex;
-        gap: var(--af-space-2);
-      }
-      .actions .row af-button {
-        flex: 1;
-      }
-      /* the body step under a sub-heading: regular, so the sub-heading reads above it */
-      .on,
-      .album-row a {
-        font: var(--af-type-ui);
-        font-weight: var(--af-weight-regular);
-      }
-      .bar {
-        display: none;
-      }
-      :host([narrow]) .bar {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: var(--af-z-local-4);
-        display: flex;
-        gap: var(--af-space-2);
-        align-items: center;
-        height: calc(var(--af-bottom-nav-h) + var(--af-safe-bottom));
-        padding: 0 var(--af-space-3) var(--af-safe-bottom);
-        background: var(--af-surface-ground);
-        border-top: var(--af-border);
-      }
-      :host([narrow]) .bar > af-button,
-      :host([narrow]) .bar > af-menu {
-        flex: 1;
-      }
-      /* the bar carries edit and more on narrow */
-      :host([narrow]) aside .actions {
-        display: none;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        :host,
-        .photo.in-next,
-        .photo.in-prev {
-          animation: none;
-        }
-        .photo,
-        :host([narrow]) aside {
-          transition: none;
-        }
-      }
-    `,
-  ];
+  static override styles = [baseStyles, linkStyles, cropStyles, viewerStyles];
 
   @property({ attribute: false }) image?: ImageEntry;
   @property({ attribute: false }) neighbours: { prev: ImageEntry | null; next: ImageEntry | null; index: number; total: number } = { prev: null, next: null, index: 0, total: 0 };
@@ -395,10 +60,16 @@ export class LibViewer extends AfElement {
   @state() private zoom = 1;
   @state() private pan = { x: 0, y: 0 };
   @state() private gesture = false;
+  /** How long the title in the field is, once it was typed in. */
+  @state() private typed: number | null = null;
   @query("af-field.title") private titleInput?: AfField;
   @query(".stage") private stage?: HTMLElement;
   private pointers = new Map<number, { x: number; y: number }>();
   private start = { x: 0, y: 0, dist: 0, zoom: 1, pan: { x: 0, y: 0 } };
+  /** A second finger touched: the gesture only zooms and pans, the last finger to lift is no swipe. */
+  private multi = false;
+  /** The title the field held when the person began: leaving it that way saves nothing, whatever was renamed elsewhere. */
+  private editFrom = "";
 
   constructor() {
     super();
@@ -409,9 +80,31 @@ export class LibViewer extends AfElement {
     });
   }
 
+  /** A dialog's manners: the keyboard starts on the close button. */
+  protected override firstUpdated(): void {
+    this.focusClose();
+  }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    // a new picture always brings its own title: two equal stored titles would leave the typed text standing
+    const before = changed.get("image") as ImageEntry | undefined;
+    if (before && before.id !== this.image?.id) this.showStoredTitle();
+    // a step button that leaves at either end of the list takes the focus with it
+    if (this.shadowRoot!.activeElement?.matches(".step[hidden]")) this.focusClose();
+  }
+
+  private focusClose(): void {
+    const from = deepActiveElement();
+    const close = this.renderRoot.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>("af-icon-button.close")!;
+    // the ring is for who came by keyboard: after a tap, a click or a direct link the focus moves without it
+    if (from && from !== document.body && showsFocusRing(from)) focusButton(close);
+    else void close.updateComplete.then(() => focusQuietly(close.shadowRoot!.querySelector("button")!));
+  }
+
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("image")) {
       const prev = changed.get("image") as ImageEntry | undefined;
+      if (prev?.id !== this.image?.id) this.typed = null;
       if (prev && this.image && prev.id !== this.image.id) {
         this.zoom = 1;
         this.pan = { x: 0, y: 0 };
@@ -438,10 +131,23 @@ export class LibViewer extends AfElement {
     emit(this, "lib-step", target.id);
   }
 
+  private showStoredTitle(): void {
+    this.editFrom = this.image?.title ?? "";
+    if (this.titleInput) this.titleInput.value = this.editFrom;
+  }
+
+  /** The save of picture `id` failed: its field shows the stored title again, unless the person is typing in it. */
+  revertTitle(id: string): void {
+    if (this.image?.id === id && this.typed === null) this.showStoredTitle();
+  }
+
   /** Enter or leaving the field keeps a changed title; Escape has put the old one back before the field blurs. */
   private commitRename(): void {
+    const image = this.image;
+    if (!image) return;
     const value = this.titleInput?.value.trim() ?? "";
-    if (this.image && value !== (this.image.title ?? "")) emit(this, "lib-rename", { id: this.image.id, title: value || null });
+    if (value === this.editFrom || value === (image.title ?? "")) this.showStoredTitle();
+    else emit(this, "lib-rename", { id: image.id, title: value || null });
   }
 
   /* ---------------------------------------------------------------- touch gestures */
@@ -450,6 +156,7 @@ export class LibViewer extends AfElement {
     if ((e.target as HTMLElement).closest("af-icon-button, button")) return;
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     this.stage?.setPointerCapture(e.pointerId);
+    this.multi = this.pointers.size > 1;
     const pts = [...this.pointers.values()];
     this.start = { x: e.clientX, y: e.clientY, dist: pts.length === 2 ? Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y) : 0, zoom: this.zoom, pan: { ...this.pan } };
     this.gesture = true;
@@ -469,14 +176,16 @@ export class LibViewer extends AfElement {
 
   private onUp(e: PointerEvent): void {
     if (!this.pointers.has(e.pointerId)) return;
-    const wasSingle = this.pointers.size === 1;
     this.pointers.delete(e.pointerId);
-    if (this.pointers.size === 0) this.gesture = false;
+    const rest = [...this.pointers.values()][0];
+    if (!rest) this.gesture = false;
+    // the finger that stays pans from where it is, not from where the lifted one began
+    else this.start = { x: rest.x, y: rest.y, dist: 0, zoom: this.zoom, pan: { ...this.pan } };
     if (this.zoom <= 1.02) {
       this.zoom = 1;
       this.pan = { x: 0, y: 0 };
     }
-    if (!wasSingle || this.zoom > 1 || e.pointerType === "mouse") return;
+    if (this.multi || rest || this.zoom > 1 || e.pointerType === "mouse") return;
     const dx = e.clientX - this.start.x;
     const dy = e.clientY - this.start.y;
     if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy) * 1.4) this.step(dx < 0 ? 1 : -1);
@@ -568,12 +277,20 @@ export class LibViewer extends AfElement {
           <af-field
             class="title"
             variant="inline"
-            .value=${image.title ?? ""}
+            .value=${this.typed === null ? (image.title ?? "") : noChange}
             placeholder=${t("common.untitled")}
             accessible-name=${t("lib.viewer.rename")}
             title=${t("lib.viewer.rename")}
-            @focusout=${() => this.commitRename()}
+            maxlength=${TITLE_MAX}
+            @focusin=${() => (this.editFrom = image.title ?? "")}
+            @af-input=${(e: CustomEvent<string>) => (this.typed = e.detail.length)}
+            @focusout=${() => {
+              this.typed = null;
+              this.commitRename();
+            }}
           ></af-field>
+          <!-- its own line, not the field's helper: the inline field hangs out of the column, and the count stands on the text edge -->
+          <div class="count" aria-live="polite">${this.typed !== null && this.typed >= TITLE_MAX - TITLE_NOTICE ? t("lib.viewer.titleCount", { n: this.typed, max: TITLE_MAX }) : nothing}</div>
           <div class="meta">${meta}</div>
           ${image.credit ? html`<div class="meta credit">${creditLine(image.credit)}</div>` : nothing}
         </div>
@@ -628,7 +345,7 @@ export class LibViewer extends AfElement {
                 <af-button @click=${() => emit(this, "lib-edit", image.id)}>${t("lib.viewer.edit")}</af-button>`
         }
         <af-menu .items=${this.moreItems(image)} label=${t("action.more")} @af-select=${(e: CustomEvent<{ id: string }>) => emit(this, "lib-menu", { id: e.detail.id, image })}>
-          <af-button slot="trigger" icon="more" block>${t("action.more")}</af-button>
+          <af-icon-button slot="trigger" icon="more" label=${t("action.more")}></af-icon-button>
         </af-menu>
       </div>
     `;

@@ -45,11 +45,15 @@ async def ws_send(hass: HomeAssistant, connection: Connection, msg: dict[str, An
             )
     for image_id in msg["image_ids"]:
         try:
-            await rt.library.get(image_id)
+            image = await rt.library.get(image_id)
         except LibraryError as err:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="image_not_found"
             ) from err
+        if image.trashed_at is not None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="image_in_trash"
+            )
     deliveries = [
         await rt.queues[device_id].submit(
             image_id,

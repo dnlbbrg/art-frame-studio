@@ -1,5 +1,5 @@
 import { css, html, nothing, type TemplateResult } from "lit";
-import { property, state } from "lit/decorators.js";
+import { property, query, state } from "lit/decorators.js";
 import { customElement } from "../define";
 import { t } from "../i18n";
 import { AfElement, baseStyles, emit } from "../styles/base";
@@ -7,7 +7,7 @@ import "./af-empty";
 import "./af-fields";
 import "./af-icon";
 import "./af-list-item";
-import "./af-sheet";
+import "./af-choice-panel";
 
 /** What the picker lists: one Home Assistant entity with its area and its state in words. */
 export interface EntityCandidate {
@@ -40,7 +40,7 @@ function stateLabel(c: EntityCandidate): string {
 const metaOf = (c: EntityCandidate): string => [c.area, stateLabel(c)].filter(Boolean).join(", ");
 
 /**
- * Picks one Home Assistant entity from a list the host loads: a row that shows the choice and opens a dialog with the
+ * Picks one Home Assistant entity from a list the host loads: a row that shows the choice and opens a panel (`af-choice-panel`) with the
  * candidates grouped by area, with a search above eight. The panel embeds no Home Assistant form element (those load
  * lazily and a custom panel cannot rely on them), so this is its own small picker.
  * `broken` is the host's verdict that the value is missing in Home Assistant: only then does the row look broken. A value
@@ -111,7 +111,13 @@ export class AfEntityPicker extends AfElement {
   /** The row the arrow keys are on; Enter or a tap chooses it. */
   @state() private pending = "";
 
+  @query(".trigger") private field!: HTMLElement;
+
   private show(): void {
+    if (this.open) {
+      this.open = false;
+      return;
+    }
     this.query = "";
     this.pending = this.value;
     this.open = true;
@@ -156,7 +162,7 @@ export class AfEntityPicker extends AfElement {
     const title = found?.name ?? (this.value || this.placeholder);
     const meta = found ? metaOf(found) : this.broken ? t("picker.missing") : "";
     return html`<div class="trigger">
-      <af-list-item aria-haspopup="dialog" aria-invalid=${this.broken ? "true" : nothing} @af-activate=${() => this.show()}>
+      <af-list-item aria-haspopup="dialog" aria-expanded=${this.open ? "true" : "false"} aria-invalid=${this.broken ? "true" : nothing} @af-activate=${() => this.show()}>
         <af-icon slot="leading" name=${iconOf(this.value)}></af-icon>
         <span class=${this.value ? "" : "placeholder"}>${title}</span>
         ${meta ? html`<span slot="meta" class=${found ? "" : "missing"}>${meta}</span>` : nothing}
@@ -186,7 +192,7 @@ export class AfEntityPicker extends AfElement {
   override render(): TemplateResult {
     return html`${this.label ? html`<div class="label">${this.label}</div>` : nothing}${this.trigger()}
       ${this.candidates.length === 0 && this.emptyText ? html`<p class="empty">${this.emptyText}</p>` : nothing}
-      <af-sheet variant="dialog" size="sm" heading=${this.label || this.placeholder} ?open=${this.open} @af-close=${() => (this.open = false)}>
+      <af-choice-panel heading=${this.label || this.placeholder} .anchor=${this.field} ?open=${this.open} @af-close=${() => (this.open = false)}>
         ${
           this.candidates.length > SEARCH_ABOVE
             ? html`<div class="search">
@@ -201,7 +207,7 @@ export class AfEntityPicker extends AfElement {
             : nothing
         }
         ${this.open ? this.list() : nothing}
-      </af-sheet>`;
+      </af-choice-panel>`;
   }
 }
 

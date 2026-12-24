@@ -6,6 +6,7 @@
 import type { Album, FrameEntry, FrameSleep, ImageEntry, IntervalCost, Place, BatteryWhatIf, Rotation, RotationDraft, RotationPreview, RotationSource } from "../../api/contract";
 import { span } from "../../data/battery-span";
 import type { Orientation } from "../../data/frame-specs";
+import { albumIdsOf } from "../../data/rotation-albums";
 import { currentLanguage, formatNumber, formatPercent, t } from "../../i18n";
 import { intervalLabel, joinNames, whenPhrase } from "../schedules/describe";
 import { MIN_INTERVAL } from "../schedules/logic";
@@ -75,12 +76,7 @@ export function effectiveRotation(shows: Shows): Rotation | null {
 
 /* ---------------------------------------------------------------- the pool of a source */
 
-/** Album ids a rotation names, in the owner's order (the legacy `album_id` when `album_ids` is missing). */
-export function albumIdsOf(r: Pick<RotationDraft, "album_id" | "album_ids" | "source">): string[] {
-  if ((r.source ?? "albums") !== "albums") return [];
-  const ids = r.album_ids?.length ? r.album_ids : r.album_id ? [r.album_id] : [];
-  return [...new Set(ids)];
-}
+export { albumIdsOf };
 
 /** Ids of the chosen albums that no longer exist. */
 export function missingAlbumIds(r: Pick<RotationDraft, "album_id" | "album_ids" | "source">, albums: readonly Album[]): string[] {

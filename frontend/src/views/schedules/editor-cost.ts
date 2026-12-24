@@ -1,12 +1,14 @@
 /** The footer of the slideshow editor: what the draft costs in requests, as one line and a meter (a row you tap open on a phone). */
 import { html, nothing, type TemplateResult } from "lit";
+import "../../components/af-button";
 import "../../components/af-help";
 import "../../components/af-list-item";
 import { formatNumber, t } from "../../i18n";
 import { intervalProblem } from "../frames/shows-logic";
 import "./budget-meter";
 import type { Rotation } from "../../api/contract";
-import { DAY_MIN, type EditorBudget } from "./logic";
+import { everyWords, intervalWords } from "./describe";
+import { DAY_MIN, type EditorBudget, type EditorBudgetInput, fittingIntervalFor, intervalWording, targetFrameIds } from "./logic";
 import "./strings";
 
 export interface CostView {
@@ -27,8 +29,8 @@ export interface CostView {
 }
 
 /**
- * The figure of a draft and what kind it is. A static slideshow needs none; with times or conditions the backend's figure is the only
- * one worth naming (the panel's own estimate knows nothing of them), so without it the figure is unknown; else the panel's estimate.
+ * The figure of a draft and what kind it is: the backend's. A static slideshow needs none; with times or conditions no other figure is
+ * worth naming (the panel's own estimate knows nothing of them), so without it the figure is unknown; else the panel's estimate stands in.
  * A picture every few days costs its requests on the day it changes and none in between: no average day exists, so the
  * estimate is named as the busiest day (the request budget counts per day).
  */
@@ -39,9 +41,9 @@ export function costOf(
   estimate: number,
 ): Pick<CostView, "calls" | "kind"> {
   const kind = draft.conditions?.length ? "max" : rules > 0 ? "peak" : longerThanADay(draft) ? "longPeak" : "about";
-  if (kind === "longPeak") return { calls: draft.mode === "static" ? 0 : estimate, kind: "peak" };
+  if (kind === "longPeak") return { calls: draft.mode === "static" ? 0 : (row?.requests_per_day ?? estimate), kind: "peak" };
   if (draft.mode === "static") return { calls: 0, kind };
-  return { calls: kind === "about" ? estimate : (row?.requests_per_day ?? null), kind };
+  return { calls: row?.requests_per_day ?? (kind === "about" ? estimate : null), kind };
 }
 
 const longerThanADay = (draft: Pick<Rotation, "interval_minutes">): boolean => draft.interval_minutes > DAY_MIN;
@@ -68,6 +70,36 @@ export function costRefusal(reason: string, noFigure: boolean, minutes: number):
   const range = intervalProblem(minutes);
   const refused = noFigure && reason !== t("sched.ed.block.budget") ? reason : "";
   return { refused, said: refused !== "" && range !== null && refused === t(`often.${range}`) };
+}
+
+/** The fix as a button label: one day as one change a day, more whole days as their days (never "1440 Min."), whole hours in hours. */
+function fixLabel(min: number): string {
+  const w = intervalWording(min);
+  const key = { day: "applyDaily", days: "applyDays", hours: "applyHours", minutes: "apply" }[w.unit];
+  return t(`sched.budget.${key}`, { n: w.value, h: w.value, min });
+}
+
+/** The interval is too frequent for what is left of the request share: the numbers and the interval that fits, under the field. */
+export function renderOver(input: EditorBudgetInput, b: EditorBudget, floor: number, apply: (minutes: number) => void): TemplateResult | typeof nothing {
+  if (!b.blocked) return nothing;
+  const n = Math.max(1, targetFrameIds(input.draft, input.places, input.rotations).length);
+  const fix = fittingIntervalFor(input, new Date(), floor);
+  const args = {
+    every: everyWords(input.draft.interval_minutes),
+    frames: t("count.frames", { n }),
+    needed: formatNumber(b.mine),
+    free: formatNumber(b.free),
+  };
+  return html`<af-inline-error
+      headline=${t("sched.ed.over.title")}
+      message=${fix === null ? t("sched.ed.over.none", args) : t("sched.ed.over.text", { ...args, fit: intervalWords(fix) })}
+      retry-label=""
+    ></af-inline-error>
+    <div class="fix">
+      ${fix === null ? nothing : html`<af-button size="sm" @click=${() => apply(fix)}>${fixLabel(fix)}</af-button>`}<span class="fix-help"
+        ><af-help text topic="help.schedules.overBudget"></af-help
+      ></span>
+    </div>`;
 }
 
 export function renderCost(v: CostView, share: number): TemplateResult {

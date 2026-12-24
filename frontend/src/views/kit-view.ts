@@ -14,7 +14,6 @@ import "../components/af-thumb";
 import "../components/af-bottom-nav";
 import "../components/af-button";
 import "../components/af-tool-group";
-import "../components/af-confirm";
 import "../components/af-delivery-progress";
 import "../components/af-empty";
 import "../components/af-notice";
@@ -39,6 +38,7 @@ import "../components/af-spinner";
 import "../components/af-ticket";
 import "./frames/frame-unit";
 import { forced, FORCES, type Force } from "./kit-force";
+import "./kit-interactions";
 import { renderSwitches, switchStateRows, switchStyles } from "./kit-switches";
 import "./wall/wall-tabs";
 
@@ -207,7 +207,6 @@ export class AfKitView extends AfElement {
   @state() private reg = "all";
   @state() private on = true;
   @state() private level = 40;
-  @state() private confirmOpen = false;
 
   override render(): TemplateResult {
     const s = this.store.value;
@@ -292,29 +291,7 @@ export class AfKitView extends AfElement {
           @af-change=${(e: CustomEvent<string>) => (this.reg = e.detail)}
         ></af-filter-register>
       </section>
-      <section>
-        <h2>Menü, Bestätigung</h2>
-        <div class="row">
-          <af-menu
-            label="Aktionen"
-            .items=${[
-              { id: "a", label: "Umbenennen", icon: "edit" },
-              { id: "b", label: "Löschen", destructive: true },
-            ]}
-          >
-            <af-button slot="trigger">Menü</af-button>
-          </af-menu>
-          <af-button @click=${() => (this.confirmOpen = true)}>Bestätigung</af-button>
-          <af-confirm
-            ?open=${this.confirmOpen}
-            heading="Wirklich löschen?"
-            text="Das lässt sich nicht rückgängig machen."
-            confirm-label="Endgültig löschen"
-            @af-cancel=${() => (this.confirmOpen = false)}
-            @af-confirm=${() => (this.confirmOpen = false)}
-          ></af-confirm>
-        </div>
-      </section>
+      <af-kit-interactions></af-kit-interactions>
       <section>
         <h2>Zeilen, Marken, Bildkacheln</h2>
         <div class="narrow">

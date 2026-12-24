@@ -5,6 +5,7 @@ import { setLanguage } from "../../src/i18n";
 import { deepActiveElement } from "../../src/styles/focus";
 import { mountLibrary, settle, toasts, type Rig } from "../support/library-rig";
 import "../../src/views/library/strings";
+import { PanelError } from "../../src/data/transport";
 
 beforeAll(async () => {
   setLanguage("de");
@@ -203,7 +204,7 @@ describe("the tidy sheet", () => {
   it("says in a toast when a command fails and keeps its state", async () => {
     const rig = await mountLibrary("/library", { fixture: "tidyFresh" });
     rig.store.actions.tidy = async () => {
-      throw new Error("Keine Verbindung");
+      throw new PanelError("Keine Verbindung", "x");
     };
     button(notices(rig).shadowRoot!, "preview")!.click();
     await settle(rig.view, 3);

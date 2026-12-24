@@ -9,6 +9,7 @@ import { localName, setLanguage } from "../src/i18n";
 import { firstWallPlacements } from "../src/views/wall/wall-first";
 import type { AfWallFirst } from "../src/views/wall/wall-first";
 import type { AfWallStage } from "../src/views/wall/wall-stage";
+import { PanelError } from "../src/data/transport";
 
 class FakeResizeObserver {
   observe(): void {}
@@ -106,7 +107,7 @@ describe("first wall", () => {
     store.toast = (text: string) => toasts.push(text);
     const transport = (store as unknown as { transport: { call: (type: string, payload: unknown) => Promise<unknown> } }).transport;
     const call = transport.call.bind(transport);
-    transport.call = (type, payload) => (type === "artframe_studio/place/create" ? Promise.reject(new Error("Zeitüberschreitung")) : call(type, payload));
+    transport.call = (type, payload) => (type === "artframe_studio/place/create" ? Promise.reject(new PanelError("Zeitüberschreitung", "x")) : call(type, payload));
     (el.shadowRoot!.querySelector("af-button.go") as HTMLElement).click();
     for (let i = 0; i < 6; i += 1) await new Promise((ok) => setTimeout(ok, 0));
     expect(toasts).toEqual(["Das hat nicht geklappt: Zeitüberschreitung"]);

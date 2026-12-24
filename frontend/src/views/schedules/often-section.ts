@@ -111,7 +111,9 @@ class AfScheduleOften extends AfElement {
       }}
     >
       ${t(`often.${minutes}`)}
-      <span slot="meta">${meta ?? (this.previewing && !this.preview ? html`<af-skeleton line></af-skeleton>` : nothing)}</span>
+      <span slot="meta"
+        ><af-skeleton-gate ?loading=${meta === null && this.previewing && !this.preview}>${meta ?? nothing}<af-skeleton slot="skeleton" line></af-skeleton></af-skeleton-gate
+      ></span>
       ${range ? html`<span slot="trailing" class="range">${range}</span>` : nothing}
     </af-list-item>`;
   }

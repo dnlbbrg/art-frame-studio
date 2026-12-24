@@ -1,9 +1,9 @@
-import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import type { FrameEntry, ImageEntry } from "../../api/contract";
 import { SizeController } from "../../data/layout";
-import { StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { allOfflineSince } from "../../data/frame-state";
 import { currentLanguage, budgetExhaustedText, formatClock, formatSince, t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
@@ -17,6 +17,9 @@ import "../../components/af-segmented";
 import "../../components/af-list-item";
 import "../../components/af-sheet";
 import { cropBox, cropStyles } from "./lib-crop";
+import { leftPage } from "./selection-entries";
+import { sendStyles } from "./lib-send-styles";
+import "./note-strings";
 import { fitWord, innerAspect, isTransferring, orientationOfMounting, planSend, secondsUntilMidnight, sendLabel, sendableFrames, trueAspect } from "./logic";
 
 const DURATIONS = [
@@ -34,182 +37,7 @@ const DURATIONS = [
  */
 @customElement("lib-send")
 export class LibSend extends AfElement {
-  static override styles = [
-    baseStyles,
-    cropStyles,
-    css`
-      :host {
-        display: contents;
-      }
-      /* wide: the picture on the left (about 40 %), the frames on the right; both start on one line */
-      .cols {
-        display: grid;
-        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-        gap: var(--af-space-6);
-        align-items: start;
-        padding: var(--af-space-4) var(--af-sheet-inset) var(--af-space-6);
-      }
-      .cols.narrow {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--af-space-6);
-      }
-      .col {
-        display: grid;
-        gap: var(--af-space-6);
-        align-content: start;
-        min-width: 0;
-      }
-      .block {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--af-space-2);
-        align-content: start;
-      }
-      .label {
-        font: var(--af-type-ui-strong);
-      }
-      /* the preview is as high as its share of the dialog allows and never wider than its column */
-      .stage {
-        --_h: calc(var(--af-thumb-lg) * 3);
-        display: grid;
-        justify-items: start;
-        gap: var(--af-space-2);
-      }
-      .stage.narrow {
-        --_h: calc(100dvh / 3);
-      }
-      .stage .crop {
-        width: min(100%, calc(var(--_h) * var(--_ar)));
-      }
-      .caption,
-      .hint {
-        margin: 0;
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-        text-wrap: pretty;
-      }
-      .thumbs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--af-space-2);
-      }
-      .thumbs .crop {
-        width: var(--af-thumb-md);
-      }
-      .pairs {
-        display: grid;
-        gap: var(--af-space-2);
-        margin: 0;
-        padding: 0;
-        list-style: none;
-      }
-      .pairs li {
-        display: flex;
-        align-items: center;
-        gap: var(--af-space-3);
-        min-width: 0;
-      }
-      .pairs .crop {
-        flex: none;
-        width: var(--af-thumb-sm);
-      }
-      .pairs span {
-        min-width: 0;
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-      }
-      .pairs b {
-        color: var(--af-text);
-        font: var(--af-type-ui);
-      }
-      .room {
-        margin: var(--af-space-3) 0 var(--af-space-1);
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-      }
-      .room:first-child {
-        margin-top: 0;
-      }
-      /* the rows hang by their own inset, so the checkbox, the labels and the notes share the column's left edge */
-      .list {
-        margin-inline: calc(-1 * var(--af-row-inset));
-      }
-      .room {
-        margin-inline-start: var(--af-row-inset);
-      }
-      af-list-item {
-        display: block;
-      }
-      /* every preview tile shares one height and sits centred in a lead box as wide as the widest, so every frame
-         name starts at one x whether the frame hangs portrait or landscape */
-      .lead {
-        flex: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        inline-size: var(--af-thumb-md);
-        block-size: var(--af-space-10);
-      }
-      .lead .crop {
-        block-size: 100%;
-      }
-      .assumed {
-        margin: var(--af-space-3) 0 0;
-        font: var(--af-type-meta);
-        color: var(--af-text-2);
-        text-wrap: pretty;
-      }
-      /* the wrapper takes the sheet footer's row; the button fills it like the cancel beside or above it */
-      .send {
-        display: inline-flex;
-      }
-      .send af-button {
-        flex: 1;
-      }
-      /* on a phone the two actions are equal halves, like every sheet footer */
-      .send.narrow {
-        flex: 1 1 calc((100% - var(--af-space-3)) / 2);
-        min-width: fit-content;
-      }
-      af-notice.offline {
-        margin: var(--af-space-2) var(--af-sheet-inset) 0;
-      }
-      .empty {
-        margin: 0;
-        padding: var(--af-space-6) var(--af-sheet-inset);
-        color: var(--af-text-2);
-      }
-      .reveal {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--af-space-2);
-        animation: reveal var(--af-dur-base) var(--af-ease-out) both;
-      }
-      @keyframes reveal {
-        from {
-          opacity: 0;
-          transform: translateY(calc(-1 * var(--af-space-1)));
-        }
-      }
-      .problem {
-        color: var(--af-danger-text);
-        font: var(--af-type-meta);
-      }
-      .grow {
-        flex: 1;
-        min-width: 0;
-      }
-      /* narrow: the helper takes its own line above the buttons */
-      .grow.alone {
-        flex-basis: 100%;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .reveal {
-          animation: none;
-        }
-      }
-    `,
-  ];
+  static override styles = [baseStyles, cropStyles, sendStyles];
 
   @property({ type: Boolean }) open = false;
   @property({ attribute: false }) images: ImageEntry[] = [];
@@ -220,6 +48,10 @@ export class LibSend extends AfElement {
   @state() private temporary = false;
   @state() private duration = "3600";
   @state() private busy = false;
+  /** Pictures already queued by a send that failed part way; they leave the dialog. A new set per opening. */
+  @state() private sent: ReadonlySet<string> = new Set();
+  /** Pictures that left the library while the dialog was open (trashed or deleted elsewhere): the backend refuses them. */
+  @state() private gone: ReadonlySet<string> = new Set();
   private readonly store = new StoreController(this);
   private readonly size = new SizeController(this);
 
@@ -230,7 +62,40 @@ export class LibSend extends AfElement {
       this.fit = this.defaultFit;
       this.temporary = false;
       this.busy = false;
+      this.sent = new Set();
+      this.gone = new Set();
     }
+    if (this.open) this.dropGone();
+  }
+
+  /**
+   * Takes the pictures that left the library out of the dialog, each with the frame it was paired with. A frame that
+   * was to get no picture loses its tick too: with one picture left it would now receive it.
+   */
+  private dropGone(): void {
+    const { fates } = this.store.value.state;
+    const before = this.pictures();
+    const left = before
+      .filter((i) => {
+        const held = this.store.value.image(i.id);
+        return leftPage(i.id, fates, held) || !!(held ?? i).trashed_at;
+      })
+      .map((i) => i.id);
+    if (!left.length) return;
+    if (before.length > 1) {
+      const plan = planSend(
+        before.map((i) => i.id),
+        this.orderedTargets(),
+      );
+      // with fewer frames than pictures nothing was paired yet: every tick stays
+      if (plan.ok) this.picked = plan.pairs.filter((p) => !left.includes(p.imageId)).map((p) => p.deviceId);
+    }
+    this.gone = new Set([...this.gone, ...left]);
+  }
+
+  /** The pictures still to send: what the dialog shows. */
+  private pictures(): ImageEntry[] {
+    return this.images.filter((i) => !this.sent.has(i.id) && !this.gone.has(i.id));
   }
 
   /** Frames that can take an upload; frames without that capability are not offered. */
@@ -263,23 +128,41 @@ export class LibSend extends AfElement {
     return order.filter((id) => this.picked.includes(id));
   }
 
-  private async submit(): Promise<void> {
+  private async submit(): Promise<boolean | void> {
+    const images = this.pictures();
     const plan = planSend(
-      this.images.map((i) => i.id),
+      images.map((i) => i.id),
       this.orderedTargets(),
     );
     if (!plan.ok || this.busy) return;
     const store = this.store.value;
     const temporarySeconds = this.temporary ? (this.duration === "midnight" ? secondsUntilMidnight(new Date()) : Number(this.duration)) : null;
-    const targets = this.images.length === 1 ? this.orderedTargets() : plan.pairs.map((p) => p.deviceId);
+    const fit = this.fit;
+    // One picture goes to all its frames in one command. Several go one pair each: the command sends every picture to every target.
+    const commands = images.length === 1 ? [{ image_ids: [images[0]!.id], targets: plan.pairs.map((p) => p.deviceId) }] : plan.pairs.map((p) => ({ image_ids: [p.imageId], targets: [p.deviceId] }));
+    const opening = this.sent;
+    let queued = 0;
     this.busy = true;
     try {
-      await store.actions.send({ image_ids: this.images.map((i) => i.id), targets, fit: this.fit, temporary_seconds: temporarySeconds });
+      for (const command of commands) {
+        await store.actions.send({ ...command, fit, temporary_seconds: temporarySeconds });
+        queued += 1;
+      }
       emit(this, "lib-sent", { count: plan.pairs.length });
     } catch (err) {
       this.busy = false;
-      const code = (err as { code?: string }).code;
-      store.toast(code === "budget_exhausted" ? budgetExhaustedText() : t("lib.send.failed", { reason: err instanceof Error ? err.message : String(err) }), { tone: "red" });
+      // what went out leaves the dialog with its frame, so a second press sends only the rest
+      if (queued && this.sent === opening) {
+        this.sent = new Set(
+          plan.pairs
+            .slice(0, queued)
+            .map((p) => p.imageId)
+            .concat([...opening]),
+        );
+        this.picked = plan.pairs.slice(queued).map((p) => p.deviceId);
+      }
+      store.toast((err as { code?: string }).code === "budget_exhausted" ? budgetExhaustedText() : t("lib.send.failed", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     }
   }
 
@@ -292,6 +175,8 @@ export class LibSend extends AfElement {
    * the frame's own notes: offline, when it wakes, that the send replaces the running job.
    */
   private rowMeta(f: FrameEntry, image: ImageEntry | undefined): string {
+    // ticked, but the pictures run out before this frame: it gets none, so nothing else is true of it
+    if (!image && this.pictures().length > 1 && this.picked.includes(f.info.device_id) && this.pictures().length <= this.orderedTargets().length) return t("lib.send.noPicture");
     const offline = f.status?.online === false;
     const fit = image ? (this.fit === "contain" ? t("lib.fit.whole") : fitWord(trueAspect(image), orientationOfMounting(f.info.mounting))) : "";
     const wake = this.wakeAt(f);
@@ -303,7 +188,7 @@ export class LibSend extends AfElement {
     const id = f.info.device_id;
     const orientation = orientationOfMounting(f.info.mounting);
     // One picture: its crop on every frame. Several: the picture paired with this frame, once it is chosen.
-    const image = this.images.length === 1 ? this.images[0] : pairs.get(id);
+    const image = this.pictures().length === 1 ? this.pictures()[0] : pairs.get(id);
     const meta = this.rowMeta(f, image);
     return html`<af-list-item checkable ?checked=${this.picked.includes(id)} data-id=${id} @af-toggle=${(e: CustomEvent<{ checked: boolean }>) => this.toggle(id, e.detail.checked)}>
       <span slot="leading" class="lead">${image ? cropBox(image, innerAspect(orientation, f.info.mat_percent), { fit: this.fit }) : nothing}</span>
@@ -328,21 +213,21 @@ export class LibSend extends AfElement {
 
   /** The picture: one chosen frame shows it cropped the way that frame will, anything else the whole picture. Several pictures list their pairings. */
   private renderPicture(chosen: FrameEntry[], plan: ReturnType<typeof planSend>, narrow: boolean): TemplateResult {
-    const count = this.images.length;
-    if (count > 1) {
+    const images = this.pictures();
+    if (images.length > 1) {
       const title = (i: ImageEntry | undefined): string => i?.title?.trim() || t("common.untitled");
       return plan.ok
         ? html`<ul class="pairs" aria-label=${t("lib.send.pairs")}>
             ${plan.pairs.map((p) => {
-              const image = this.images.find((i) => i.id === p.imageId);
+              const image = images.find((i) => i.id === p.imageId);
               return html`<li>
                 ${image ? cropBox(image, 1) : nothing}<span><b>${title(image)}</b> ${t("lib.send.pairTo", { frame: this.store.value.frameName(p.deviceId) })}</span>
               </li>`;
             })}
           </ul>`
-        : html`<div class="thumbs">${this.images.map((i) => cropBox(i, 1, { label: title(i) }))}</div>`;
+        : html`<div class="thumbs">${images.map((i) => cropBox(i, 1, { label: title(i) }))}</div>`;
     }
-    const image = this.images[0];
+    const image = images[0];
     if (!image) return html`${nothing}`;
     const only = chosen.length === 1 ? chosen[0] : undefined;
     const aspect = only ? innerAspect(orientationOfMounting(only.info.mounting), only.info.mat_percent) : trueAspect(image);
@@ -356,19 +241,25 @@ export class LibSend extends AfElement {
     const narrow = this.size.value === "narrow";
     const groups = this.groups();
     const frames = groups.flatMap((g) => g.frames);
-    const count = this.images.length;
+    const images = this.pictures();
+    const count = images.length;
     const targets = this.orderedTargets();
     const plan = planSend(
-      this.images.map((i) => i.id),
+      images.map((i) => i.id),
       targets,
     );
     const chosen = frames.filter((f) => targets.includes(f.info.device_id));
-    const first = this.images[0];
-    const sub = count === 1 ? first?.title?.trim() || t("count.images", { n: 1 }) : t("count.images", { n: count });
+    const first = images[0];
+    const sub = count === 1 ? first?.title?.trim() || t("count.images", { n: 1 }) : count ? t("count.images", { n: count }) : "";
+    const gone = this.gone.size ? html`<af-notice class="gone" tone="warning" text=${t("lib.send.gone", { n: this.gone.size })}></af-notice>` : nothing;
+    // every picture left: nothing is left to choose or to send
+    const nothingLeft = !count && this.gone.size > 0;
     const schedule = html`<af-button class="link" variant="link" @click=${() => emit(this, "lib-schedule")}>${t("lib.send.schedule")}</af-button>`;
     // More pictures than frames can never pair: say so from the start instead of asking to pick frames.
     // Only the picked frames count, so the note stays quiet until a frame is chosen.
-    const assumed = chosen.filter((f) => !f.info.size_class_set).length;
+    // the frames that get a picture: with fewer pictures than ticked frames, the button names only these
+    const receiving = plan.pairs.length ? chosen.filter((f) => plan.pairs.some((p) => p.deviceId === f.info.device_id)) : chosen;
+    const assumed = receiving.filter((f) => !f.info.size_class_set).length;
     const tooMany = frames.length > 0 && count > frames.length;
     const allOffline = frames.length > 0 && frames.every((f) => f.status?.online === false);
     const reason = tooMany
@@ -381,15 +272,15 @@ export class LibSend extends AfElement {
     const helper = tooMany || plan.reason === "too-many-images" ? html`<span class="problem">${reason}</span> ${schedule}` : reason ? html`<span class="hint">${reason}</span>` : null;
     const pairs = new Map<string, ImageEntry>();
     for (const p of plan.pairs) {
-      const image = this.images.find((i) => i.id === p.imageId);
+      const image = images.find((i) => i.id === p.imageId);
       if (image) pairs.set(p.deviceId, image);
     }
     const label = sendLabel(
-      chosen.map((f) => plainName(f)),
+      receiving.map((f) => plainName(f)),
       false,
     );
     const busyLabel = sendLabel(
-      chosen.map((f) => plainName(f)),
+      receiving.map((f) => plainName(f)),
       true,
     );
     const picture = html`<div class="col">
@@ -405,7 +296,7 @@ export class LibSend extends AfElement {
           value=${this.fit}
           @af-change=${(e: CustomEvent<string>) => (this.fit = e.detail as "cover" | "contain")}
         ></af-segmented>
-        <p class="hint fit-note">${t(this.fit === "cover" ? "lib.send.fitCover" : "lib.send.fitContain")}</p>
+        <p class="hint fit-note">${t(this.fit === "cover" ? "lib.send.fitCover" : "lib.send.fitContain", { n: count })}</p>
       </div>
     </div>`;
     const list = html`<div class="block">
@@ -433,21 +324,28 @@ export class LibSend extends AfElement {
     return html`<af-dialog size="lg" detent=${allOffline || frames.length === 0 ? "fit" : ""} ?open=${this.open} heading=${t("lib.send.title")} sub=${sub} @af-close=${() => emit(this, "lib-close")}>
       <af-help slot="header-actions" topic="help.send" about=${t("lib.send.title")}></af-help>
       ${
-        frames.length === 0
-          ? html`<p class="empty">${t("lib.send.noFrames")}</p>`
-          : html`${allOffline ? this.renderAllOffline(frames) : nothing}
-              <div class="cols ${narrow ? "narrow" : ""}">
-                ${picture}
-                <div class="col">${list}${temporary}</div>
-              </div>`
+        nothingLeft
+          ? gone
+          : frames.length === 0
+            ? html`${gone}
+                <p class="empty">${t("lib.send.noFrames")}</p>`
+            : html`${gone}${allOffline ? this.renderAllOffline(frames) : nothing}
+                <div class="cols ${narrow ? "narrow" : ""}">
+                  ${picture}
+                  <div class="col">${list}${temporary}</div>
+                </div>`
       }
-      ${helper ? html`<div slot="footer" class="grow ${narrow ? "alone" : ""}">${helper}</div>` : nothing}
-      <af-button slot="footer" variant="quiet" @click=${() => emit(this, "lib-close")}>${t("action.cancel")}</af-button>
-      <span slot="footer" class="send ${narrow ? "narrow" : ""}">
-        <af-button class="submit" variant="primary" ?loading=${this.busy} loading-label=${busyLabel} ?disabled=${!plan.ok} disabled-reason=${plan.ok ? "" : reason} @click=${() => void this.submit()}
-          >${label}</af-button
-        >
-      </span>
+      ${helper && !nothingLeft ? html`<div slot="footer" class="grow ${narrow ? "alone" : ""}">${helper}</div>` : nothing}
+      <af-button slot="footer" variant="quiet" @click=${() => emit(this, "lib-close")}>${t(nothingLeft ? "action.close" : "action.cancel")}</af-button>
+      ${
+        nothingLeft
+          ? nothing
+          : html`<span slot="footer" class="send ${narrow ? "narrow" : ""}">
+              <af-button class="submit" variant="primary" ?loading=${this.busy} loading-label=${busyLabel} ?disabled=${!plan.ok} disabled-reason=${plan.ok ? "" : reason} .action=${() => this.submit()}
+                >${label}</af-button
+              >
+            </span>`
+      }
     </af-dialog>`;
   }
 }

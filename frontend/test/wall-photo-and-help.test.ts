@@ -67,10 +67,12 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<unknown> 
 type WallInternals = { onMore: (e: CustomEvent<{ id: string }>) => void; openNewPlace: () => Promise<void>; backgroundDraft: string };
 const internals = (view: AfViewWall): WallInternals => view as unknown as WallInternals;
 const photo = (name = "wand.jpg", type = "image/jpeg"): File => new File([new Uint8Array([1, 2, 3])], name, { type });
-/** The upload of a background chooser: trunk's tile and its af-wall-photos (upload, editor, numbered names). */
+/** The upload of a background chooser: trunk's tile and its af-wall-photos (upload, editor, numbered names). The
+ * sheet's chooser uses the view's editor, which stays when the sheet closes. */
 async function photosIn(root: ShadowRoot, selector: string): Promise<AfWallPhotos> {
   const grid = root.querySelector<AfWallBackgrounds>(`${selector} af-wall-backgrounds`)!;
   await settle(grid);
+  if (selector === "af-sheet") return root.querySelector<AfWallPhotos>("af-wall-photos.place-photos")!;
   return grid.shadowRoot!.querySelector<AfWallPhotos>("af-wall-photos")!;
 }
 

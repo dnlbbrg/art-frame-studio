@@ -284,6 +284,48 @@ describe("toolbar title: one at a time", () => {
   });
 });
 
+describe("a page whose code is still on its way", () => {
+  it("keeps its skeleton on the screen until the page fades in over it", async () => {
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 4));
+    const { outlet } = await mounted(false);
+    stubAnimate();
+    // "loaded" means the page's element is defined
+    class ColdPage extends HandoverPage {}
+    let arrive: () => void = () => undefined;
+    const cold = entry("cold");
+    cold.def = {
+      ...cold.def,
+      tag: "af-cold-page",
+      load: () =>
+        new Promise<void>((ok) => {
+          arrive = () => {
+            customElements.define("af-cold-page", ColdPage);
+            ok();
+          };
+        }),
+    };
+    void outlet.show(cold, { direction: "none" });
+    await new Promise((ok) => setTimeout(ok, DUR.wait + DUR.waitMin + 60));
+    const gate = layerOf(outlet, "cold").querySelector("af-skeleton-gate")!;
+    const drawn = () => gate.shadowRoot!.querySelector(".skeleton") !== null;
+    expect(drawn(), "the skeleton shows after the wait").toBe(true);
+    arrive();
+    const page = () => layerOf(outlet, "cold").querySelector<HTMLElement>("af-cold-page");
+    for (let i = 0; i < 100 && !anims.some((x) => x.el === gate); i += 1) {
+      expect(drawn(), "nothing takes the skeleton before the page shows").toBe(true);
+      await new Promise((ok) => setTimeout(ok, 5));
+    }
+    expect(
+      anims.some((x) => x.el === page()),
+      "the page fades in",
+    ).toBe(true);
+    expect(drawn(), "over the skeleton, not over bare ground").toBe(true);
+    for (const x of anims) x.finish();
+    await ticks(10);
+    expect(gate.isConnected).toBe(false);
+  });
+});
+
 describe("skeleton tints (the flat grey skeleton read as a blank page)", () => {
   it("takes the average colours of the first pictures the store holds, in order", () => {
     expect(libraryTints([{ avg_color: "#aabbcc" }, { avg_color: "#123" }, { avg_color: "#ffffff" }], 2)).toEqual(["#aabbcc", "#123"]);

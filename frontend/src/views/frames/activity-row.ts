@@ -3,9 +3,10 @@ import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import { FINAL_PHASES, type DeliveryEntry } from "../../api/contract";
 import { formatSpan, phaseLabel, phaseSwatch, phaseText, SEGMENTS, segmentOf, segmentsFor } from "../../data/delivery";
-import { errorMessage, StoreController } from "../../data/store";
+import { errorReason, StoreController } from "../../data/store";
 import { formatClock, formatNumber, UNIT_GAP, t } from "../../i18n";
 import { AfElement, baseStyles, swatchStyles } from "../../styles/base";
+import { deepActiveElement, focusQuietly, showsFocusRing } from "../../styles/focus";
 import { prefersReducedMotion } from "../../styles/motion";
 import "../../components/af-button";
 import "../../components/af-delivery-progress";
@@ -189,13 +190,15 @@ export class AfActivityRow extends AfElement {
   @state() private resending = false;
   private readonly store = new StoreController(this);
 
-  private async resend(): Promise<void> {
+  private async resend(): Promise<boolean | void> {
     const d = this.delivery;
     this.resending = true;
     try {
       await this.store.value.actions.send({ image_ids: [d.image_id], targets: [d.device_id], fit: d.fit, temporary_seconds: d.temporary_seconds });
+      return true;
     } catch (err) {
-      this.store.value.toast(t("frames.sendFailed", { reason: errorMessage(err) }), { tone: "red" });
+      this.store.value.toast(t("frames.sendFailed", { reason: errorReason(err) }), { tone: "red" });
+      return false;
     } finally {
       this.resending = false;
     }
@@ -204,6 +207,20 @@ export class AfActivityRow extends AfElement {
   protected override updated(changed: PropertyValues<this>): void {
     // a ticket's Details opens this row from outside: bring it into view, wherever the page was scrolled to
     if (changed.has("open") && this.open) this.scrollIntoView?.({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
+
+  /** The keyboard follows a reveal onto the row's button; a live delivery has none, its row takes the focus itself. */
+  async focusRevealed(): Promise<void> {
+    await this.updateComplete;
+    const item = this.renderRoot.querySelector<AfListItem>("af-list-item");
+    await item?.updateComplete;
+    const button = item?.shadowRoot?.querySelector<HTMLElement>("button.row");
+    if (!button) this.tabIndex = -1;
+    const target: HTMLElement = button ?? this;
+    // a ring only when the person came by keyboard (the dock's bar, which held the focus, wears one then)
+    const from = deepActiveElement();
+    if (from && from.style.outline !== "none" && showsFocusRing(from)) target.focus({ preventScroll: true });
+    else focusQuietly(target);
   }
 
   private async copyId(): Promise<void> {
@@ -250,10 +267,10 @@ export class AfActivityRow extends AfElement {
       nowMs: Date.now(),
       clock: formatClock,
     });
-    const help = html`<af-help topic=${deliveryHelp(d.phase, d.error)}></af-help>`;
+    const topic = deliveryHelp(d.phase, d.error);
     // a failure is the one real error: the shared notice carries the danger marker, its sentence stays in the text token
-    if (d.phase === "failed") return html`<af-notice class="reason error" tone="danger" text=${text}>${help}</af-notice>`;
-    return html`<p class="reason">${text} ${help}</p>`;
+    if (d.phase === "failed") return html`<af-notice class="reason error" tone="danger" text=${text} help=${topic}></af-notice>`;
+    return html`<p class="reason">${text} <af-help topic=${topic}></af-help></p>`;
   }
 
   override render(): TemplateResult | typeof nothing {
@@ -298,7 +315,7 @@ export class AfActivityRow extends AfElement {
         <div class="inner">
           ${this.breakdown(d)} ${this.reason(d)}
           <div class="actions" ?hidden=${live}>
-            ${canResend(d) ? html`<af-button size="sm" ?loading=${this.resending} @click=${() => void this.resend()}>${t("action.resend")}</af-button>` : nothing}
+            ${canResend(d) ? html`<af-button size="sm" ?loading=${this.resending} .action=${() => this.resend()}>${t("action.resend")}</af-button>` : nothing}
             <af-button size="sm" variant="quiet" icon="copy" @click=${() => void this.copyId()}>${t("activity.copyId")}</af-button>
           </div>
         </div>

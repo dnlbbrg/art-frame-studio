@@ -177,6 +177,31 @@ export const fieldStyles = css`
   .menu:active {
     background-color: var(--af-layer-pressed);
   }
+  /* the small squares at the end of a box keep a 44 px hit area on touch; sideways it only takes the empty rim of the box */
+  @media (pointer: coarse) {
+    .menu,
+    .clear {
+      position: relative;
+    }
+    .menu::after,
+    .clear::after {
+      content: "";
+      position: absolute;
+      inset: 50% calc(-1 * var(--af-space-2)) auto 0;
+      height: var(--af-target-min);
+      transform: translateY(-50%);
+    }
+  }
+  /* in a stepper the plus stands beside the chevron: the chevron's whole square stays its own, whatever the plus's hit area reaches */
+  :host([stepper]) .menu {
+    position: relative;
+    z-index: var(--af-z-local-1);
+  }
+  @media (pointer: coarse) {
+    :host([stepper]) .menu::after {
+      inset-inline-end: 0;
+    }
+  }
   /* number stepper: minus and plus beside the figure, the unit after it */
   .unit {
     color: var(--af-text-2);

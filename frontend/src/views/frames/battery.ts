@@ -6,7 +6,7 @@
  */
 import type { BatteryRuntime } from "../../api/contract";
 import { span } from "../../data/battery-span";
-import { currentLanguage, dateFormat, dateLocale, formatClock, formatPercent, t } from "../../i18n";
+import { currentLanguage, dateFormat, dateLocale, formatClock, formatPercent, homeDate, homeDay, homeInstant, t } from "../../i18n";
 import { thirdText } from "../schedules/sleep-logic";
 import "./strings";
 
@@ -61,23 +61,21 @@ const weekdayName = (d: Date): string => dateFormat(dateLocale(), { weekday: "lo
 /** "14. Dezember" or "14 December"; with the weekday "Montag, 14. Dezember" or "Monday 14 December". */
 export function dayText(date: Date, weekday = false): string {
   const de = currentLanguage() === "de";
-  const day = de ? `${date.getDate()}.${NB}${monthName(date)}` : `${date.getDate()}${NB}${monthName(date)}`;
+  const day = `${homeDate(date).day}${de ? "." : ""}${NB}${monthName(date)}`;
   return weekday ? `${weekdayName(date)}${de ? "," : ""} ${day}` : day;
 }
 
 /** The year only when it differs from now's. */
-const withYear = (text: string, date: Date, now: Date): string => (date.getFullYear() === now.getFullYear() ? text : `${text}${NB}${date.getFullYear()}`);
+const withYear = (text: string, date: Date, now: Date): string => (homeDate(date).year === homeDate(now).year ? text : `${text}${NB}${homeDate(date).year}`);
 
 /** The last day of the last third of a month that ends on or before `date`: a "mindestens" date must not promise more than the bound. */
 export function whenFloor(date: Date): Date {
-  const y = date.getFullYear();
-  const m = date.getMonth();
-  const monthEnd = new Date(y, m + 1, 0).getDate();
-  const d = date.getDate();
-  if (d === monthEnd) return date;
-  if (d >= 20) return new Date(y, m, 20);
-  if (d >= 10) return new Date(y, m, 10);
-  return new Date(y, m, 0);
+  const d = homeDate(date).day;
+  const today = homeDay(date);
+  // the last day of its month
+  if (homeDate(homeInstant(today + 1)).day === 1) return date;
+  // the 20th, the 10th, else the last day of the month before
+  return homeInstant(today - d + (d >= 20 ? 20 : d >= 10 ? 10 : 0));
 }
 
 /** "Anfang März 2027": the third of the month the date falls in. */

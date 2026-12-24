@@ -11,8 +11,8 @@ import { BANNER_EVENT, bannerBottom, bannerTopInSight } from "./af-banner";
 import { sheetStyles } from "./af-sheet-styles";
 import "./af-icon-button";
 import { focusInOtherSheet, onWindowKey, openSheets } from "./sheet-keys";
-import { ancestors, onScreen, raisesKeyboard, returnTarget, touchFirst, within } from "./sheet-focus";
-import { hasTopLayer, panelBox, TOP_LAYER_EVENT, topLayers, type Box } from "./top-layer";
+import { ancestors, onScreen, raisesKeyboard, report, returnTarget, touchFirst, within } from "./sheet-focus";
+import { bandStart, hasTopLayer, layersMoved, panelBox, TOP_LAYER_EVENT, topLayers, type Box } from "./top-layer";
 
 export { sheetHoldsKey } from "./sheet-keys";
 
@@ -83,7 +83,10 @@ export class AfSheet extends AfElement {
   /** Another sheet lay above this one when it closed. */
   private coveredOnClose = false;
   private lastDock = 0;
+  private stoodAs?: Mode;
   private modalCounted = false;
+  /** The ancestors the shell was told through: a removed sheet takes its count and dock back along them. */
+  private toldPath: ParentNode[] = [];
   /** The entrance has finished (the modal count waits for it). */
   private entered = false;
   private closing = false;
@@ -131,7 +134,11 @@ export class AfSheet extends AfElement {
       if (this.open) await this.opened();
       else if (changed.get("open") === true) await this.closed();
     }
-    if (changed.has("detent") && this.open && changed.get("detent") !== undefined) void this.settleDetent();
+    // the size class arrives after the window's resize: a sheet that changed its form has moved its footer too
+    if (this.open && ((changed as PropertyValues).has("box") || this.stoodAs !== this.mode)) {
+      this.stoodAs = this.mode;
+      layersMoved();
+    }
     // keep dock inset in sync when the mode changes while open
     if (this.open) this.announce();
   }
@@ -142,6 +149,7 @@ export class AfSheet extends AfElement {
     this.unplace();
     this.unstack();
     this.release();
+    layersMoved();
   }
 
   /* ---------------------------------------------------------------- placement over the panel */
@@ -156,23 +164,9 @@ export class AfSheet extends AfElement {
     if (!prev || prev.top !== box.top || prev.left !== box.left || prev.width !== box.width || prev.height !== box.height) this.box = box;
     const edge = Math.max(0, Math.min(box.height, bannerBottom() - box.top));
     if (edge !== this.bannerEdge) this.bannerEdge = edge;
-    const start = edge ? this.bannerBand(edge, box) : 0;
+    const start = edge ? bandStart(edge, box, bannerTopInSight) : 0;
     if (start !== this.bannerStart) this.bannerStart = start;
   };
-
-  /**
-   * Where the undimmed banner band starts inside the panel's box; `edge` (no band) when no banner is
-   * in sight. The sheets' own scrims leave the hit test for that moment.
-   */
-  private bannerBand(edge: number, box: Box): number {
-    for (const l of topLayers) l.style.setProperty("--_hit", "none");
-    try {
-      const top = bannerTopInSight();
-      return top === null ? edge : Math.max(0, Math.min(edge, top - box.top));
-    } finally {
-      for (const l of topLayers) l.style.removeProperty("--_hit");
-    }
-  }
 
   private placing(): void {
     if (this.placed || !this.rendered) return;
@@ -229,6 +223,7 @@ export class AfSheet extends AfElement {
     const live = this.open && !this.away;
     if (modal && !this.modalCounted && live && this.entered) {
       this.modalCounted = true;
+      this.toldPath = ancestors(this);
       emit(this, MODAL_EVENT, 1);
     }
     const docked = this.mode === "docked" && live;
@@ -240,6 +235,7 @@ export class AfSheet extends AfElement {
     const dock = docked ? width + gap : 0;
     if (dock !== this.lastDock) {
       this.lastDock = dock;
+      this.toldPath = ancestors(this);
       emit(this, DOCK_EVENT, dock);
     }
   }
@@ -254,14 +250,14 @@ export class AfSheet extends AfElement {
     this.entered = false;
     if (this.modalCounted) {
       this.modalCounted = false;
-      emit(this, MODAL_EVENT, -1);
+      report(this, this.toldPath, MODAL_EVENT, -1);
     }
   }
 
   private releaseDock(): void {
     if (this.lastDock) {
       this.lastDock = 0;
-      emit(this, DOCK_EVENT, 0);
+      report(this, this.toldPath, DOCK_EVENT, 0);
     }
   }
 
@@ -294,7 +290,7 @@ export class AfSheet extends AfElement {
     void animate(this.scrim ?? panel, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.base, easing: EASE.out, fill: "backwards" });
     const entrance =
       mode === "bottom"
-        ? animate(panel, [{ transform: "translateY(100%)" }, { transform: "none" }], { duration: DUR.slow, fill: "backwards" })
+        ? animate(panel, [{ transform: "translateY(100%)" }, { transform: "none" }], { duration: DUR.sheetUp, fill: "backwards" })
         : mode === "dialog"
           ? animate(
               panel,
@@ -320,6 +316,7 @@ export class AfSheet extends AfElement {
     if (!this.open || this.closing || this.entered) return;
     this.entered = true;
     this.announce();
+    layersMoved(); // the footer has come to rest
   }
 
   /**
@@ -343,6 +340,7 @@ export class AfSheet extends AfElement {
       this.stack();
       this.requestUpdate();
     }
+    layersMoved();
   }
 
   private stack(): void {
@@ -403,7 +401,9 @@ export class AfSheet extends AfElement {
       this.returnFocus = null;
       this.returnPath = [];
       // another sheet opened from this one owns the focus now (it may open before this one has slid out): never pull it back behind that sheet
-      if (back?.isConnected && !this.coveredOnClose && !this.away && !focusInOtherSheet(this)) {
+      const at = deepActiveElement();
+      const moved = !!at && at !== document.body && !within(this, at); // the person or a reveal has put it elsewhere since
+      if (back?.isConnected && !moved && !this.coveredOnClose && !this.away && !focusInOtherSheet(this)) {
         if (this.returnRing) back.focus({ preventScroll: true });
         else focusQuietly(back);
       }
@@ -478,7 +478,10 @@ export class AfSheet extends AfElement {
     const d = this.drag;
     this.drag = undefined;
     if (!d || !this.panel) return;
-    const dy = e.clientY - d.y0;
+    // a gesture the system took away (a call, an edge swipe) is no release: the sheet settles back
+    const cancelled = e.type === "pointercancel";
+    const dy = cancelled ? 0 : e.clientY - d.y0;
+    if (cancelled) d.v = 0;
     const panel = this.panel;
     const scrim = this.scrim;
     if (dy > d.height * 0.3 || d.v > 0.6) {
@@ -518,11 +521,6 @@ export class AfSheet extends AfElement {
     if (prefersReducedMotion()) return;
     await animate(panel, [{ transform: from }, { transform: "none" }], { duration: DUR.base, easing: EASE.out });
   };
-
-  private async settleDetent(): Promise<void> {
-    // The bottom edge stays put, the top edge moves: FLIP the panel from its old top.
-    await this.updateComplete;
-  }
 
   override render(): TemplateResult | typeof nothing {
     if (!this.rendered) return nothing;

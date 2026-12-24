@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.util import dt as dt_util
 
 from .api.errors import ApiError, FrameFullError
-from .const import CONFIRM_STEP_TIMEOUT_SECONDS
+from .const import CONFIRM_STEP_TIMEOUT_SECONDS, PRIORITY_MANUAL
 from .frame_delete import FrameRemoval, RemovalError
 from .frame_sync_copy import FrameSyncError
 from .imaging import InvalidImageError
@@ -70,7 +70,9 @@ class ResendMixin:
             self.frame.fetches_on_wake
             and self._app is not None
             and self._app.calls_to_spare
-            and self.sync.online
+            # An offline frame gets its wakes only for a selected picture (issue #11), but one that
+            # is gone must not use up the calls of the others: only for a picture a person sent.
+            and (self.sync.online or delivery.priority >= PRIORITY_MANUAL)
             and not self.sync.map.quiet
             and not ctx.get("resent")
             and not self._cloud_selected(delivery)

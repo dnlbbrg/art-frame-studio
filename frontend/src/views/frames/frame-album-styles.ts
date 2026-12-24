@@ -105,6 +105,11 @@ export const albumStyles = css`
     transform: scale(var(--af-press-scale));
   }
   /* The proxy turns each thumb as the frame hangs, so a landscape frame shows landscape tiles. */
+  /* a landscape tile is only three quarters as tall as it is wide: fewer columns before the height, which is the
+     touch target of the picture's menu, falls under the minimum */
+  :host([orientation="landscape"]) .strip {
+    grid-template-columns: repeat(auto-fill, minmax(max(calc(var(--af-target-min) * 4 / 3), calc((100% - 4 * var(--af-space-3)) / 5)), 1fr));
+  }
   :host([orientation="landscape"]) .thumb {
     aspect-ratio: 4 / 3;
   }

@@ -125,6 +125,8 @@ export class AfImage extends AfElement {
     const img = this.renderRoot.querySelector("img");
     if (img?.complete && img.naturalWidth > 0) {
       decoded.add(this.src || this.thumb);
+      // from the cache: there at once, a fade would only make it late
+      this.known = true;
       this.loaded = true;
     }
   }

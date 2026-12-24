@@ -10,6 +10,8 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
+from pathlib import Path
+import re
 import time
 from typing import Any
 
@@ -18,12 +20,15 @@ from homeassistant.util import dt as dt_util
 import pytest
 
 from custom_components.artframe_studio.api.errors import ApiError, ApiUnavailableError
+from custom_components.artframe_studio.api.limiter_budget import CALLS_PER_ROTATION
 from custom_components.artframe_studio.const import PRIORITY_SCHEDULE
 from custom_components.artframe_studio.models import Delivery, DeliveryPhase
 
 from .delivery_support import Env, delivery_fast_sleep  # noqa: F401
 from .eviction_support import eviction_env, not_shown, send_one  # noqa: F401
 from .fakes import pattern
+
+README = Path(__file__).parent.parent / "README.md"
 
 
 def passes_over(env: Env, uploads: int, then: Callable[[], Any] | None = None) -> None:
@@ -61,6 +66,17 @@ async def test_it_is_sent_twice_at_most(make: Any) -> None:
     not_shown(await send_one(env), "landed")
     assert env.frame.upload_calls == 2
     assert len(env.frame.album) == 4
+
+
+async def test_the_readme_names_what_a_change_passed_over_twice_costs(make: Any) -> None:
+    env = await make(1, 3)
+    passes_over(env, 99)
+    before = env.frame.status_calls
+    not_shown(await send_one(env), "landed")
+    counted = env.frame.upload_calls + env.frame.status_calls - before
+    named = re.search(r"that change costs up to about (\d+)", README.read_text("utf-8"))
+    assert named is not None
+    assert CALLS_PER_ROTATION < counted <= int(named.group(1))
 
 
 async def test_a_selected_upload_is_not_sent_again(make: Any) -> None:
@@ -115,7 +131,6 @@ async def test_the_frame_fetches_an_open_picture_before_the_second_upload(make: 
     "why",
     [
         "no calls",
-        "offline",
         "turned",
         "quiet",
         "other choice",
@@ -131,8 +146,6 @@ async def test_it_stays_with_one_upload(make: Any, why: str) -> None:
         frame = env.frame
         if why == "no calls":
             env.queue._app.calls_to_spare = False
-        elif why == "offline":
-            frame.online = False
         elif why == "turned":
             env.queue._ctx[env.queue.current().id]["mounting"] = 90
         elif why == "quiet":

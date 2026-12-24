@@ -143,6 +143,18 @@ export const segmentedNavStyles = css`
     opacity: 1;
     pointer-events: auto;
   }
+  /* on touch the chevrons are 44 px themselves: the host's clip at its edge and the scroller would cut a hit area
+     that reaches past a smaller square */
+  @media (pointer: coarse) {
+    .chev {
+      --af-icon-button-w: var(--af-target-min);
+      --af-icon-button-h: var(--af-target-min);
+    }
+    :host([mode="tabs"]) nav {
+      --_cover-start: var(--af-target-min);
+      --_cover-end: calc(var(--af-target-min) + var(--af-space-2));
+    }
+  }
   /* label and count share one baseline; the count stands --af-count-gap after the label's text, its inline
      padding counted in */
   .face {
@@ -181,6 +193,11 @@ export const segmentedNavStyles = css`
     background: var(--_rule, var(--af-place-mark));
     opacity: 0;
     transition: opacity var(--af-dur-state) var(--af-ease-state);
+  }
+  /* until the travelling rule is placed the current tab draws its own */
+  nav:not([data-placed]) a[aria-current="page"]::after,
+  nav:not([data-placed]) button[aria-selected="true"]::after {
+    opacity: 1;
   }
   /* hover: the mark preview alone, the label keeps its rest grey (one cue) */
   @media (hover: hover) {

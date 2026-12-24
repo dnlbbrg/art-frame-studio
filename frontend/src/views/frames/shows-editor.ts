@@ -1,9 +1,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement } from "../../define";
-import { baseStyles, emit } from "../../styles/base";
+import { baseStyles } from "../../styles/base";
 import { t } from "../../i18n";
 import "../../components/af-button";
-import "../../components/af-confirm";
 import "../../components/af-help";
 import "../../components/af-list-item";
 import "../../components/af-segmented";
@@ -11,11 +10,14 @@ import "../../components/af-sheet";
 import "../../components/af-skeleton";
 import "../schedules/budget-meter";
 import { budgetLevel, MIN_INTERVAL, minIntervalMinutes } from "../schedules/logic";
+import { slideshowTitle } from "../schedules/editor-source";
 import { planName, type Names } from "../schedules/sleep-logic";
 import "./frame-picker";
 import { costSentence, batteryRangeFor, intervalProblem, MAX_INTERVAL, PRESET_INTERVALS, presetRow } from "./shows-logic";
+import { renderElsewhere } from "../schedules/editor-elsewhere";
 import "../schedules/conditions-strings";
 import "./shows-strings";
+import { movedAway } from "./shows-record";
 import { showsEditorStyles } from "./shows-editor-styles";
 import { AfShowsEditorSource } from "./shows-editor-source";
 import { whenValue, whenWords } from "./shows-when";
@@ -42,7 +44,9 @@ export class AfShowsEditor extends AfShowsEditorSource {
       // the detail follows its row: a row that is not `expandable` never shows its detail slot
       html`<af-list-item radio density="compact" data-key=${key} ?disabled=${disabled} ?selected=${selected} @af-activate=${onPick}>
           ${title}
-          <span slot="meta" class=${this.previewing && loaded ? "stale" : ""}>${meta ?? (waiting ? html`<af-skeleton class="meta-sk" line></af-skeleton>` : nothing)}</span>
+          <span slot="meta" class=${this.previewing && loaded ? "stale" : ""}
+            ><af-skeleton-gate ?loading=${waiting && meta === null}>${meta ?? nothing}<af-skeleton slot="skeleton" class="meta-sk" line></af-skeleton></af-skeleton-gate
+          ></span>
           ${range ? html`<span slot="trailing" class="range">${range}</span>` : nothing}
         </af-list-item>
         ${detail ?? nothing}`;
@@ -64,10 +68,11 @@ export class AfShowsEditor extends AfShowsEditorSource {
           ?error=${problem !== null}
           .value=${Number.isFinite(shown) ? String(shown) : ""}
           @af-input=${(e: CustomEvent<string>) => {
+            // left empty: nothing was entered, the field shows its last figure again
+            if (e.detail === "") return;
             const n = Number(e.detail);
-            const ok = e.detail !== "" && Number.isFinite(n);
-            const minutes = ok ? Math.round(n * (this.unit === "h" ? 60 : 1)) : 0;
-            if (ok && this.unit === "h" && !Number.isInteger(n)) this.unit = "min";
+            const minutes = Math.round(n * (this.unit === "h" ? 60 : 1));
+            if (this.unit === "h" && !Number.isInteger(n)) this.unit = "min";
             this.patch({ interval_minutes: minutes });
           }}
         ></af-field>
@@ -113,10 +118,14 @@ export class AfShowsEditor extends AfShowsEditorSource {
     const names: Names = {
       frame: (id) => store.frameName(id),
       place: (id) => store.state.places.find((p) => p.id === id)?.name ?? "",
-      rotation: (id) => store.state.rotations.find((r) => r.id === id)?.name ?? "",
+      rotation: (id) => {
+        const r = store.state.rotations.find((x) => x.id === id);
+        return r ? slideshowTitle(r, store.state.albums) : "";
+      },
     };
-    const never = !!this.origin.ownId && !!sleep?.dead_rotation_ids.includes(this.origin.ownId);
-    const href = this.origin.ownId ? `${this.basePath}/schedules/${this.origin.ownId}` : "";
+    const id = this.liveId();
+    const never = !!id && !!sleep?.dead_rotation_ids.includes(id);
+    const href = id ? `${this.basePath}/schedules/${id}` : "";
     const when = whenWords(store.state.timeZone, Date.now(), this.names);
     return html`<fieldset class="when">
       <legend>${t("shows.whenRow")} <af-help topic="help.schedules.when" about=${t("shows.whenRow")}></af-help></legend>
@@ -168,7 +177,7 @@ export class AfShowsEditor extends AfShowsEditorSource {
   private renderBack(): TemplateResult | typeof nothing {
     const store = this.store.value;
     const walls = this.origin.shows.kind === "own" ? this.origin.shows.replacesWalls : [];
-    if (walls.length === 0 || this.origin.before.length === 0) return nothing;
+    if (walls.length === 0 || this.origin.before.length === 0 || this.gone()) return nothing;
     const wall = walls.map((p) => p.name).join(", ");
     return html`<fieldset class="back">
       <af-button variant="destructive-quiet" icon="trash" ?disabled=${this.saving} @click=${() => void this.backToWall()}>${t("shows.ed.backToWall", { wall })}</af-button>
@@ -177,13 +186,15 @@ export class AfShowsEditor extends AfShowsEditorSource {
   }
 
   private renderFooter(blockedBy: string): TemplateResult {
+    const gone = this.gone();
     return html`<div slot="footer" class="footer">
-      ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}
+      ${gone && movedAway(this.store.value.state.rotations, this.origin.ownId, this.draftDevice) ? html`<af-notice class="elsewhere" role="alert" tone="warning" text=${t("shows.ed.moved")}></af-notice>` : renderElsewhere(gone, this.off)}
+      ${this.error || this.day.message ? html`<p class="err" role="alert">${this.error || this.day.message}</p>` : nothing}
       <div class="actions">
         <span class="spacer"></span>
         <af-button @click=${() => this.cancel()}>${t("action.cancel")}</af-button>
-        <af-button variant="primary" ?loading=${this.saving} loading-label=${t("action.saving")} disabled-reason=${blockedBy} ?disabled=${blockedBy !== ""} @click=${() => void this.save()}
-          >${t("action.save")}</af-button
+        <af-button variant="primary" ?loading=${this.saving} loading-label=${t("action.saving")} disabled-reason=${blockedBy} ?disabled=${blockedBy !== ""} .action=${() => this.save()}
+          >${t(gone ? "elsewhere.create" : "action.save")}</af-button
         >
       </div>
     </div>`;
@@ -196,28 +207,30 @@ export class AfShowsEditor extends AfShowsEditorSource {
     const d = this.draft;
     const blockedBy = this.blocked();
     const rotates = d.mode === "rotate";
-    return html`<af-sheet ?open=${this.open} focus-title heading=${t("shows.ed.title", { frame: store.frameName(this.draftDevice || this.deviceId) })} @af-close=${() => this.cancel()}>
+    return html`<af-sheet
+        ?open=${this.open}
+        focus-title
+        heading=${t("shows.ed.title", { frame: store.frameName(this.draftDevice || this.deviceId) })}
+        @af-close=${(e: Event) => {
+          e.stopPropagation();
+          this.cancel();
+        }}
+      >
         <div class="form">
           ${this.renderLive()} ${this.renderMode()} ${rotates ? html`${this.renderSource()} ${this.renderFits()} ${this.renderPresets()} ${this.renderWhen()}` : this.renderPicture()}
           ${this.renderCost()} ${this.renderBack()}
         </div>
         ${this.renderFooter(blockedBy)}
       </af-sheet>
-      <af-confirm
-        ?open=${this.discardOpen}
-        heading=${t("shows.ed.discard")}
-        confirm-label=${t("shows.ed.discardConfirm")}
-        @af-cancel=${() => {
-          this.discardOpen = false;
-          this.pendingHref = "";
+      ${this.leave.render()}
+      <af-frame-picker
+        device-id=${this.deviceId}
+        ?open=${this.pickerOpen}
+        @af-close=${(e: Event) => {
+          e.stopPropagation();
+          this.pickerOpen = false;
         }}
-        @af-confirm=${() => {
-          this.discardOpen = false;
-          this.close();
-          if (this.pendingHref) emit(this, "af-navigate", this.pendingHref);
-        }}
-      ></af-confirm>
-      <af-frame-picker device-id=${this.deviceId} ?open=${this.pickerOpen} @af-close=${() => (this.pickerOpen = false)}></af-frame-picker>`;
+      ></af-frame-picker>`;
   }
 }
 

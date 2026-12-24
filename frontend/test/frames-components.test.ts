@@ -45,7 +45,7 @@ describe("frame detail: delete with backup guarantee", () => {
     const frame = r.store.state.frames.find(supported) as FrameEntry;
     const el = await detail(r, frame);
     await (el as unknown as { confirmDelete(): Promise<void> }).confirmDelete();
-    expect(r.calls.find((c) => c.type === DELETE)?.payload).toEqual({ device_id: frame.info.device_id, album_id: 1000 });
+    expect(r.calls.find((c) => c.type === DELETE)?.payload).toEqual({ device_id: frame.info.device_id, album_id: 1001 });
     expect(r.store.state.toasts.at(-1)?.tone).toBe("green");
     expect((el as unknown as { deleteOpen: boolean }).deleteOpen).toBe(false);
   });

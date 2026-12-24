@@ -61,7 +61,7 @@ export const switchStyles = css`
     border-radius: var(--af-radius-xs);
     background-color: var(--af-switch-knob);
     transition:
-      transform var(--af-dur-base) var(--af-ease-out),
+      transform var(--af-dur-knob-travel) var(--af-ease-out),
       var(--af-state-transition);
   }
   .spin {
@@ -88,12 +88,13 @@ export const switchStyles = css`
       background-color: var(--af-switch-on-hover);
     }
   }
-  /* pressed: the knob settles a touch */
+  /* pressed: the knob stretches toward the other side, its outer edge stays put (af-fields plays the travel) */
   button:active:not([aria-disabled="true"], [aria-busy="true"]) .knob {
-    transform: scale(var(--af-press-scale));
+    transform: translateX(var(--af-switch-lean)) scaleX(var(--af-knob-long));
+    transition-duration: var(--af-dur-knob-press);
   }
   button[aria-checked="true"]:active:not([aria-disabled="true"], [aria-busy="true"]) .knob {
-    transform: translateX(var(--af-switch-travel)) scale(var(--af-press-scale));
+    transform: translateX(calc(var(--af-switch-travel) - var(--af-switch-lean))) scaleX(var(--af-knob-long));
   }
   /* not saved: the one red of the switch. The knob offset keeps the knob still while the edge grows from 1 to 2 px */
   :host([error]) .track {
@@ -124,6 +125,12 @@ export const switchStyles = css`
   @media (prefers-reduced-motion: reduce) {
     .knob {
       transition: var(--af-state-transition);
+    }
+    button:active:not([aria-disabled="true"], [aria-busy="true"]) .knob {
+      transform: none;
+    }
+    button[aria-checked="true"]:active:not([aria-disabled="true"], [aria-busy="true"]) .knob {
+      transform: translateX(var(--af-switch-travel));
     }
   }
 `;

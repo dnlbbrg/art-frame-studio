@@ -1,11 +1,15 @@
-import { autoUpdate, computePosition, flip, offset, shift, type Placement } from "@floating-ui/dom";
-import { css, html, nothing, type TemplateResult } from "lit";
+import type { Placement } from "@floating-ui/dom";
+import { html, nothing, type TemplateResult } from "lit";
 import { property, query, state } from "lit/decorators.js";
 import { customElement } from "../define";
 import { SizeController } from "../data/layout";
+import { t } from "../i18n";
 import { AfElement, baseStyles, emit } from "../styles/base";
 import { deepFocusables } from "../styles/focus";
-import { DUR, EASE, SHIFT, play } from "../styles/motion";
+import { DUR } from "../styles/motion";
+import { menuStyles } from "./af-menu-styles";
+import { GrownPanel } from "./grown-panel";
+import { hold } from "./hold";
 import "./af-icon";
 import "./af-sheet";
 
@@ -20,6 +24,10 @@ export interface MenuItem {
   disabled?: boolean;
   /** The reason under the label, in the second grey; a disabled item keeps it readable (only its icon and label dim). */
   hint?: string;
+  /** A final action: held instead of clicked, `long` when nothing brings the thing back. Its `hint` says what goes. */
+  hold?: "short" | "long";
+  /** What a held item is about (an id): a hold that began for something else ends. */
+  about?: string;
   /** A non interactive group heading row ("Format", "Sortierung"); only `label` is used. */
   heading?: boolean;
 }
@@ -29,146 +37,11 @@ export interface MenuItem {
  * (44 on narrow, where it opens as a bottom sheet). Arrows, Home/End, typeahead, Enter, Esc.
  * Destructive items sit at the bottom after a divider. Emits `af-select` with `{ id }`. Hover and press lay the
  * neutral state layer over an item; a choice rests in the second grey, the chosen one is
- * ink at 600 with a trailing check, an action is plain with its icon. A `heading` item is a group title.
+ * ink at 600 with a trailing check, an action is plain with its icon. An item with `hold` is held to confirm. A `heading` item is a group title.
  */
 @customElement("af-menu")
 export class AfMenu extends AfElement {
-  static override styles = [
-    baseStyles,
-    css`
-      :host {
-        display: inline-block;
-        position: relative;
-      }
-      /* The open menu lives in the top layer (popover API): no transformed, contained or clipped
-         ancestor (a sheet panel, a page in transition) can trap it or its hits. The UA popover
-         box is reset so floating-ui alone places it. */
-      .pop {
-        position: fixed;
-        z-index: var(--af-z-popover);
-        inset: 0 auto auto 0;
-        margin: 0;
-        border: 0;
-        overflow: visible;
-        color: inherit;
-        min-width: var(--af-popover-min);
-        max-width: var(--af-popover-max);
-        padding: var(--af-space-1);
-        background: var(--af-surface-raised);
-        border-radius: var(--af-radius-md);
-        /* a hairline ring keeps the edge on a dark wall where the shadow is lost */
-        box-shadow:
-          var(--af-shadow-float),
-          0 0 0 var(--af-line-w) var(--af-line);
-      }
-      .list {
-        display: flex;
-        flex-direction: column;
-      }
-      .item {
-        display: flex;
-        align-items: center;
-        gap: var(--af-space-2);
-        width: 100%;
-        height: var(--af-control-h);
-        padding: 0 var(--af-space-3);
-        border: 0;
-        border-radius: var(--af-radius-sm);
-        background: transparent;
-        color: var(--af-text-2);
-        font: var(--af-type-ui);
-        text-align: left;
-        cursor: pointer;
-        transition: var(--af-state-transition);
-      }
-      :host([size="narrow"]) .item,
-      .sheet-list .item {
-        height: var(--af-target-min);
-      }
-      /* in a sheet the items hang by their padding: their labels stand on the sheet title's edge */
-      .sheet-list {
-        margin-inline: calc(-1 * var(--af-space-3));
-      }
-      /* interaction states: hover lays the neutral state layer over the item, pressed the
-         stronger one; the label keeps its colour, so the fill is the one cue */
-      @media (hover: hover) {
-        .item:hover:not([disabled]) {
-          background-color: var(--af-layer-hover);
-        }
-      }
-      .item:active:not([disabled]) {
-        background-color: var(--af-layer-pressed);
-      }
-      /* keyboard: the ring sits inside the menu's padding */
-      .item:focus-visible {
-        outline: var(--af-rule-w) solid var(--af-focus);
-        outline-offset: calc(-1 * var(--af-rule-w));
-        box-shadow: none;
-      }
-      .item[aria-checked="true"] {
-        color: var(--af-text);
-        font: var(--af-type-ui-strong);
-      }
-      .item[disabled] {
-        opacity: var(--af-disabled-opacity);
-        cursor: not-allowed;
-      }
-      .item.destructive,
-      .item.destructive:hover,
-      .item.destructive:active,
-      .item.destructive:focus-visible {
-        color: var(--af-destructive-text);
-      }
-      .heading {
-        padding: var(--af-space-2) var(--af-space-3) var(--af-space-1);
-        color: var(--af-text-2);
-        font: var(--af-type-caption);
-      }
-      .item.hinted {
-        height: auto;
-        min-height: var(--af-control-h);
-        padding-block: var(--af-space-2);
-      }
-      :host([size="narrow"]) .item.hinted,
-      .sheet-list .item.hinted {
-        min-height: var(--af-target-min);
-      }
-      .item.hinted[disabled] {
-        opacity: 1;
-      }
-      .item.hinted[disabled] af-icon,
-      .item.hinted[disabled] .name {
-        opacity: var(--af-disabled-opacity);
-      }
-      .hint {
-        display: block;
-        color: var(--af-text-2);
-        font: var(--af-type-meta);
-        white-space: normal;
-        text-wrap: pretty;
-      }
-      .item .label {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .item af-icon {
-        --af-icon-px: var(--af-icon-sm);
-      }
-      .shortcut {
-        color: var(--af-text-3);
-        font: var(--af-type-meta);
-      }
-      hr {
-        height: var(--af-line-w);
-        margin: var(--af-space-1) 0;
-        border: 0;
-        background: var(--af-line);
-      }
-    `,
-  ];
+  static override styles = [baseStyles, menuStyles];
 
   @property({ attribute: false }) items: MenuItem[] = [];
   @property() label = "";
@@ -180,19 +53,29 @@ export class AfMenu extends AfElement {
   @property({ type: Number }) distance = 8;
   @state() private open = false;
   @query(".pop") private pop?: HTMLElement;
-  private cleanup?: () => void;
   /** Set while the menu is open at a point (a context menu): where it sits and where focus goes back to. */
   private point?: { x: number; y: number; back?: HTMLElement };
   private typed = "";
   private typedTimer = 0;
   private readonly size = new SizeController(this);
+  /** The held item that was only tapped: its second line says how it works. */
+  @state() private tapped: string | null = null;
+  private readonly grown = new GrownPanel(this, {
+    panel: () => this.pop,
+    from: () => this.origin(),
+    placement: () => (this.point ? "bottom-start" : this.placement),
+    distance: () => (this.point ? 0 : this.distance),
+  });
 
   private get trigger(): HTMLElement | null {
     return this.querySelector<HTMLElement>('[slot="trigger"]');
   }
 
   private toggle = (): void => {
-    this.open ? this.close() : void this.show();
+    if (this.open) return this.close();
+    // the point is kept while a context menu shrinks back into it; from here on the trigger is the origin
+    this.point = undefined;
+    void this.show();
   };
 
   /** Open as a context menu at a viewport point (no trigger); `back` gets focus again when it closes. */
@@ -202,48 +85,37 @@ export class AfMenu extends AfElement {
     void this.show();
   }
 
+  /** What the menu grows out of: a point (its zero size box), the named ancestor or the trigger. */
+  private origin(): Element | { getBoundingClientRect: () => DOMRect } | null {
+    const at = this.point;
+    if (at) return { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) };
+    return (this.anchor && this.closest<HTMLElement>(this.anchor)) || this.trigger;
+  }
+
   private async show(): Promise<void> {
+    this.tapped = null;
     this.open = true;
     this.trigger?.setAttribute("aria-expanded", "true");
-    await this.updateComplete;
-    const pop = this.pop;
-    const trigger = this.trigger;
-    const at = this.point;
-    // a point is a zero size reference; the menu opens to its bottom right and flips/shifts to stay in view
-    const ref = at ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) } : (this.anchor && this.closest<HTMLElement>(this.anchor)) || trigger;
-    if (pop && ref) {
-      if (typeof pop.showPopover === "function" && !pop.matches(":popover-open")) pop.showPopover();
-      const place = async (): Promise<void> => {
-        const { x, y } = await computePosition(ref, pop, {
-          strategy: "fixed",
-          placement: at ? "bottom-start" : this.placement,
-          middleware: [offset(at ? 0 : this.distance), flip(), shift({ padding: 8 })],
-        });
-        pop.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-      };
-      if (at) {
-        void place();
-        window.addEventListener("scroll", this.onScroll, true);
-        this.cleanup = () => window.removeEventListener("scroll", this.onScroll, true);
-      } else this.cleanup = autoUpdate(ref as Element, pop, place);
-      play(pop, [{ opacity: 0, translate: `0 ${-SHIFT.menu}px` } as Keyframe, { opacity: 1, translate: "0 0" } as Keyframe], { duration: DUR.base, easing: EASE.out });
-    }
-    this.focusItem(0);
+    if (this.point) window.addEventListener("scroll", this.onScroll, true);
     window.addEventListener("pointerdown", this.outside, true);
+    await this.updateComplete;
+    this.focusItem(0);
   }
 
   close(returnFocus = true): void {
     if (!this.open) return;
-    this.cleanup?.();
-    this.cleanup = undefined;
-    window.removeEventListener("pointerdown", this.outside, true);
+    this.unlisten();
     this.open = false;
     this.trigger?.setAttribute("aria-expanded", "false");
     // the trigger is a component host (af-icon-button): focus the control inside it, else focus is lost
     // and a sheet opened from an item has nothing to return to
     const trigger = this.point ? this.point.back : this.trigger;
-    this.point = undefined;
     if (returnFocus && trigger) (deepFocusables(trigger.shadowRoot ?? trigger)[0] ?? trigger).focus();
+  }
+
+  private unlisten(): void {
+    window.removeEventListener("scroll", this.onScroll, true);
+    window.removeEventListener("pointerdown", this.outside, true);
   }
 
   private onScroll = (e: Event): void => {
@@ -262,22 +134,22 @@ export class AfMenu extends AfElement {
   }
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.cleanup?.();
-    window.removeEventListener("pointerdown", this.outside, true);
+    this.close(false);
     this.removeEventListener("click", this.onTriggerClick);
     this.removeEventListener("keydown", this.onTriggerKey);
   }
 
   private onTriggerClick = (e: MouseEvent): void => {
-    const t = this.trigger;
-    if (t && e.composedPath().includes(t)) this.toggle();
+    const trigger = this.trigger;
+    if (trigger && e.composedPath().includes(trigger)) this.toggle();
   };
 
   private onTriggerKey = (e: KeyboardEvent): void => {
-    const t = this.trigger;
-    if (!t || !e.composedPath().includes(t) || this.open) return;
+    const trigger = this.trigger;
+    if (!trigger || !e.composedPath().includes(trigger) || this.open) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      this.point = undefined;
       void this.show();
     }
   };
@@ -334,7 +206,7 @@ export class AfMenu extends AfElement {
   }
 
   private select(item: MenuItem): void {
-    if (item.disabled) return;
+    if (item.disabled || !this.open) return;
     this.close();
     emit(this, "af-select", { id: item.id });
   }
@@ -342,16 +214,35 @@ export class AfMenu extends AfElement {
   /** `lead`: some item of the menu has an icon, so an item without one keeps the icon column empty and every label starts at one x. */
   private renderItem(item: MenuItem, lead: boolean): TemplateResult {
     if (item.heading) return html`<div class="heading" role="presentation">${item.label}</div>`;
-    return html`<button
-      class="item ${item.destructive ? "destructive" : ""} ${item.hint ? "hinted" : ""}"
-      role=${item.checked !== undefined ? "menuitemradio" : "menuitem"}
-      aria-checked=${item.checked !== undefined ? String(item.checked) : nothing}
-      ?disabled=${item.disabled}
-      @click=${() => this.select(item)}
-    >
-      ${item.icon || lead ? html`<af-icon name=${item.icon ?? ""}></af-icon>` : nothing}
-      <span class="label">${item.hint ? html`<span class="name">${item.label}</span><span class="hint">${item.hint}</span>` : item.label}</span>
-      ${item.shortcut && this.size.value !== "narrow" ? html`<span class="shortcut">${item.shortcut}</span>` : nothing} ${item.checked ? html`<af-icon name="check"></af-icon>` : nothing}
+    const cls = `item ${item.destructive ? "destructive" : ""} ${item.hint ? "hinted" : ""} ${item.hold ? "hold" : ""}`;
+    const role = item.checked !== undefined ? "menuitemradio" : "menuitem";
+    const how = item.hold && this.tapped === item.id;
+    const hint = how ? t("hold.hint") : item.hint;
+    // a held row has room for both of its second lines from the start, so a tap never moves it from under the pointer
+    const room = item.hold && item.hint ? html`<span class="hint room" aria-hidden="true">${how ? item.hint : t("hold.hint")}</span>` : nothing;
+    const content = html`${item.icon || lead ? html`<af-icon name=${item.icon ?? ""}></af-icon>` : nothing}
+      <span class="label">${hint ? html`<span class="name">${item.label}</span><span class="says"><span class="hint">${hint}</span>${room}</span>` : item.label}</span>
+      ${item.shortcut && this.size.value !== "narrow" ? html`<span class="shortcut">${item.shortcut}</span>` : nothing} ${item.checked ? html`<af-icon name="check"></af-icon>` : nothing}`;
+    if (item.hold) return this.renderHeld(item, cls, content);
+    return html`<button class=${cls} role=${role} aria-checked=${item.checked !== undefined ? String(item.checked) : nothing} ?disabled=${item.disabled} @click=${() => this.select(item)}>
+      ${content}
+    </button>`;
+  }
+
+  private renderHeld(item: MenuItem, cls: string, content: TemplateResult): TemplateResult {
+    const press = hold({
+      duration: item.hold === "long" ? DUR.holdLong : DUR.holdFill,
+      fill: (el) => el.querySelector<HTMLElement>(".fill"),
+      done: () => this.select(item),
+      tap: () => (this.tapped = item.id),
+      arm: (armed) => (this.tapped = armed ? item.id : null),
+      off: item.disabled,
+      about: item.about,
+    });
+    // Safari takes the focus away from a pressed button; let go early, the menu is still open and listens to its keys
+    const stay = (e: Event): void => void (this.open && (e.currentTarget as HTMLElement).focus({ preventScroll: true }));
+    return html`<button class=${cls} role="menuitem" aria-description=${t("hold.say")} ?disabled=${item.disabled} @pointerup=${stay} ${press}>
+      <span class="fill" aria-hidden="true"></span>${content}
     </button>`;
   }
 
@@ -364,6 +255,10 @@ export class AfMenu extends AfElement {
     </div>`;
   }
 
+  protected override willUpdate(): void {
+    this.grown.sync(this.open && this.size.value !== "narrow");
+  }
+
   /** The host says it is open, so its owner can keep the trigger visible while the menu is. */
   protected override updated(): void {
     this.toggleAttribute("open", this.open);
@@ -371,7 +266,7 @@ export class AfMenu extends AfElement {
 
   override render(): TemplateResult {
     const narrow = this.size.value === "narrow";
-    return html`<slot name="trigger" aria-haspopup="menu"></slot> ${this.open && !narrow ? html`<div class="pop" popover="manual">${this.renderList()}</div>` : nothing}
+    return html`<slot name="trigger" aria-haspopup="menu"></slot> ${this.grown.present ? html`<div class="pop" popover="manual" ?inert=${this.grown.leaving}>${this.renderList()}</div>` : nothing}
       ${
         narrow
           ? html`<af-sheet heading=${this.label} ?open=${this.open} @af-close=${() => this.close()}>

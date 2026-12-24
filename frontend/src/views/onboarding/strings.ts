@@ -49,7 +49,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   "ob.frames.landscape": ["Querformat", "Landscape"],
   "ob.frames.hang": ["Wie er hängt", "How it hangs"],
   "ob.frames.upsideDown": ["Kopfüber montiert", "Mounted upside down"],
-  "ob.frames.sizeHelper": ["Voreingestellt sind 13,3\u00a0Zoll.", "It starts at 13.3\u00a0inch."],
+  "ob.frames.sizeHelper": ["Voreingestellt sind 13,3\u00a0Zoll.", "It starts at 13.3\u00a0inches."],
   "ob.frames.notes": [
     "Die Größe meldet SwitchBot nicht, prüf sie bei jedem Rahmen. Kopfüber montiert stellst du ein, wenn der Rahmen verkehrt herum hängt, etwa weil das Kabel so besser liegt. Damit stimmt die Vorschau hier. Die Bilder selbst dreht der Rahmen nach seiner Einstellung in der SwitchBot-App.",
     "SwitchBot does not report the size, so check it for every frame. Turn on mounted upside down when the frame hangs the other way up, for example so the cable sits better. This keeps the preview here right. The frame turns the images themselves by its setting in the SwitchBot app.",
@@ -168,8 +168,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
     "You can do this later too. Send images any time from the wall or the library.",
   ],
   "ob.image.budgetLow": ["Heute sind {percent} der Abrufe verbraucht. Ein Bild braucht nur wenige.", "{percent} of today's requests are used. One image needs only a few."],
-  "ob.image.budgetOut": ["Abrufbudget aufgebraucht. Senden geht ab 0:00 wieder (in {left}).", "Request budget used up. Sending works again from midnight (in {left})."],
-  "ob.hoursLeft": ["{time} Std.", "{time} h"],
+  "ob.image.budgetOut": ["Abrufbudget aufgebraucht. Senden geht ab Mitternacht wieder (in {left}).", "Request budget used up. Sending works again from midnight (in {left})."],
   "ob.image.noConnection": ["Keine Verbindung zu Home Assistant", "No connection to Home Assistant"],
 
   "ob.auto.title": ["Automatik", "Automation"],
@@ -203,7 +202,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
     "A slideshow shows images from an album. Upload images to your library first.",
   ],
   "ob.auto.noAlbums.create.one": ["Album aus dem Bild anlegen", "Create an album from the image"],
-  "ob.auto.noAlbums.create.other": ["Album aus allen {n}\u00a0Bildern anlegen", "Create an album from all {n}\u00a0images"],
+  "ob.auto.noAlbums.create.other": ["Album aus {n}\u00a0Bildern anlegen", "Create album from {n}\u00a0images"],
   "ob.auto.noAlbums.pick": ["Bilder selbst wählen", "Pick the images yourself"],
   "ob.auto.noAlbums.toLibrary": ["Zur Bibliothek", "Go to the library"],
   "ob.auto.noAlbums.failed": ["Das Album ließ sich nicht anlegen. Versuch es noch einmal.", "The album could not be created. Try again."],
@@ -214,7 +213,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   "ob.auto.costFits": ["Das passt locker in dein Abrufbudget von {share}.", "That fits easily into your request budget of {share}."],
   "ob.auto.costTight": ["Das wird knapp: Heute sind schon {used} von {share} verbraucht.", "That gets tight: {used} of {share} are already used today."],
   "ob.auto.costOut": [
-    "Das Abrufbudget für heute ist aufgebraucht ({used} von {share}). Die Diashow startet ab 0:00 (in {left}).",
+    "Das Abrufbudget für heute ist aufgebraucht ({used} von {share}). Die Diashow startet ab Mitternacht (in {left}).",
     "Today's request budget is used up ({used} of {share}). The slideshow starts at midnight (in {left}).",
   ],
   "ob.auto.legend.used": ["Heute genutzt {n}", "Used today {n}"],

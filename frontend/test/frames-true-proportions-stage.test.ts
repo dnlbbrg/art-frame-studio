@@ -109,7 +109,7 @@ describe("a swapped frame's outline reads on a wall photo", () => {
 describe("the editor stage draws an outline exactly on the screen", () => {
   it("an other target hides the af-frame and places #outline on the screen box", () => {
     const engine = src("editor/engine.ts");
-    expect(engine).toMatch(/<div class="outline" id="outline"><\/div>/);
+    expect(src("editor/markup.ts")).toMatch(/<div class="outline" id="outline"><\/div>/);
     expect(engine).toMatch(/bz\.style\.visibility = outlineOnly \? "hidden" : "";/);
     expect(engine).toMatch(/Object\.assign\(ol\.style, \{ left: `\$\{scr\.x\}px`, top: `\$\{scr\.y\}px`, width: `\$\{scr\.w\}px`, height: `\$\{scr\.h\}px`/);
     // the outline is 2 px right around the picture, whatever token spells it

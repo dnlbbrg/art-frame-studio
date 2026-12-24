@@ -108,8 +108,10 @@ describe("budget", () => {
   });
 
   it("estimates calls per day", () => {
-    expect(callsPerDay(rot({ interval_minutes: 180 }), 1)).toBe(32);
-    expect(callsPerDay(rot({ interval_minutes: 180 }), 4)).toBe(128);
+    expect(callsPerDay(rot({ interval_minutes: 180 }), 1)).toBe(88);
+    expect(callsPerDay(rot({ interval_minutes: 180 }), 4)).toBe(352);
+    // a step on the frame's own pictures sends nothing up
+    expect(callsPerDay(rot({ interval_minutes: 180, source: "frame" }), 1)).toBe(24);
   });
 
   it("grades levels at 85 % and above the share", () => {
@@ -300,10 +302,10 @@ describe("budget countdown and shell line", async () => {
   });
   it("gives every send flow one reason line with the countdown in the banner's words, no clock figure", () => {
     setLanguage("de", "24");
-    expect(budgetExhaustedText(at(14, 19))).toBe("Abrufbudget aufgebraucht. Senden geht ab 0:00 wieder, in 9\u00a0Stunden und 41\u00a0Minuten.");
+    expect(budgetExhaustedText(at(14, 19))).toBe("Abrufbudget aufgebraucht. Senden geht ab Mitternacht wieder, in 9\u00a0Stunden und 41\u00a0Minuten.");
     expect(budgetExhaustedText(at(14, 19))).not.toMatch(/\(|\d:\d\d Std/);
     setLanguage("en", "24");
-    expect(budgetExhaustedText(at(14, 19))).toBe("Request budget used up. Sending works again from 0:00, in 9\u00a0hours and 41\u00a0minutes.");
+    expect(budgetExhaustedText(at(14, 19))).toBe("Request budget used up. Sending works again from midnight, in 9\u00a0hours and 41\u00a0minutes.");
     setLanguage("de", "24");
   });
   it("hides the shell line below 70 %, then goes quiet, yellow from 85 %, red when spent", () => {

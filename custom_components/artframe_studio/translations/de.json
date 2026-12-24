@@ -544,6 +544,18 @@
     "file_unreadable": {
       "message": "Die Datei lässt sich nicht lesen."
     },
+    "rotation_not_found": {
+      "message": "Diese Diashow gibt es nicht mehr."
+    },
+    "sleep_plan_not_found": {
+      "message": "Diese Ruhezeit gibt es nicht mehr."
+    },
+    "unknown_area": {
+      "message": "Diesen Raum gibt es nicht mehr."
+    },
+    "album_needs_app": {
+      "message": "Die Bilder auf einem Rahmen lassen sich nur mit dem App-Konto ansehen."
+    },
     "nothing_to_update": {
       "message": "Es gibt nichts zu ändern."
     },
@@ -602,7 +614,7 @@
       "message": "Der Zieltyp {target_type} ist unbekannt. Wähle einen Rahmen oder einen Ort."
     },
     "invalid_sleep_plan": {
-      "message": "Die Schlafzeit ist ungültig: {error}"
+      "message": "Die Ruhezeit ist ungültig."
     },
     "invalid_time": {
       "message": "Die Zeit {value} ist ungültig. Nutze Datum und Uhrzeit wie 2026-12-24T18:00:00."
@@ -693,6 +705,15 @@
     },
     "invalid_person": {
       "message": "{person} ist keine Person."
+    },
+    "album_name_taken": {
+      "message": "Ein Album namens {name} gibt es schon."
+    },
+    "image_not_in_album": {
+      "message": "Dieses Bild ist nicht mehr im Album."
+    },
+    "original_damaged": {
+      "message": "Das gespeicherte Original dieses Bildes fehlt oder ist beschädigt."
     }
   },
   "options": {

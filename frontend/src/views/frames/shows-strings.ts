@@ -55,7 +55,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   ],
   "shows.state.never": ["Die Ruhezeiten lassen keine Minute frei. Es wechselt nichts.", "The sleep times leave no minute free. Nothing changes."],
   "shows.state.neverAction": ["Ruhezeiten", "Sleep times"],
-  "shows.state.budget": ["{exhausted}. Ab 0:00 wechselt er weiter.", "{exhausted}. Changes resume at 0:00."],
+  "shows.state.budget": ["{exhausted}. Ab Mitternacht wechselt er weiter.", "{exhausted}. Changes resume at midnight."],
   "shows.state.ownSlideshow": [
     "Die eigene Diashow des Rahmens läuft. Stell sie in der SwitchBot-App auf Statisch, sonst wechseln beide.",
     "The frame's own slideshow is running. Set it to Static in the SwitchBot app, or both will change the picture.",
@@ -77,8 +77,6 @@ const STRINGS: Record<string, [de: string, en: string]> = {
     "Deletes the own setting of {frame}. The frame then shows what the wall {wall} shows again. You can undo it.",
   ],
   "shows.ed.undo": ["Rückgängig", "Undo"],
-  "shows.ed.discard": ["Änderungen verwerfen?", "Discard changes?"],
-  "shows.ed.discardConfirm": ["Verwerfen", "Discard"],
   "shows.ed.mode": ["Diashow", "Slideshow"],
   "shows.mode.static": ["Aus", "Off"],
   "shows.mode.staticMeta": ["Keine Diashow: das Bild bleibt, bis du ein anderes schickst.", "No slideshow: the picture stays until you send another one."],
@@ -131,6 +129,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   "shows.whenRow": ["Wann", "When"],
   "shows.whenEdit": ["Im Diashow-Editor ändern", "Change in the slideshow editor"],
   "shows.ed.droppedOnSwitch": ["Änderungen an der Diashow von {frame} nicht gespeichert.", "Changes to the slideshow of {frame} were not saved."],
+  "shows.ed.moved": ["Diese Diashow wurde inzwischen woanders zugewiesen. Deine Eingaben sind noch hier.", "This slideshow was assigned elsewhere meanwhile. Your entries are still here."],
   "shows.time.sleep": ["Die Ruhezeit {plan} gilt auch hier.", "The sleep time {plan} applies here too."],
   "shows.time.never": ["Die Ruhezeiten lassen keine Minute frei. Es wechselt nichts.", "The sleep times leave no minute free. Nothing changes."],
   "shows.cost.sentence.one": [
@@ -141,7 +140,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
     "Etwa {n} Bilder am Tag. Bis zu {requests} Abrufe, das sind {percent} deines Abrufbudgets.",
     "About {n} pictures a day. Up to {requests} requests, that is {percent} of your request budget.",
   ],
-  "shows.cost.lessThanOne": ["unter 1 %", "under 1%"],
+  "shows.cost.lessThanOne": ["unter 1\u00a0%", "under 1%"],
   "shows.cost.battery": ["Der Akku reicht damit etwa {range}.", "The battery lasts about {range} with it."],
   "shows.cost.batteryUnknown": [
     "Jeder Wechsel kostet Akku. Wie viel, weiß Art Frame Studio nach ein paar Tagen mit Messwerten.",

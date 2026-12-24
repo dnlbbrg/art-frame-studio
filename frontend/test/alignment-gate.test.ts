@@ -119,7 +119,7 @@ describe("alignment gate: the contract in the source", () => {
   });
 
   it.each([
-    ["a button with an icon pads less again", "components/af-button.ts", ".label {", ".btn.has-icon { padding: 0 var(--af-space-2); } .label {", /af-button: \.btn\.has-icon pads/],
+    ["a button with an icon pads less again", "components/af-button-styles.ts", ".label {", ".btn.has-icon { padding: 0 var(--af-space-2); } .label {", /af-button: \.btn\.has-icon pads/],
     ["the send button pads on its own", "components/af-send-button.ts", "padding: 0 var(--af-button-pad-x);", "padding: 0 var(--af-space-4) 0 var(--af-space-3);", /af-send-button/],
     ["a list row pads with a raw step", "components/af-list-item.ts", "padding: var(--af-row-pad-y) var(--af-row-inset);", "padding: var(--af-row-pad-y) var(--af-space-4);", /af-list-item/],
     [
@@ -153,7 +153,7 @@ describe("alignment gate: the contract in the source", () => {
       /phone/,
     ],
     ["the bottom sheet title keeps its own inset", "components/af-sheet-styles.ts", "padding-inline-start: var(--af-sheet-inset);", "padding-inline-start: var(--af-space-5);", /af-sheet/],
-    ["the menu items in a sheet stop hanging", "components/af-menu.ts", "margin-inline: calc(-1 * var(--af-space-3));", "margin-inline: 0;", /af-menu/],
+    ["the menu items in a sheet stop hanging", "components/af-menu-styles.ts", "margin-inline: calc(-1 * var(--af-space-3));", "margin-inline: 0;", /af-menu/],
     ["the onboarding frames lose their column", "views/onboarding/onboarding-view-styles-part2.ts", "inline-size: var(--af-thumb-xs);", "", /onboarding/],
   ])("fails when %s", (_name, file, from, to, message) => {
     expect(checkSource(broken(file, from, to)).join("\n")).toMatch(message);
