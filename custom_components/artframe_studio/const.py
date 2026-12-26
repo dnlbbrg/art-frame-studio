@@ -63,8 +63,9 @@ CONFIRM_DEADLINE_SECONDS: Final = 300
 # ends at the latest this long after confirming began (a wake rhythm may end it earlier). 2 h is
 # the longest gap between two wakes the battery model accepts as a rhythm (battery_store).
 WAKE_WAIT_CAP_SECONDS: Final = 2 * 60 * 60
-# The cloud reported an upload as failed (its own storage was down): the same upload is tried
-# again after each of these pauses in seconds, then the delivery fails.
+# The cloud reported an upload as failed (its own storage was down), or gave no clear answer and
+# the album does not hold the picture after the pause: the same upload is tried again after each
+# of these pauses in seconds, then the delivery fails.
 UPLOAD_RETRY_PAUSES: Final = (15, 45)
 # One confirmation poll never waits longer than this.
 CONFIRM_POLL_TIMEOUT_SECONDS: Final = 45

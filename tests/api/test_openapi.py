@@ -23,6 +23,7 @@ from custom_components.artframe_studio.api.errors import (
     ApiNotSentError,
     ApiPayloadTooLargeError,
     ApiUnavailableError,
+    ApiUnclearError,
     ApiUploadFailedError,
     FrameFullError,
 )
@@ -238,6 +239,19 @@ async def test_a_code_7304_glued_to_other_text_is_no_failed_upload(
     assert not isinstance(err.value, ApiUploadFailedError)
 
 
+@pytest.mark.parametrize("message", ["internal server error", " Internal Server Error "])
+async def test_upload_190_without_a_reason_is_unclear(
+    client: OpenApiClient, aioclient_mock: AiohttpClientMocker, message: str
+) -> None:
+    """The picture may have landed all the same, so nobody may take it for a refusal."""
+    aioclient_mock.post(
+        f"{BASE_URL}/devices/AA1/commands", json={"statusCode": 190, "message": message}
+    )
+    with pytest.raises(ApiUnclearError) as err:
+        await client.upload("AA1", b"x")
+    assert err.value.code == 190
+
+
 async def test_other_190_stays_a_command_error(
     client: OpenApiClient, aioclient_mock: AiohttpClientMocker
 ) -> None:
@@ -247,7 +261,7 @@ async def test_other_190_stays_a_command_error(
     )
     with pytest.raises(ApiCommandError) as err:
         await client.upload("AA1", b"x")
-    assert not isinstance(err.value, ApiUploadFailedError)
+    assert not isinstance(err.value, ApiUploadFailedError | ApiUnclearError)
 
 
 async def test_upload_413_raises_payload_too_large(

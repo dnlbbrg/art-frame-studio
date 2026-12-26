@@ -13,10 +13,12 @@
  * Per size and combo it also asserts: one stage ground in every mode, rulers on the frame's edge, crop
  * handles only in Zuschnitt and never under the view plate, the menu's caps (none on bare touch), the
  * overview's focus, footer and phrases, the edited marks, the panel head grammar and the phone top bar.
+ * The title and targets of the top bar at every phone size: editor-topbar.mjs.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
+import { EDITOR_ROOT as ROOT, openWithoutPicture } from "./editor-kit.mjs";
 import { startServer } from "./lab-common.mjs";
 
 const args = Object.fromEntries(
@@ -39,13 +41,6 @@ const IMAGE = "img-0001";
 const innerWidthOf = (sz) => sz.w;
 const FRAME = "AA0000000001"; // Büro links, portrait
 const LANDSCAPE = "AA0000000002"; // Flur, landscape
-
-/** Runs in the page: the editor's shadow root. */
-const ROOT = `(() => {
-  const deep = (root, sel) => { const hit = root.querySelector(sel); if (hit) return hit; for (const el of root.querySelectorAll("*")) { const inner = el.shadowRoot && deep(el.shadowRoot, sel); if (inner) return inner; } return null; };
-  const s = deep(document, "af-studio");
-  return s && s.shadowRoot;
-})()`;
 
 /** Runs in the page: measures every visible control of the console, popovers and dialogs. */
 function audit(ctx) {
@@ -381,6 +376,8 @@ try {
       };
       const narrow = sz.w < 600;
       const short = narrow && sz.h < 680; // the short layout: the foot merges into the top bar
+      // where the bar has no room for the help mark, its link is the menu's last row
+      const guideRow = () => ev((s, R) => Number(getComputedStyle(R.querySelector(".c-title af-help")).display === "none"));
 
       // touch without a keyboard: the more menu has no caps and no overview entry; with a mouse both, as caps
       await click("#btnMore");
@@ -392,7 +389,7 @@ try {
         prose: !!R.querySelector(".menu .mhead"),
       }));
       await check("menu:first", "mehr-menue-zuerst");
-      if (sz.touch ? m0.rows !== 4 || m0.caps : m0.rows !== 5 || m0.caps < 2 || m0.plain)
+      if (sz.touch ? m0.rows !== 4 + (await guideRow()) || m0.caps : m0.rows !== 5 + (await guideRow()) || m0.caps < 2 || m0.plain)
         fail("menu:first", sz.touch ? "Touch ohne Tastatur: keine Kürzel im Menü" : "Kürzel im Menü als Tastenkappen", m0);
       if (m0.prose) fail("menu:first", "Keine Fließtext-Kürzel im Menü", m0);
       await click("#btnMore");
@@ -840,7 +837,7 @@ try {
         history: R.querySelector("#app").hasAttribute("data-tiny") ? Number(s.S.hi > 0) + Number(s.S.hi < s.S.hist.length - 1) : 0,
       }));
       // a tiny phone keeps undo and redo in this menu, one row each that has a step to take
-      if (m1.rows !== 5 + (short ? m1.quiet : 0) + m1.history || m1.caps < 2 || m1.prose) fail("menu:more", "Nach einer Taste: Übersicht im Menü, Kürzel als Kappen", m1);
+      if (m1.rows !== 5 + (await guideRow()) + (short ? m1.quiet : 0) + m1.history || m1.caps < 2 || m1.prose) fail("menu:more", "Nach einer Taste: Übersicht im Menü, Kürzel als Kappen", m1);
       await page.keyboard.press("Escape");
 
       // the shortcut overview: groups in columns, slashed zero, off the top edge, ? closes it
@@ -1158,12 +1155,8 @@ try {
       // error state: the image cannot be loaded
       await open(`/library/image/${IMAGE}/studio?for=${FRAME}`);
       expectBroken = true;
-      await page.evaluate((root) => {
-        const h = eval(root).host;
-        h.image = { ...h.image, id: "img-broken", image_url: "/artframe_studio_static/missing.jpg" };
-      }, ROOT);
-      await page.waitForTimeout(1200);
-      await check("error:image", "fehler-bild");
+      if (await openWithoutPicture(page)) await check("error:image", "fehler-bild");
+      else fail("error:image", "Meldung, dass sich das Bild nicht öffnen ließ", null);
       expectBroken = false;
 
       report.totalProblems += errors.length;

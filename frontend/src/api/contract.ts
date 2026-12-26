@@ -10,7 +10,7 @@ import type { RecipeV2 } from "../editor/recipe";
 import type { EditReply } from "./contract-edit";
 import { INSIGHTS_COMMANDS, type FitReason, type InsightsCommands, type InsightsState } from "./contract-insights";
 import type { ConditionCandidates, NobodyHome, RotationStatus } from "./contract-conditions";
-import type { Rotation, RotationDraft, RotationPreview, RotationSource } from "./contract-rotation";
+import type { Rotation, RotationDraft, RotationPreview, RotationSave, RotationSource } from "./contract-rotation";
 import type { Outside, RulesPreview, TimeRule } from "./contract-rules";
 import type { BatteryReply, FrameSleep, NeverRuns, SleepEntityIds, SleepHold, SleepPlan, SleepState } from "./contract-sleep";
 import type { MergeResult, TidyStatus } from "./contract-tidy";
@@ -512,7 +512,7 @@ export interface CommandMap extends InsightsCommands {
     res: { background: BackgroundEntry };
   };
   "artframe_studio/background/delete": { req: { background_id: string }; res: { moved: string[]; places: Place[] } };
-  "artframe_studio/rotation/upsert": { req: { rotation: RotationDraft }; res: Rotation };
+  "artframe_studio/rotation/upsert": { req: RotationSave; res: Rotation };
   "artframe_studio/rotation/delete": { req: { rotation_id: string }; res: Record<string, never> };
   "artframe_studio/rotation/enable": { req: { rotation_id: string; enabled: boolean }; res: Rotation };
   "artframe_studio/rotation/preview_usage": { req: { rotation: RotationDraft }; res: RotationPreview };

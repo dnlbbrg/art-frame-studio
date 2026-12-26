@@ -123,12 +123,12 @@ describe("help link in a crowded bar", () => {
     rig.$("#btnMore").click();
     expect(menuRow(rig, "Anleitung")).toBeUndefined();
     rig.$("#btnMore").click();
-    rig.$(".c-title af-help").style.display = "none"; // what the container query does under 48 px
+    rig.$(".c-title af-help").style.display = "none"; // what studio-fit.css does on a tablet and a short phone
     rig.$("#btnMore").click();
     expect(menuRow(rig, "Anleitung")).toBeDefined();
   });
 
-  it("leaves the bar whole or not at all", () => {
-    expect(css).toMatch(/@container titlebar \(width < 48px\) \{ #app\[data-size="medium"\] \.c-title af-help \{ display: none; \} \}/);
+  it("leaves the bar of a tablet and of a short phone", () => {
+    expect(css).toContain('#app:is([data-size="medium"], [data-size="narrow"][data-short]) .c-title af-help { display: none; }');
   });
 });

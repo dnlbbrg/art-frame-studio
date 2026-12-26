@@ -69,3 +69,9 @@ export interface RotationPreview {
   /** The busiest local day the figures are counted for. */
   peak_day?: string;
 }
+
+/** `restore` (an undo) takes a slideshow back whose albums were deleted meanwhile; a plain save without an album is refused. */
+export interface RotationSave {
+  rotation: RotationDraft;
+  restore?: boolean;
+}

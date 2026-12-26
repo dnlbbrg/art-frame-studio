@@ -272,9 +272,9 @@ describe("names that stay whole", () => {
   it("ships the rules with the studio", () => {
     expect(readFileSync(join(__dirname, "../../src/editor/af-studio.ts"), "utf8")).toContain("unsafeCSS(fitCss)");
   });
-  it("drops the format or the help mark from a medium top bar instead of cutting them", () => {
-    expect(css).toMatch(/\.tb-m \{\s*container: titlebar \/ inline-size/);
-    expect(css).toMatch(/@container titlebar \(width < 120px\)[^@]*\.fmt \{\s*display: none/);
+  it("shows the title in a tablet's top bar", () => {
+    const studio = readFileSync(join(__dirname, "../../src/editor/studio.css"), "utf8");
+    expect(css + studio).not.toMatch(/\[data-size="medium"\] \.c-title \.(title|fmt)[^{]*\{\s*display: none/);
   });
   it("never makes a picture tile narrower than its name", () => {
     expect(css).toMatch(/\.tiles \.tile \{[^}]*min-width: max-content/);
@@ -296,7 +296,7 @@ describe("names that stay whole", () => {
     expect(css).toMatch(/\[data-size="narrow"\]:not\(\[data-short\]\) \.c-title \.fmt \{\s*grid-area: 2 \/ 1;/);
   });
   it.each([320, 390])("moves a short %i px phone's help link into the more menu, where it has a full row", async (width) => {
-    expect(css).toMatch(/\[data-short\] \.c-title af-help \{\s*display: none/);
+    expect(css).toMatch(/#app:is\(\[data-size="medium"\], \[data-size="narrow"\]\[data-short\]\) \.c-title af-help \{\s*display: none/);
     Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => width });
     Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 568 });
     const rig = await mountRig();

@@ -691,7 +691,7 @@ At least 15 minutes, longer with more frames: max(15, ceil(n × 7.5 / 5) × 5) m
 
 ### When the request budget is not enough
 
-A change usually costs up to 11 requests (a status read, the upload, the confirmation checks and the delete of the picture it replaces), 3 when it only steps on the frame's own pictures. Now and then the cloud passes a picture over on a first generation frame with a SwitchBot app account: it is then sent once more and that change costs up to about 20. An upload the cloud reports as failed is tried again and counts each time. The estimates leave these rare cases out. The editor warns when a slideshow would use more than the share. A slideshow with schedules is counted by its busiest day, not by the average of the week.
+A change usually costs up to 11 requests (a status read, the upload, the confirmation checks and the delete of the picture it replaces), 3 when it only steps on the frame's own pictures. Now and then the cloud passes a picture over on a first generation frame with a SwitchBot app account: it is then sent once more and that change costs up to about 20. An upload the cloud reports as failed, or that did not reach the album after an unclear answer, is tried again and counts each time. The estimates leave these rare cases out. The editor warns when a slideshow would use more than the share. A slideshow with schedules is counted by its busiest day, not by the average of the week.
 
 ### The suggestion to start with
 

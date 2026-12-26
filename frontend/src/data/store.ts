@@ -30,7 +30,6 @@ import {
   type AppConnectionState,
   type BackgroundEntry,
 } from "../api/contract";
-import { withoutDeleted } from "./rotation-albums";
 import { primeProgress } from "../views/onboarding/logic";
 import {
   appConnectionPatch,
@@ -905,8 +904,8 @@ export class Store {
     ...insightsActions({ api: () => this.api, state: () => this.state, set: (patch) => this.set(patch) }),
     ...rulesActions({ api: () => this.api, state: () => this.state, set: (patch) => this.set(patch) }),
 
-    upsertRotation: async (rotation: RotationDraft) => {
-      const saved = await this.api.call("artframe_studio/rotation/upsert", { rotation });
+    upsertRotation: async (rotation: RotationDraft, restore = false) => {
+      const saved = await this.api.call("artframe_studio/rotation/upsert", { rotation, ...(restore ? { restore } : {}) });
       const exists = this.state.rotations.some((r) => r.id === saved.id);
       this.set({
         rotations: exists ? this.state.rotations.map((r) => (r.id === saved.id ? saved : r)) : [...this.state.rotations, saved],
@@ -932,9 +931,9 @@ export class Store {
         throw err;
       }
     },
-    /** Put rotations back as they were (the undo of "Wieder wie die Wand" and of a replace), without albums deleted meanwhile. */
+    /** Put rotations back as they were (every undo). An album deleted meanwhile is no obstacle: the panel then asks for another one. */
     restoreRotations: async (rotations: Rotation[]): Promise<void> => {
-      for (const r of rotations) await this.actions.upsertRotation({ ...withoutDeleted(r, this.state.albums), id: r.id });
+      for (const r of rotations) await this.actions.upsertRotation(r, true);
     },
     deleteRotation: async (rotationId: string) => {
       await this.api.call("artframe_studio/rotation/delete", { rotation_id: rotationId });

@@ -14,7 +14,7 @@ from custom_components.artframe_studio import wire
 from custom_components.artframe_studio.models import Capability, Support
 from custom_components.artframe_studio.models_schedule import Rotation
 from tests.panel_support import FakeRuntime, setup_panel
-from tests.rule_support import times
+from tests.rule_support import entity_condition, times
 from tests.test_websocket import call
 
 
@@ -120,6 +120,83 @@ async def test_upsert_unknown_album_in_album_ids(
     client = await hass_ws_client(hass)
     reply = await _upsert(client, album_ids=[album.id, "ghost"])
     assert reply["error"]["translation_key"] == "unknown_album"
+    assert rt.scheduler.rotations() == []
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_restore_brings_a_slideshow_back_whose_only_album_is_gone(
+    hass: HomeAssistant, rt: FakeRuntime, hass_ws_client, enabled: bool
+) -> None:
+    album = await rt.library.create_album("A")
+    client = await hass_ws_client(hass)
+    fields = {
+        "name": "Evening",
+        "interval_minutes": 180,
+        "order": "sequential",
+        "conditions": [c.to_dict() for c in entity_condition("input_boolean.guest")],
+        "enabled": enabled,
+    }
+    stored = (await _upsert(client, album_ids=[album.id], **fields))["result"]
+    await call(client, {"type": "artframe_studio/rotation/delete", "rotation_id": "r1"})
+    await rt.library.delete_album(album.id)
+    # A save from the editor stays refused, only the undo brings the slideshow back.
+    assert (await _upsert(client, **stored))["error"]["translation_key"] == "unknown_album"
+    reply = await call(
+        client,
+        {"type": "artframe_studio/rotation/upsert", "rotation": stored, "restore": True},
+    )
+    assert reply["success"]
+    # Like a slideshow that was there while its album was deleted: it still names the album.
+    assert reply["result"] == stored
+    assert reply["result"]["album_ids"] == [album.id]
+    assert (await _upsert(client, **stored))["error"]["translation_key"] == "unknown_album"
+
+
+async def test_restore_brings_back_a_slideshow_that_never_had_an_album(
+    hass: HomeAssistant, rt: FakeRuntime, hass_ws_client
+) -> None:
+    # The entities of a frame create such a one, switched off.
+    client = await hass_ws_client(hass)
+    draft = {**ROTATION, "enabled": False}
+    reply = await call(
+        client, {"type": "artframe_studio/rotation/upsert", "rotation": draft, "restore": True}
+    )
+    assert reply["success"]
+    assert (reply["result"]["album_ids"], reply["result"]["enabled"]) == ([], False)
+
+
+@pytest.mark.parametrize("mode", ["rotate", "static"])
+async def test_restore_clears_a_deleted_rule_album(
+    hass: HomeAssistant, rt: FakeRuntime, hass_ws_client, mode: str
+) -> None:
+    album = await rt.library.create_album("A")
+    client = await hass_ws_client(hass)
+    rule = {"id": "r", "start_date": "2026-01-05", "weekdays": [0], "album_id": "ghost"}
+    draft = {**ROTATION, "album_ids": [album.id], "mode": mode, "rules": [rule]}
+    draft["outside"] = "source"
+    reply = await call(
+        client, {"type": "artframe_studio/rotation/upsert", "rotation": draft, "restore": True}
+    )
+    assert reply["success"]
+    assert (reply["result"]["rules"][0]["album_id"], reply["result"]["outside"]) == ("", "hold")
+    # The rule keeps an album that still exists.
+    rule["album_id"] = album.id
+    reply = await call(
+        client, {"type": "artframe_studio/rotation/upsert", "rotation": draft, "restore": True}
+    )
+    assert reply["result"]["rules"][0]["album_id"] == album.id
+    assert reply["result"]["outside"] == "source"
+
+
+async def test_restore_still_refuses_what_is_no_album(
+    hass: HomeAssistant, rt: FakeRuntime, hass_ws_client
+) -> None:
+    client = await hass_ws_client(hass)
+    draft = {**ROTATION, "album_ids": ["ghost"], "target_id": "nowhere"}
+    reply = await call(
+        client, {"type": "artframe_studio/rotation/upsert", "rotation": draft, "restore": True}
+    )
+    assert not reply["success"]
     assert rt.scheduler.rotations() == []
 
 

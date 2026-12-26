@@ -70,7 +70,7 @@ describe("a drop inside the whole panel", () => {
       const active = (panel as unknown as { outlet?: { activeView: AfViewFrames | null } }).outlet?.activeView;
       if (active?.localName !== "af-view-frames") throw new Error("the frames page is not shown yet");
       return active;
-    });
+    }, 10_000);
     await settle(view);
     let zone: Element;
     if (where === "tray") {

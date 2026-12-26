@@ -313,7 +313,7 @@ describe("the Als Nächstes line of the page header", () => {
     await wallShow(store, { source: "frame", album_id: "", album_ids: [] });
     await settle(view);
     expect(factOf(view)).toMatch(/^Als Nächstes \d{1,2}:\d{2}: Sofa und Flur$/);
-    await wallShow(store, { source: "albums", album_id: "album-gone", album_ids: ["album-gone"], ...times() });
+    await store.actions.restoreRotations([{ ...store.state.rotations[0]!, source: "albums", album_id: "album-gone", album_ids: ["album-gone"], ...times() }]);
     await settle(view);
     expect(factOf(view)).toMatch(/^Als Nächstes \d{1,2}:\d{2}: Sofa und Flur$/);
     host.remove();

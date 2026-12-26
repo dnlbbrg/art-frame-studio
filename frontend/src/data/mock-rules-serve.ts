@@ -3,9 +3,11 @@
  * (`wire_rotation.py`) and the answer of `rotation/preview_rules` (`rules_preview.py`). The dates come from the mirror
  * in mock-rules.ts, which does no zone work; the wall clock turns into instants here, in the zone of the bootstrap.
  */
-import type { Outside, Rotation, RotationDraft, RulePreview, RulesPreview, TimeRule, WallOccurrence } from "../api/contract";
+import type { Album, Outside, Rotation, RotationDraft, RulePreview, RulesPreview, TimeRule, WallOccurrence } from "../api/contract";
 import { dayOf, firstOccurrence, inertExceptions, isoOf, type MirrorOccurrence, wallOccurrences, weekdayOf } from "./mock-rules";
+import { savableTimes } from "./rotation-albums";
 import { haToday } from "./store-rules";
+import { ApiError } from "./transport";
 import { dayOfIso, homeInstant } from "../i18n";
 import { normalizeRotation } from "../views/frames/shows-logic";
 
@@ -59,6 +61,25 @@ export const storedRotation = (draft: RotationDraft, id: string, stored?: Rotati
   outside: draft.outside ?? stored?.outside ?? "hold",
   conditions: draft.conditions ?? stored?.conditions ?? [],
 });
+
+/** What the backend does with the albums of a rotation it is given: a save must name existing ones, a `restore` only loses deleted rule albums. */
+export function checkedAlbums(rotation: Rotation, albums: readonly Album[], restore: boolean): Rotation {
+  const known = new Set(albums.map((a) => a.id));
+  if (restore) return { ...rotation, ...savableTimes(rotation, known) };
+  if (rotation.mode === "static") return rotation;
+  const refuse = (key: string): ApiError => new ApiError(key, "service_validation_error", {}, { key });
+  if (rotation.source === "albums" && rotation.album_ids.length === 0) throw refuse("source_needs_album");
+  if ([...rotation.album_ids, ...rotation.rules.map((r) => r.album_id)].some((id) => id && !known.has(id))) throw refuse("unknown_album");
+  return rotation;
+}
+
+export const namedInRules = (rotations: readonly Rotation[], albumId: string): boolean => rotations.some((r) => r.rules.some((x) => x.album_id === albumId));
+
+/** Deleted albums leave the time rules; the slideshow keeps naming its own, as the backend does it. */
+export function withoutRuleAlbums(rotations: readonly Rotation[], left: readonly Album[]): Rotation[] {
+  const known = new Set(left.map((a) => a.id));
+  return rotations.map((r) => ({ ...r, ...savableTimes(r, known) }));
+}
 
 const entry = (o: MirrorOccurrence, running: boolean): WallOccurrence => ({
   rule_id: o.rule_id,

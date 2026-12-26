@@ -992,11 +992,10 @@ svg.i.s22 {
     display: none;
   }
 }
-/* medium: the title steps back to the format */
+/* medium: the title stands with its format in a line above the actions (studio-fit.css) */
 #app[data-size="medium"] .topbar {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
-#app[data-size="medium"] .c-title .title,
 #app[data-size="medium"] .c-title .src-size {
   display: none;
 }
@@ -1023,7 +1022,7 @@ svg.i.s22 {
   display: grid;
   grid-template-columns: minmax(0, auto) auto;
   align-items: center;
-  column-gap: var(--af-space-1);
+  gap: 0 var(--af-space-1);
   padding: 0;
 } /* the help mark stays on the title line, the format sits under it */
 #app[data-size="narrow"] .c-title .title {
@@ -1922,11 +1921,7 @@ af-empty {
 /* toasts float over the stage, clear of the console and the top bar */
 .toasts {
   bottom: auto;
-  top: var(--af-space-16);
-}
-#app[data-size="narrow"] .toasts {
   top: calc(var(--af-space-16) + var(--af-safe-top, 0px));
-  bottom: auto;
 }
 
 ::selection {

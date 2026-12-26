@@ -4,6 +4,15 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+## [0.5.1] · 2026-12-25
+
+### Fixed
+
+- Sending: after an "internal server error" of the SwitchBot cloud the picture is looked up and sent again if it is missing. Needs the app account.
+- Slideshows: undo brings a deleted slideshow back even when its only album was deleted meanwhile. It then asks for another album.
+- Photo editor: the picture's title is readable on every phone and tablet. Where the bar is crowded it has a line of its own.
+- Photo editor: on tablets and phones held sideways the arrow that opens the list of frames is large enough for a finger.
+
 ## [0.5.0] · 2026-12-24
 
 ### Changed

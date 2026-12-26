@@ -32,6 +32,7 @@ export function glyphOf(targets: readonly SendTarget[]): SendGlyph {
  * second line; a name (or, on the narrowest button, the fixed words) too long for its line is cut.
  * `targets` are the ticked frames. Fires `af-send` and `af-pick`; a blocked door swallows its click and
  * explains itself through `disabledReason` (tooltip, and `aria-describedby` for assistive tech).
+ * `--af-send-door-w` sets the chevron door's width; by default it is as wide as the control is tall.
  */
 @customElement("af-send-button")
 export class AfSendButton extends AfElement {
@@ -102,7 +103,7 @@ export class AfSendButton extends AfElement {
       }
       .door {
         justify-content: center;
-        width: var(--af-control-h);
+        width: var(--af-send-door-w, var(--af-control-h));
         border-radius: 0 var(--af-control-radius, var(--af-radius-sm)) var(--af-control-radius, var(--af-radius-sm)) 0;
       }
       /* the divider, inset from top and bottom */

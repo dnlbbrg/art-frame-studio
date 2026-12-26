@@ -20,6 +20,7 @@ from .local_zone import local_zone
 from .models import Capability, FrameInfo
 from .models_schedule import ORDERS, Rotation, normalized
 from .runtime import ArtFrameRuntime
+from .scheduler_conditions import without_deleted_rule_albums
 from .scheduler_windows import validate
 from .storage_rotations import incoming_rotation
 from .websocket_battery import PRESET_INTERVALS, _battery_rows
@@ -27,7 +28,10 @@ from .websocket_common import Connection, _require_frame, _require_place, _rt
 from .wire_rotation import rotation_wire
 
 
-async def _validated_rotation(rt: ArtFrameRuntime, data: dict[str, Any]) -> Rotation:
+async def _validated_rotation(
+    rt: ArtFrameRuntime, data: dict[str, Any], *, restore: bool = False
+) -> Rotation:
+    """Return the checked rotation; `restore` accepts deleted albums, as a stored one keeps them."""
     data = {**data, "id": data.get("id") or uuid.uuid4().hex}
     stored = next((r for r in rt.scheduler.rotations() if r.id == data["id"]), None)
     data = incoming_rotation(data, stored, dt_util.now().date())
@@ -68,17 +72,15 @@ async def _validated_rotation(rt: ArtFrameRuntime, data: dict[str, Any]) -> Rota
             translation_key="unknown_target_type",
             translation_placeholders={"target_type": str(rotation.target_type)},
         )
-    await _validate_source(rt, rotation, frame)
+    _validate_frame_source(rotation, frame)
+    if restore:
+        return without_deleted_rule_albums(rotation, {a.id for a in await rt.library.albums()})
+    await _validate_albums(rt, rotation)
     return rotation
 
 
-async def _validate_source(
-    rt: ArtFrameRuntime, rotation: Rotation, frame: FrameInfo | None
-) -> None:
-    """Refuse a source the rotation cannot draw from; a static one may keep a deleted album.
-
-    A rule album must exist too: a deleted one would leave its time without a picture.
-    """
+def _validate_frame_source(rotation: Rotation, frame: FrameInfo | None) -> None:
+    """Refuse the frame's own pictures as the source where the frame cannot step through them."""
     if rotation.source == "frame":
         if frame is None:
             raise ServiceValidationError(
@@ -94,6 +96,13 @@ async def _validate_source(
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="frame_source_in_order"
             )
+
+
+async def _validate_albums(rt: ArtFrameRuntime, rotation: Rotation) -> None:
+    """Refuse a rotation without an album to draw from; a static one may keep a deleted album.
+
+    A rule album must exist too: a deleted one would leave its time without a picture.
+    """
     if rotation.mode == "static":
         return
     if rotation.source == "albums" and not rotation.album_ids:
@@ -106,7 +115,12 @@ async def _validate_source(
 
 
 @websocket_api.websocket_command(
-    {probatio.Required("type"): f"{DOMAIN}/rotation/upsert", probatio.Required("rotation"): dict}
+    {
+        probatio.Required("type"): f"{DOMAIN}/rotation/upsert",
+        probatio.Required("rotation"): dict,
+        # An undo puts a rotation back that was stored before; its albums may be deleted by now.
+        probatio.Optional("restore", default=False): bool,
+    }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -115,7 +129,7 @@ async def ws_rotation_upsert(
 ) -> None:
     """Create or replace a rotation; the scheduler rejects budget overruns."""
     rt = _rt(hass)
-    rotation = await _validated_rotation(rt, msg["rotation"])
+    rotation = await _validated_rotation(rt, msg["rotation"], restore=msg["restore"])
     # The one year limit of the rule dates needs today; loading stored rules never checks it.
     validate(rotation, dt_util.now().date())
     saved = await rt.scheduler.upsert(rotation)

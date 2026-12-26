@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
@@ -58,6 +58,7 @@ class JudgeMixin:
     _coordinator: FrameCoordinator
     _library: Library
     _app: AppClient | None
+    _ctx: dict[str, dict[str, Any]]
     _turn_warned: datetime | None
     frame: FrameInfo
 
@@ -191,6 +192,28 @@ class JudgeMixin:
                 return await self._our_upload(entries, variant) is not None
         except ApiError, InvalidImageError, TimeoutError:
             return False
+
+    async def _upload_landed(self, delivery: Delivery, variant: bytes) -> bool | None:
+        """Return whether this delivery's upload is in the album, None when nothing can tell.
+
+        Only entries newer than the album before the upload count: an older one can be the same
+        picture from an earlier delivery. An empty listing may be a failed reply and says nothing,
+        neither now nor before the upload.
+        """
+        before = self._ctx[delivery.id].get("newest_before")
+        if self._app is None or not before or not self.frame.offers(Capability.ALBUM_LIST):
+            return None
+        try:
+            async with asyncio.timeout(CONFIRM_STEP_TIMEOUT_SECONDS):
+                entries = await self._list_album()
+                for entry in entries:
+                    if not entry.created_by_api or entry.album_id <= before:
+                        continue
+                    if await self._same(variant, await fetch_bytes(self._hass, entry.main_url)):
+                        return True
+        except ApiError, InvalidImageError, TimeoutError:
+            return None
+        return False if entries else None
 
     async def _our_upload(self, entries: list[AlbumEntry], variant: bytes) -> AlbumEntry | None:
         """Return the newest picture the API put in the album when it looks like the variant."""

@@ -20,6 +20,7 @@ import { showsFact, showsSentence } from "../frames/shows-logic";
 import { loadNames, NO_NAMES, whenWords } from "../frames/shows-when";
 import type { ConditionNames } from "./conditions-logic";
 import { joinNames, placeLine } from "./describe";
+import { chosenAlbums } from "../../data/rotation-albums";
 import { slideshowTitle } from "./editor-source";
 import { ownFrameIds, targetFrameIds } from "./logic";
 import { brokenConditions, rowWhen, type WhenContext } from "./row-when";
@@ -106,7 +107,7 @@ function timeNotes(ctx: RowContext, r: Rotation): TemplateResult[] {
 
 /** The picture of the row: the album's cover, else the glyph of the source that has none. */
 function lead(ctx: RowContext, r: Rotation): TemplateResult {
-  if (r.source === "albums") return ctx.cover(ctx.store.album(r.album_id));
+  if (r.source === "albums") return ctx.cover(chosenAlbums(r, ctx.store.state.albums)[0]);
   return html`<span class="cover bare" slot="leading"><af-icon name=${r.source === "frame" ? "frames" : "library"}></af-icon></span>`;
 }
 

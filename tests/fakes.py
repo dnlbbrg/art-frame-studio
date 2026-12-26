@@ -134,6 +134,7 @@ class FakeFrame:
         self.lose_delete_reply = False
         self.upload_error: Exception | None = None
         self.upload_errors: list[Exception] = []  # one per upload, before upload_error
+        self.landed_errors: list[Exception | None] = []  # one per upload that lands all the same
         self.before_delete: Any = None
         self.uploaded: list[bytes] = []
         # The angle set for the frame in the SwitchBot app: the cloud turns uploads by it.
@@ -235,6 +236,8 @@ class FakeOpenApi:
         f.album[0]["waiting"] = f.generation == 1
         if f.display_on_upload and not took_older:
             f.pending.append([f.upload_delay_polls, key])
+        if f.landed_errors and (error := f.landed_errors.pop(0)) is not None:
+            raise error
         if f.lose_upload_reply:
             raise ApiUnavailableError("reply lost")
 

@@ -83,3 +83,11 @@ class ApiUploadFailedError(ApiCommandError):
 
     Nothing landed on the frame, so the same upload is safe to try again.
     """
+
+
+class ApiUnclearError(ApiCommandError):
+    """The cloud failed on its own side without saying at what (190 "internal server error").
+
+    Measured on 2026-12-25: of two uploads answered like this within half a minute, one had
+    landed in the album and been selected, the other had not. Only the album can tell.
+    """

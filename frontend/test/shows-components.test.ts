@@ -268,6 +268,20 @@ describe("af-shows-editor", () => {
     [...root.querySelectorAll("af-button")].find((b) => text(b).startsWith("Wieder wie die Wand"))!.click();
     await vi.waitFor(() => expect(rotationsOf(r)).toEqual([]));
   });
+
+  it("the undo of 'Wieder wie die Wand' brings the own setting back though its albums were deleted", async () => {
+    const r = await rig("sourceOwnOverWall");
+    const own = rotationsOf(r)[0]!;
+    const { root } = await editor(r);
+    [...root.querySelectorAll("af-button")].find((b) => text(b).startsWith("Wieder wie die Wand"))!.click();
+    await vi.waitFor(() => expect(r.store.state.toasts.some((x) => x.action)).toBe(true));
+    for (const album of r.store.state.albums) await r.store.actions.deleteAlbum(album.id);
+    r.store.state.toasts.find((x) => x.action)!.action!.run();
+    await vi.waitFor(() => expect(rotationsOf(r)).toHaveLength(1));
+    expect(rotationsOf(r)[0]).toMatchObject({ id: own.id, album_ids: own.album_ids, enabled: own.enabled });
+    const page = await section(r);
+    expect(page.root.innerHTML).toContain("Die gewählten Alben gibt es nicht mehr. Es wechselt nichts, bis du eine neue Quelle wählst.");
+  });
 });
 
 describe("af-shows-editor without albums", () => {

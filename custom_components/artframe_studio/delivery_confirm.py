@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.util import dt as dt_util
 
-from .api.errors import ApiUploadFailedError
+from .api.errors import ApiUnclearError, ApiUploadFailedError, FrameFullError
 from .const import (
     CONFIRM_DEADLINE_SECONDS,
     CONFIRM_JITTER,
@@ -117,12 +117,14 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
         return variant
 
     async def _upload_with_retries(self, delivery: Delivery, variant: bytes) -> None:
-        """Upload, and upload again after a pause when the cloud reports the upload as failed.
+        """Upload, and upload again after a pause when the picture certainly did not land.
 
         Every try goes through the request limiter, so a budget error ends it like any other.
-        During a pause the stored ``upload_sent`` is False (the cloud said nothing landed, so a
-        restart there sends again), and True again right before the next try.
+        During the pause after a reported failure the stored ``upload_sent`` is False (the cloud
+        said nothing landed, so a restart there sends again), and True again right before the
+        next try. An answer that leaves it open keeps it True: a restart then only confirms.
         """
+        left_open: ApiUnclearError | None = None
         for pause in (*UPLOAD_RETRY_PAUSES, None):
             try:
                 await self._openapi.upload(self.frame.device_id, variant)
@@ -133,8 +135,34 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
                 await self._set(delivery, ctx={"upload_sent": False})
                 await _sleep(pause)
                 await self._set(delivery, ctx={"upload_sent": True})
+            except ApiUnclearError as err:
+                left_open = err
+                await self._set(delivery, ctx={"unclear": str(err)})
+                await _sleep(pause or UPLOAD_RETRY_PAUSES[-1])
+                if await self._may_have_landed(delivery, variant, err):
+                    return  # the confirmation decides
+                if pause is None:
+                    raise
+            except FrameFullError:
+                # The try left open may have landed late and taken the last place itself.
+                if left_open and await self._may_have_landed(delivery, variant, left_open):
+                    return
+                raise
             else:
                 return
+
+    async def _may_have_landed(
+        self, delivery: Delivery, variant: bytes, err: ApiUnclearError
+    ) -> bool:
+        """Look for an upload the cloud left open; False only when the album proves it is not there.
+
+        The error stays stored only while nothing can tell: when no look ever finds the picture,
+        the delivery ends with it. A later try gets its own answer.
+        """
+        landed = await self._upload_landed(delivery, variant)
+        _LOGGER.debug("Unclear upload (%s) for %s, landed: %s", err, delivery.id, landed)
+        await self._set(delivery, ctx={"unclear": str(err) if landed is None else None})
+        return landed is not False
 
     async def _confirm_and_finish(self, delivery: Delivery, variant: bytes) -> None:
         t0 = dt_util.utcnow()
@@ -179,6 +207,8 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
             return
         # The try notes itself on the stored delivery: keep that through the next _set.
         delivery = self._deliveries[delivery.id]
+        if others < REPLACED_POLLS and await self._fail_if_lost(delivery, variant):
+            return
         if self.frame.fetches_on_wake:
             shown, others = await self._park_until_wake(
                 delivery, variant, baseline, started_at, others
@@ -190,6 +220,10 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
                 await self._finish(delivery, DeliveryPhase.SHOWN)
                 return
         delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
+        await self._finish_unseen(delivery, variant, others)
+
+    async def _finish_unseen(self, delivery: Delivery, variant: bytes, others: int) -> None:
+        """End a delivery whose picture the frame was never seen to show."""
         if others >= REPLACED_POLLS:
             # Other content showed in the last polls: somebody else chose it.
             await self._finish(delivery, DeliveryPhase.REPLACED)
@@ -200,6 +234,21 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
             # but never claim a display nobody saw.
             landed = await self._landed(variant)
             await self._finish(delivery, DeliveryPhase.UNCONFIRMED, "landed" if landed else None)
+
+    async def _fail_if_lost(self, delivery: Delivery, variant: bytes) -> bool:
+        """End a delivery whose upload the cloud left open and that shows up nowhere.
+
+        Without this it would wait hours for a frame that has nothing to fetch.
+        """
+        failure = self._ctx[delivery.id].get("unclear")
+        if not failure or self._cloud_selected(delivery):
+            return False
+        landed = await self._upload_landed(delivery, variant)
+        if landed is None:
+            landed = await self._landed(variant)
+        if not landed:
+            await self._finish(delivery, DeliveryPhase.FAILED, failure)
+        return not landed
 
     async def _park_until_wake(
         self,

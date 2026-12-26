@@ -1,6 +1,6 @@
 {
   "name": "art-frame-studio-panel",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -38,6 +38,8 @@
     "lab:help": "node lab/gates/help-inline.mjs",
     "lab:kit": "node lab/interaction-kit.mjs",
     "lab:kit-webkit": "node lab/interaction-kit.mjs --browser webkit",
+    "lab:editor": "node lab/editor-states.mjs",
+    "lab:editor-topbar": "node lab/editor-topbar.mjs",
     "lab:all": "node lab/run-all.mjs",
     "check-components": "node scripts/check-components.mjs",
     "check-tokens": "node scripts/check-tokens.mjs",

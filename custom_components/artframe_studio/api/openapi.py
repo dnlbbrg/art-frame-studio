@@ -20,10 +20,12 @@ from ..models import FrameStatus, ReportedImage
 from .errors import (
     ApiClockSkewError,
     ApiCommandError,
+    ApiError,
     ApiLimitError,
     ApiNotSentError,
     ApiPayloadTooLargeError,
     ApiUnavailableError,
+    ApiUnclearError,
     ApiUploadFailedError,
     FrameFullError,
 )
@@ -39,6 +41,8 @@ STATUS_UPSTREAM_ERROR = 190
 IMAGE_COUNT_LIMIT_CODE = "7301"
 # 190 with this code: the cloud's own storage refused the upload ("S3 upload failed").
 UPLOAD_FAILED_PATTERN = re.compile(r"\bcode=7304\b")
+# 190 with this text names no reason, so the command may have been carried out all the same.
+UNCLEAR_MESSAGE = "internal server error"
 # A rejected signature with a clock this far off is reported as clock skew, not bad credentials.
 MAX_CLOCK_SKEW_SECONDS = 300
 
@@ -108,6 +112,21 @@ def vendor_url(url: str) -> bool:
     return parts.scheme == "https" and any(
         host == suffix or host.endswith(f".{suffix}") for suffix in VENDOR_HOST_SUFFIXES
     )
+
+
+def _refusal(code: Any, message: str) -> ApiError:
+    """Return the error for a reply whose statusCode is not OK."""
+    if code == STATUS_FRAME_FULL:
+        return FrameFullError(message or "frame full")
+    if code == STATUS_UPSTREAM_ERROR:
+        if IMAGE_COUNT_LIMIT_CODE in message:
+            # Gen 1 reports a full album as 190 "image count limit reached" (code 7301).
+            return FrameFullError(message)
+        if UPLOAD_FAILED_PATTERN.search(message):
+            return ApiUploadFailedError(code, message)
+        if message.strip().lower() == UNCLEAR_MESSAGE:
+            return ApiUnclearError(code, message)
+    return ApiCommandError(code if isinstance(code, int) else -1, message)
 
 
 class OpenApiClient:
@@ -185,15 +204,8 @@ class OpenApiClient:
         self._limiter.record_success(self._account, sent_at)
         code = data.get("statusCode")
         message = str(data.get("message", ""))
-        if code == STATUS_FRAME_FULL or (
-            code == STATUS_UPSTREAM_ERROR and IMAGE_COUNT_LIMIT_CODE in message
-        ):
-            # Gen 1 reports a full album as 190 "image count limit reached" (code 7301).
-            raise FrameFullError(message or "frame full")
-        if code == STATUS_UPSTREAM_ERROR and UPLOAD_FAILED_PATTERN.search(message):
-            raise ApiUploadFailedError(code, message)
         if code != STATUS_OK:
-            raise ApiCommandError(code if isinstance(code, int) else -1, message)
+            raise _refusal(code, message)
         body = data.get("body")
         return body if isinstance(body, dict) else {}
 

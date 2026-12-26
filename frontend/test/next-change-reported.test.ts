@@ -162,7 +162,7 @@ describe("the next change after sleep or a condition changed", () => {
     const id = store.state.frames[0]!.info.device_id;
     for (const { id: other } of store.state.rotations) await store.actions.deleteRotation(other);
     for (const p of store.state.sleep.plans) await store.actions.deleteSleepPlan(p.id);
-    const { id: _new, ...draft } = rot({ target_type: "frame", target_id: id, interval_minutes: 60, album_id: store.state.albums[0]!.id } as Partial<Rotation>);
+    const { id: _new, ...draft } = rot({ target_type: "frame", target_id: id, interval_minutes: 60, album_id: store.state.albums[0]!.id, album_ids: [store.state.albums[0]!.id] } as Partial<Rotation>);
     const r = await store.actions.upsertRotation(draft);
     const sent: string[] = [];
     await mock.subscribe((e) => void sent.push(e.type));

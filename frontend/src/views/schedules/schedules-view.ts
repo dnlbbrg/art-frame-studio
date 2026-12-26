@@ -30,7 +30,7 @@ import { joinNames, whenPhrase } from "./describe";
 import { editorServices, type EditorDeps } from "./editor-deps";
 import "./editor";
 import type { AfScheduleEditor } from "./editor";
-import { withoutDeleted } from "./editor-source";
+import { chosenAlbums, withoutDeleted } from "../../data/rotation-albums";
 import { dayDistance, targetFrameIds } from "./logic";
 import { sleepMode } from "./sleep-logic";
 import { nextChanges, nextLine, nextWho } from "./sleep-next";
@@ -277,7 +277,7 @@ export class AfViewSchedules extends AfElement {
       action: {
         label: t("action.undo"),
         run: () => {
-          void store.actions.upsertRotation(this.copyOf(r)).catch((err: unknown) => this.refused("sched.toast.saveFailed", err));
+          void store.actions.restoreRotations([r]).catch((err: unknown) => this.refused("sched.toast.saveFailed", err));
         },
       },
     });
@@ -325,7 +325,7 @@ export class AfViewSchedules extends AfElement {
     const s = this.store.value;
     const admin = s.state.isAdmin;
     const out: TemplateResult[] = [];
-    const album = this.album(r.album_id);
+    const album = chosenAlbums(r, s.state.albums)[0]; // it keeps naming deleted ones and runs with the others
     // only a running albums source needs an album: static, library and the frame's own list carry none
     const needsAlbum = r.source === "albums" && r.mode !== "static";
     if (!needsAlbum) {

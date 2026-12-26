@@ -25,13 +25,13 @@ const upserts = (sent: Sent): Rotation[] => sent.filter((s) => s.type === "artfr
 const saveButton = (el: LitElement): HTMLElement & { disabled: boolean; disabledReason: string } => qa(el, ".actions af-button").at(-1) as HTMLElement & { disabled: boolean; disabledReason: string };
 
 describe("albums deleted after a slideshow was stored", () => {
-  async function page() {
-    const m = await mount("default");
+  async function page(lang: "de" | "en" = "de") {
+    const m = await mount("default", { lang });
     const first = m.store.state.rotations[0]!;
     const gone = m.store.state.albums[0]!.id;
     const kept = m.store.state.albums[1]!.id;
     const rule: TimeRule = { ...newRule("2026-12-10", []), album_id: gone };
-    await m.store.actions.upsertRotation({ ...first, source: "albums", album_id: gone, album_ids: [gone, kept], rules: [rule], outside: "source" });
+    await m.store.actions.upsertRotation({ ...first, name: "Abend", source: "albums", album_id: gone, album_ids: [gone, kept], rules: [rule], outside: "source" });
     await settleView(m.view);
     const menu = async (id: string): Promise<void> => {
       q(m.view, `[data-id="${first.id}"] af-menu`)!.dispatchEvent(new CustomEvent("af-select", { detail: { id } }));
@@ -48,21 +48,53 @@ describe("albums deleted after a slideshow was stored", () => {
     expect(upserts(m.sent).at(-1)).toMatchObject(clean(m.kept));
   });
 
-  it("are left out when the frame's sheet puts a slideshow back", async () => {
-    const m = await page();
-    const before = m.store.state.rotations[0]!;
-    await m.store.actions.deleteAlbum(m.gone);
-    await m.store.actions.restoreRotations([before]);
-    expect(upserts(m.sent).at(-1)).toMatchObject({ ...clean(m.kept), id: before.id });
+  const NOTICE = { de: "Das Album dieser Diashow wurde gelöscht. Wähle ein anderes, dann läuft sie weiter.", en: "This slideshow's album was deleted. Choose another one and it runs again." };
+  const noticesOf = (view: Element, id: string): string[] => qa(view, `[data-id="${id}"] af-notice`).map((n) => n.getAttribute("text") ?? "");
+
+  // the same end whether the slideshow was there while its albums were deleted or came back by an undo
+  it.each([
+    ["one of two", 1, "de"],
+    ["all", 2, "de"],
+    ["all", 2, "en"],
+  ] as const)("an undo ends where a slideshow that was never deleted does (%s, %s, %s)", async (_, count, lang) => {
+    const stayed = await page(lang);
+    const undone = await page(lang);
+    const id = stayed.store.state.rotations[0]!.id;
+    await undone.menu("delete");
+    for (const m of [stayed, undone]) {
+      for (const album of [m.gone, m.kept].slice(0, count)) await m.store.actions.deleteAlbum(album);
+    }
+    undone.store.state.toasts.find((x) => x.action)!.action!.run();
+    await settleView(undone.view);
+    await settleView(stayed.view);
+    const find = (m: typeof stayed): Rotation => m.store.state.rotations.find((r) => r.id === id)!;
+    expect(find(undone)).toEqual(find(stayed));
+    expect(find(undone)).toMatchObject({ album_ids: [undone.gone, undone.kept], outside: "hold", rules: [{ album_id: "" }] });
+    // it asks for an album only once none is left
+    expect(noticesOf(undone.view, id)).toEqual(noticesOf(stayed.view, id));
+    expect(noticesOf(undone.view, id).includes(NOTICE[lang])).toBe(count === 2);
+    expect(undone.store.state.toasts.some((x) => x.tone === "red")).toBe(false);
   });
 
-  it("brings a deleted slideshow back without them, also one deleted after the slideshow", async () => {
+  it("puts back what a refused save of the frame's sheet replaced, also without any album left", async () => {
     const m = await page();
-    await m.menu("delete");
+    const before = m.store.state.rotations[0]!;
+    for (const album of [m.gone, m.kept]) await m.store.actions.deleteAlbum(album);
+    const draft = { ...before, id: undefined, source: "albums" as const, album_id: "", album_ids: [], rules: [], outside: "hold" as const };
+    const device = m.store.state.frames[0]!.info.device_id;
+    await expect(m.store.actions.saveFrameShows(device, draft, [before.id])).rejects.toMatchObject({ translation: { key: "source_needs_album" } });
+    expect(m.store.state.rotations.find((r) => r.id === before.id)).toMatchObject({ name: before.name, album_ids: [m.gone, m.kept] });
+  });
+
+  it("refuses a plain save that names a deleted album, like the backend", async () => {
+    const m = await page();
+    const stored = m.store.state.rotations[0]!;
     await m.store.actions.deleteAlbum(m.gone);
-    m.store.state.toasts.find((x) => x.action)!.action!.run();
-    await settleView(m.view);
-    expect(upserts(m.sent).at(-1)).toMatchObject(clean(m.kept));
+    await expect(m.store.actions.upsertRotation(stored)).rejects.toMatchObject({ translation: { key: "unknown_album" } });
+    await expect(m.store.actions.upsertRotation({ ...stored, album_ids: [m.kept], rules: [{ ...stored.rules[0]!, album_id: m.gone }] })).rejects.toMatchObject({
+      translation: { key: "unknown_album" },
+    });
+    await expect(m.store.actions.upsertRotation({ ...stored, album_id: "", album_ids: [] })).rejects.toMatchObject({ translation: { key: "source_needs_album" } });
   });
 });
 

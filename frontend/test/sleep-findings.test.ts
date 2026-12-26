@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The sleep half of the schedules page: typed times, clock changes, the 12 hour clock, lost conditions and the small words.
 import type { LitElement } from "lit";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Rotation, RotationStatus, SleepState } from "../src/api/contract";
 import { dictionaries, setLanguage, t } from "../src/i18n";
 import { blankRotation } from "../src/views/schedules/logic";
@@ -114,6 +114,9 @@ describe("words and figures", () => {
   it("writes tomorrow inside a sentence in lower case", async () => {
     setLanguage("de", "24");
     expect(nextLine(new Date(2026, 11, 11, 7), new Date(2026, 11, 10, 22), "Sofa")).toBe("Als Nächstes morgen, 7:00: Sofa");
+    // A Thursday: the weekday plan starts again tomorrow, on a Friday it would name Monday.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 10, 12) });
+    onTestFinished(() => void vi.useRealTimers());
     const m = await mount("sleepnie");
     const status = qa(m.section, "af-sleep-plan-row").map((r) => r.getAttribute("status") ?? (r as unknown as { status: string }).status);
     expect(status.join(" ")).toContain("ab morgen, ");

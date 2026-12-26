@@ -20,6 +20,22 @@ if TYPE_CHECKING:
     from .sleep import SleepManager
 
 
+def without_deleted_rule_albums(rotation: Rotation, albums: set[str]) -> Rotation:
+    """Clear the album of every rule whose album is gone, so the rule runs the rotation's own.
+
+    A rotation that ran with the own source outside its rules only because a rule had an album
+    goes back to holding, else the stored rotation would fail its own validation.
+    """
+    if all(not r.album_id or r.album_id in albums for r in rotation.rules):
+        return rotation
+    rules = [
+        r if not r.album_id or r.album_id in albums else replace(r, album_id="")
+        for r in rotation.rules
+    ]
+    outside = rotation.outside if any(r.album_id for r in rules) else "hold"
+    return replace(rotation, rules=rules, outside=outside)
+
+
 class ConditionsMixin:
     """Condition methods of RotationScheduler; they read and write its rotations and run state."""
 
@@ -146,23 +162,13 @@ class ConditionsMixin:
             await self._save()
 
     async def _prune_rule_albums(self) -> None:
-        """Clear the album of every rule whose album is gone, so the rule runs the rotation's own.
-
-        A rotation that ran with the own source outside its rules only because a rule had an album
-        goes back to holding, else the stored rotation would fail its own validation.
-        """
+        """Clear the deleted rule albums of every stored rotation."""
         albums = {a.id for a in await self._library.albums()}
         changed = False
         for rotation in list(self._rotations.values()):
-            if all(not r.album_id or r.album_id in albums for r in rotation.rules):
-                continue
-            rules = [
-                r if not r.album_id or r.album_id in albums else replace(r, album_id="")
-                for r in rotation.rules
-            ]
-            outside = rotation.outside if any(r.album_id for r in rules) else "hold"
-            self._rotations[rotation.id] = replace(rotation, rules=rules, outside=outside)
-            changed = True
+            if (pruned := without_deleted_rule_albums(rotation, albums)) is not rotation:
+                self._rotations[rotation.id] = pruned
+                changed = True
         if changed:
             await self._save()
             self._changed()

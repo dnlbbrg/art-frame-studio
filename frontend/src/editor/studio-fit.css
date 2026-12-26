@@ -1,40 +1,49 @@
 /* What has to stay whole where room runs out: names are shown in full or not at all, never cut through a letter. */
 
-/* medium: the format goes first, the help mark only where both fit; where not even the format fits, the mark alone */
-#app[data-size="medium"] .tb-m {
-  container: titlebar / inline-size;
-}
-@container titlebar (width < 160px) {
-  #app[data-size="medium"] .c-title af-help {
-    display: none;
-  }
-}
-@container titlebar (width < 120px) {
-  #app[data-size="medium"] .c-title .fmt {
-    display: none;
-  }
-  #app[data-size="medium"] .c-title af-help {
-    display: inline-block;
-  }
-}
-
-/* a crowded medium bar (600 to about 660 px): a mark that cannot stand whole (44 px behind its 4 px margin) leaves the bar, the more
-   menu carries its link then (engine.ts moreMenu reads this rule) */
-@container titlebar (width < 48px) {
-  #app[data-size="medium"] .c-title af-help {
-    display: none;
-  }
-}
-
-/* a short phone: the bar has no room for a 44 px help link beside the actions, its link moves into the more menu */
-#app[data-size="narrow"][data-short] .c-title af-help {
+/* a short phone and a tablet: the bar has no room for a 44 px help link beside the actions, its link moves into the more
+   menu (engine.ts moreMenu reads this rule) */
+#app:is([data-size="medium"], [data-size="narrow"][data-short]) .c-title af-help {
   display: none;
+}
+
+/* a tablet and a short upright phone (Safari with its bars): beside undo, redo, more and the main action little or no
+   letter of the title is left, so title and format share a line of their own above them */
+#app:is([data-size="medium"], [data-size="narrow"][data-short]:not([data-side], [data-tiny])) .topbar {
+  padding-block-start: calc(var(--af-safe-top, 0px) + var(--af-space-1));
+  padding-block-end: var(--af-space-1);
+}
+#app:is([data-size="medium"], [data-size="narrow"][data-short]:not([data-side], [data-tiny])) .tb-m {
+  grid-area: 1 / 1 / 2 / -1;
+}
+#app:is([data-size="medium"], [data-size="narrow"][data-short]:not([data-side], [data-tiny])) .c-title {
+  align-items: baseline;
+  column-gap: var(--af-space-2);
+}
+#app:is([data-size="medium"], [data-size="narrow"][data-short]:not([data-side], [data-tiny])) .c-title .fmt {
+  grid-area: 1 / 2;
+}
+#app:is([data-size="medium"], [data-size="narrow"][data-short]:not([data-side], [data-tiny])) :is(.tb-l, .tb-r) {
+  grid-row: 2;
+}
+#app:is([data-size="medium"], [data-size="narrow"][data-short]:not([data-side], [data-tiny])) .tb-r {
+  grid-column: 3;
+}
+#app[data-size="medium"] .c-title .title {
+  font: var(--af-type-title);
+}
+#app[data-size="narrow"][data-short]:not([data-side], [data-tiny]) .c-title .title {
+  font: var(--af-type-ui-strong);
+}
+
+/* these upright bars are two lines tall: a toast starts below them, not over their buttons */
+#app:is([data-size="medium"], [data-size="narrow"][data-short]:not([data-side])) .toasts {
+  top: calc(var(--af-space-16) + var(--af-space-6) + var(--af-safe-top, 0px));
 }
 
 /* tiny (a 320 px phone): the title has a line of its own across the whole bar, its format stands below it between the x
    and the actions */
 #app[data-size="narrow"][data-tiny] .topbar {
-  padding-block-start: var(--af-space-1);
+  padding-block-start: calc(var(--af-safe-top, 0px) + var(--af-space-1));
 }
 #app[data-size="narrow"][data-tiny] :is(.tb-m, .c-title) {
   display: contents;
@@ -97,6 +106,12 @@
 }
 #app[data-side] .topbar {
   grid-column: 1 / -1;
+}
+/* where the shell is not narrow a control is 36 px: on touch the chevron door beside the send word takes the full width */
+@media (pointer: coarse) {
+  #app .c-send {
+    --af-send-door-w: var(--af-target-min);
+  }
 }
 #app[data-side] .console {
   grid-area: 2 / 2;

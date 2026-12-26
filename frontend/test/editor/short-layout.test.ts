@@ -92,6 +92,23 @@ function mount(w: number, h: number): { root: ShadowRoot; resize: (w: number, h:
   };
 }
 
+describe("side layout", () => {
+  it("widens the chevron door of the split send to the touch target on every touch screen", () => {
+    const fit = readFlatCss(join(__dirname, "../../src/editor"), "studio-fit.css");
+    expect(fit).toMatch(/@media \(pointer: coarse\) \{\s*#app \.c-send \{ --af-send-door-w: var\(--af-target-min\); \}/);
+    expect(readFileSync("src/components/af-send-button.ts", "utf8")).toContain("width: var(--af-send-door-w, var(--af-control-h))");
+  });
+});
+
+describe("title line", () => {
+  it("gives the title a line above the actions on a short upright phone and a tablet, not on a phone held sideways", () => {
+    const fit = readFlatCss(join(__dirname, "../../src/editor"), "studio-fit.css");
+    const upright = '#app:is([data-size="medium"], [data-size="narrow"][data-short]:not([data-side], [data-tiny]))';
+    expect(fit).toContain(`${upright} .tb-m { grid-area: 1 / 1 / 2 / -1; }`);
+    expect(fit).toContain(`${upright} :is(.tb-l, .tb-r) { grid-row: 2; }`);
+  });
+});
+
 describe("short layout wiring", () => {
   beforeEach(() => {
     setLanguage("de");
