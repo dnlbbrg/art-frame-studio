@@ -1,8 +1,8 @@
-pytest-homeassistant==2026.12.2
+pytest-homeassistant==2026.12.3
 aioresponses==0.7.9
 freezegun==1.5.5
-hypothesis==6.177.0
+hypothesis==6.177.3
 pytest-xdist==3.8.0
 
-ruff==0.17.7
-mypy==2.4.1
+ruff==0.17.8
+mypy==2.5.0
