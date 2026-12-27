@@ -278,7 +278,7 @@ export class AfThemeHint extends AfElement {
     return html`<ol>
       <li>
         <span>${withCode(t("theme.stepFile"))}</span>
-        <pre aria-label=${t("theme.fileLabel")}>${this.yaml}</pre>
+        <pre tabindex="0" role="group" aria-label=${t("theme.fileLabel")}>${this.yaml}</pre>
         <div class="row">
           <af-button icon="copy" @click=${() => void this.copy()}>${this.copied ? t("theme.copied") : t("theme.copy")}</af-button>
         </div>

@@ -27,6 +27,7 @@ from .runtime import async_notify_changed
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
+    from homeassistant.util.event_type import EventType
 
     from .runtime import ArtFrameRuntime
 
@@ -191,13 +192,15 @@ class HouseWatcher:
             self._runtime.device_names.setdefault(device_id, frame.name)
         self.refresh()
         hass = self._hass
-        for event_type, event_filter in (
+        # The explicit type: mypy cannot infer one event data type for five different registries.
+        listeners: tuple[tuple[EventType[Any], Callable[[Any], bool] | None], ...] = (
             (ar.EVENT_AREA_REGISTRY_UPDATED, None),
             (fr.EVENT_FLOOR_REGISTRY_UPDATED, None),
             (lr.EVENT_LABEL_REGISTRY_UPDATED, None),
             (dr.EVENT_DEVICE_REGISTRY_UPDATED, self._device_filter),
             (er.EVENT_ENTITY_REGISTRY_UPDATED, self._entity_filter),
-        ):
+        )
+        for event_type, event_filter in listeners:
             self._unsubs.append(
                 hass.bus.async_listen(event_type, self._on_event, event_filter=event_filter)
             )

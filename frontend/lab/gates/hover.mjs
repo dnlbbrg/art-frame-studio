@@ -107,7 +107,9 @@ export function findTargets(doc) {
     // a grid of forty tiles has forty equal buttons: three of each kind are enough
     const sig = `${where(el)}|${el.getAttribute("variant") ?? ""}|${st}`;
     if ((seen.get(sig) ?? 0) >= 3) continue;
-    const r = el.getBoundingClientRect();
+    // a field answers the mouse with its box: the label and the helper line around it are plain text, and a panel that
+    // scrolls may show nothing else of the field
+    const r = ((el.localName === "af-field" && el.shadowRoot?.querySelector(".box")) || el).getBoundingClientRect();
     const cands = [
       [r.left + r.width / 2, r.top + r.height / 2],
       [r.left + Math.min(6, r.width / 4), r.top + r.height / 2],

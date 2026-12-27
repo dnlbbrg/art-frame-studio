@@ -1115,7 +1115,7 @@ export class AfViewOnboarding extends AfElement {
                       <af-icon-button size="sm" icon=${this.copied === ex.id ? "check" : "copy"} label=${t("action.copy")} @click=${() => void this.copy(ex.id, ex.yaml)}></af-icon-button>
                     </span>
                   </div>
-                  <pre><code>${ex.yaml}</code></pre>
+                  <pre tabindex="0" role="group" aria-label=${t(`activity.auto.${ex.id}`)}><code>${ex.yaml}</code></pre>
                 </div>`,
             )}
           </div>

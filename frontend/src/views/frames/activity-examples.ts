@@ -31,7 +31,7 @@ export function automationBlock(state: Store["state"], frameId: string, copied: 
               </div>
             </div>
             <div class="code">
-              <pre><code>${ex.yaml}</code></pre>
+              <pre tabindex="0" role="group" aria-label=${t(`activity.auto.${ex.id}`)}><code>${ex.yaml}</code></pre>
             </div>
           </div>`,
       )}

@@ -28,6 +28,7 @@ import { stateUrl } from "./state-url.mjs";
 import { keyboardFindings } from "./accessibility-keys.mjs";
 import { rovingFindings } from "./accessibility-roving.mjs";
 import { contrastFindings } from "./accessibility-contrast.mjs";
+import { underLayer } from "./accessibility-layer.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1] && !all[i + 1].startsWith("--") ? all[i + 1] : "1"]] : acc), []),
@@ -76,17 +77,24 @@ const SETTLED = () => {
   return !!o?.shadowRoot?.querySelector('section.layer[data-state="active"] .column > :not(af-skeleton-gate)');
 };
 
-/** In the page: one line per axe node, shadow paths joined with " >> ". */
+/**
+ * In the page: one line per axe node, shadow paths joined with " >> ". The size of a target under an open menu or a fixed
+ * bar is not judged: axe measures what the layer leaves free, and the layer goes away or the page scrolls.
+ */
 const run = () =>
-  // eslint-disable-next-line no-undef -- axe is injected into the page by the runner
+  /* eslint-disable no-undef -- axe is injected into the page by the runner, the placeholders are filled in below */
   axe.run(document, { runOnly: { type: "tag", values: TAGS_PLACEHOLDER }, resultTypes: ["violations"] }).then((r) =>
-    r.violations.map((v) => ({
-      id: v.id,
-      impact: v.impact,
-      help: v.help,
-      nodes: v.nodes.map((n) => ({ target: n.target.flat().join(" >> "), html: n.html.slice(0, 160), summary: n.failureSummary?.split("\n").slice(1, 3).join(" ") })),
-    })),
+    r.violations
+      .map((v) => ({ ...v, nodes: v.nodes.filter((n) => v.id !== "target-size" || !COVERED_PLACEHOLDER(n.target.flat())) }))
+      .filter((v) => v.nodes.length)
+      .map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        help: v.help,
+        nodes: v.nodes.map((n) => ({ target: n.target.flat().join(" >> "), html: n.html.slice(0, 160), summary: n.failureSummary?.split("\n").slice(1, 3).join(" ") })),
+      })),
   );
+/* eslint-enable no-undef -- the page part ends here */
 
 const findings = new Map();
 const keyFindings = [];
@@ -122,7 +130,12 @@ async function scan(browser, vp, theme) {
         let list = [];
         if (axeOn) {
           await page.addScriptTag({ path: axePath });
-          list = await page.evaluate(`(${run.toString().replace("TAGS_PLACEHOLDER", JSON.stringify(TAGS))})()`);
+          list = await page.evaluate(
+            `(${run
+              .toString()
+              .replace("TAGS_PLACEHOLDER", JSON.stringify(TAGS))
+              .replace("COVERED_PLACEHOLDER", () => `(${underLayer})`)})()`,
+          );
           note(state, list);
         }
         if (only !== "axe") {

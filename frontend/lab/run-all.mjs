@@ -5,16 +5,26 @@
  *
  *   npm run build:lab && node lab/run-all.mjs --out <dir> [--jobs 5] [--port 5300] [--only tabs,states/inputs] [--skip latency]
  *
+ * --list prints the names and runs nothing; an option it does not know stops it. The build is made once, before the run: every
+ * check gets it as LAB_BUNDLE, so none builds again under the checks beside it.
+ *
  * Each check writes to <out>/<name>/ and <out>/<name>.log; <out>/summary.json lists exit codes and times. Exit 1 when one failed.
  */
 import { spawn } from "node:child_process";
-import { createWriteStream, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bundle } from "./lab-common.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const root = join(here, "..");
 const argv = process.argv.slice(2);
+const KNOWN = ["--out", "--jobs", "--port", "--only", "--skip", "--list"];
+const unknown = argv.filter((a) => a.startsWith("--") && !KNOWN.includes(a));
+if (unknown.length) {
+  console.error(`run-all: unknown option ${unknown.join(", ")}, known are ${KNOWN.join(", ")}`);
+  process.exit(2);
+}
 const option = (name, fallback) => {
   const at = argv.indexOf(`--${name}`);
   return at < 0 ? fallback : argv[at + 1];
@@ -39,6 +49,15 @@ const checks = [{ name: "routes", args: ["lab/serve-and-shoot.mjs", "--routes", 
   ({ name }) => (!only.length || only.includes(name)) && !skip.includes(name),
 );
 
+if (argv.includes("--list")) {
+  for (const { name } of checks) console.log(name);
+  process.exit(0);
+}
+if (!existsSync(join(bundle, "artframe-studio.js"))) {
+  console.error("No bundle found. Run `npm run build:lab` first (or point LAB_BUNDLE at a lab build).");
+  process.exit(1);
+}
+
 const results = [];
 function run({ name, args }, port) {
   const started = Date.now();
@@ -47,7 +66,7 @@ function run({ name, args }, port) {
   mkdirSync(dirname(`${dir}.log`), { recursive: true });
   const log = createWriteStream(`${dir}.log`);
   return new Promise((done) => {
-    const child = spawn(process.execPath, [...args, "--port", String(port), "--out", dir], { cwd: root });
+    const child = spawn(process.execPath, [...args, "--port", String(port), "--out", dir], { cwd: root, env: { ...process.env, LAB_BUNDLE: bundle } });
     child.stdout.pipe(log, { end: false });
     child.stderr.pipe(log, { end: false });
     child.on("close", (code) => {

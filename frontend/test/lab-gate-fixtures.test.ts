@@ -12,6 +12,8 @@ import { checkMeasured, checkSheet } from "../lab/edges-check.mjs";
 // @ts-expect-error plain ESM lab modules without types
 import { hoverRun } from "../lab/gates/hover.mjs";
 // @ts-expect-error plain ESM lab modules without types
+import { underLayer } from "../lab/accessibility-layer.mjs";
+// @ts-expect-error plain ESM lab modules without types
 import { failures as rhythmFailures, inPage as rhythmInPage } from "../lab/gates/rhythm.mjs";
 
 /**
@@ -243,6 +245,24 @@ describe("rhythm gate", () => {
   });
 });
 
+describe("accessibility lab, target size under a layer", () => {
+  const covered = async (over: string): Promise<boolean> => {
+    await page.setContent(panelPage(`<button id="day" style="position:absolute;left:100px;top:100px;width:22px;height:38px">Di</button>${over}`));
+    return (await page.evaluate(`(${underLayer})(["artframe-studio-panel", "#day"])`)) as boolean;
+  };
+  const box = "left:90px;top:90px;width:200px;height:30px;background:#fff";
+
+  it("leaves a control under a fixed bar or an open menu unjudged", async () => {
+    expect(await covered(`<div style="position:fixed;${box}">Leiste</div>`)).toBe(true);
+    expect(await covered(`<div style="position:fixed;${box}"><span style="display:block">Leiste</span></div>`)).toBe(true);
+  });
+
+  it("still judges a small control that stands free, or under another part of the page", async () => {
+    expect(await covered("")).toBe(false);
+    expect(await covered(`<button style="position:absolute;${box}">Nachbar</button>`)).toBe(false);
+  });
+});
+
 describe("hover gate", () => {
   const fixture = (css: string): string =>
     `<!doctype html><html><body style="margin:0;font:16px/20px sans-serif"><artframe-studio-panel><template shadowrootmode="open"><style>:host{display:block;height:400px} article{position:relative;margin:20px;padding:10px;width:300px;display:block} a{color:#000;text-decoration:none;display:inline-block;transition:none} ${css}</style><article><a href="#x">Büro links</a></article></template></artframe-studio-panel></body></html>`;
@@ -283,6 +303,20 @@ describe("hover gate", () => {
     expect((await hoverRun(page)).fails).toEqual([]);
     await page.setContent(row(""));
     expect((await hoverRun(page)).fails).toEqual(['artframe-studio-panel af-list-item "af-list-item" shows no hover cue']);
+  });
+
+  it("hovers a field on its box: a field whose label alone shows above the fold is left out, a whole field without a cue still fails", async () => {
+    const field = (css: string, visible: number): string =>
+      `<!doctype html><html><body style="margin:0;font:16px/20px sans-serif"><artframe-studio-panel><template shadowrootmode="open"><style>:host{display:block;height:600px}</style><div style="height:${visible}px;margin:20px;overflow:hidden"><af-field label="Endet am" style="display:block;width:300px"><template shadowrootmode="open"><style>label{display:block}.box{height:40px;border:1px solid #888} ${css}</style><label>Endet am</label><div class="box"><input style="width:100%;height:100%;border:0;padding:0"></div><div style="height:90px">Leer lassen</div></template></af-field></div></template></artframe-studio-panel></body></html>`;
+    const hover = ".box:hover{border-color:#222}";
+    const missing = ['artframe-studio-panel af-field "Endet am" shows no hover cue'];
+    await page.setContent(field(hover, 18));
+    expect((await hoverRun(page)).fails).toEqual([]);
+    // the helper line is the middle of the host: the mouse still goes to the box
+    await page.setContent(field(hover, 200));
+    expect(await hoverRun(page)).toEqual({ fails: [], measured: 1 });
+    await page.setContent(field("", 200));
+    expect((await hoverRun(page)).fails).toEqual(missing);
   });
 
   it("fails a link with no cue in a row without a layer", async () => {
