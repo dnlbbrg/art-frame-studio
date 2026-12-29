@@ -45,7 +45,7 @@ async def _start_condition_repairs(
                 if condition.broken:
                     entity_id = rotation.conditions[condition.index].entity_id or ""
                     broken[rotation.id, condition.index] = (
-                        _rotation_label(albums, rotation),
+                        _rotation_label(hass, albums, rotation),
                         entity_id,
                     )
         for rotation_id, index in raised - broken.keys():

@@ -4,6 +4,15 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+## [0.5.2] · 2026-12-29
+
+### Fixed
+
+- Repairs: the form that renews the app sign-in hides the password while you type, like the setup does.
+- Repairs: a slideshow without a name is described in the language of Home Assistant. Before, its source was always in German.
+- Walls: looking up the original of your own wall photo no longer holds up Home Assistant on a slow or busy disk.
+- Keyboard: the YAML examples and the theme file can be reached and scrolled without a mouse in every browser.
+
 ## [0.5.1] · 2026-12-25
 
 ### Fixed

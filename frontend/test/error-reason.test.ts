@@ -128,8 +128,8 @@ describe("a reason inside a longer sentence", () => {
 });
 
 describe("no backend English in the panel (G7-1)", () => {
-  /** Keys of strings.json that no websocket command raises: setup texts, media and logbook words, service summaries. */
-  const notForThePanel = (key: string): boolean => /^(setup_|media_|logbook_|frames_)|_some_done$|^store_too_new$/.test(key);
+  /** Keys of strings.json that no websocket command raises: setup texts, media, logbook and repair words, service summaries. */
+  const notForThePanel = (key: string): boolean => /^(setup_|media_|logbook_|repair_|frames_)|_some_done$|^store_too_new$/.test(key);
   const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
 
   it("has a sentence in both languages for every exception key, with only the backend's placeholders", () => {

@@ -73,9 +73,16 @@ def _crop_jpeg(source: Path | io.BytesIO, crop: dict[str, float]) -> bytes:
     return out.getvalue()
 
 
-def _cut(original: Path, target: Path, crop: dict[str, float]) -> None:
-    """Write the cropped part of the original as the background the stage shows (blocking)."""
-    _write(target, _crop_jpeg(original, crop))
+def _recut(folder: Path, background_id: str, crop: dict[str, float]) -> None:
+    """Cut the background the stage shows out of its original again (blocking).
+
+    An own photo stored before originals were kept has none: its file becomes the original.
+    """
+    shown = folder / f"{background_id}.jpg"
+    original = folder / f"{background_id}.orig.jpg"
+    if not original.is_file():
+        _write(original, shown.read_bytes())
+    _write(shown, _crop_jpeg(original, crop))
 
 
 def _store_files(folder: Path, background_id: str, jpeg: bytes) -> dict[str, float]:

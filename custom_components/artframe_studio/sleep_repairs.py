@@ -11,18 +11,20 @@ from .repairs import (
     async_raise_quiet_hours_widened,
 )
 from .runtime import ArtFrameConfigEntry, ArtFrameRuntime
+from .texts import server_text
 
-# What the repair text says for a slideshow that has no name and no album to borrow one from.
-SOURCE_LABELS = {"library": "Ganze Bibliothek", "frame": "Bilder auf dem Rahmen"}
-NO_ALBUM = "Kein Album"
+# What the repair text says for a slideshow that has no name and no album to borrow one from:
+# keys of texts.server_text, which answers in the language of the server.
+SOURCE_LABELS = {"library": "repair_source_library", "frame": "repair_source_frame"}
+NO_ALBUM = "repair_source_no_album"
 
 
-def _rotation_label(albums: dict[str, str], rotation: Rotation) -> str:
+def _rotation_label(hass: HomeAssistant, albums: dict[str, str], rotation: Rotation) -> str:
     """Name a rotation like the panel does: its own name, else its album, never its id."""
     return (
         rotation.name
         or albums.get(rotation.album_id)
-        or SOURCE_LABELS.get(rotation.source, NO_ALBUM)
+        or server_text(hass, SOURCE_LABELS.get(rotation.source, NO_ALBUM))
     )
 
 
@@ -50,7 +52,7 @@ async def _start_sleep(
                 if d in runtime.frames and scheduler.never_runs(rotation, d)
             ]
             if frames:
-                dead[rotation.id] = (_rotation_label(albums, rotation), frames)
+                dead[rotation.id] = (_rotation_label(hass, albums, rotation), frames)
         for rotation_id in raised - dead.keys():
             async_clear_never_runs(hass, rotation_id)
         for rotation_id, (label, frames) in dead.items():
@@ -80,8 +82,8 @@ def _raise_widened(hass: HomeAssistant, runtime: ArtFrameRuntime, albums: dict[s
             origin = next(
                 (r for r in scheduler.rotations() if r.id == plan.origin_rotation_id), None
             )
-            plans.append(_rotation_label(albums, origin) if origin else plan.id)
-            others.extend(_rotation_label(albums, r) for r in hit)
+            plans.append(_rotation_label(hass, albums, origin) if origin else plan.id)
+            others.extend(_rotation_label(hass, albums, r) for r in hit)
     if plans:
         async_raise_quiet_hours_widened(
             hass, ", ".join(dict.fromkeys(plans)), ", ".join(dict.fromkeys(others))

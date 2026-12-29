@@ -703,6 +703,15 @@
     "logbook_held_nobody_home": {
       "message": "Held back because nobody is home"
     },
+    "repair_source_library": {
+      "message": "Whole library"
+    },
+    "repair_source_frame": {
+      "message": "Pictures on the frame"
+    },
+    "repair_source_no_album": {
+      "message": "No album"
+    },
     "invalid_person": {
       "message": "{person} is not a person."
     },

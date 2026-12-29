@@ -28,11 +28,10 @@ from .places_geometry import (
 from .places_layout import _at_wall_scale, _default_placements, _join
 from .places_order import OrderMixin
 from .places_photos import (
-    _cut,
     _prepare_background,
+    _recut,
     _store_files,
     _unlink,
-    _write,
 )
 from .storage import VersionedStore
 from .store_data import stored_dict
@@ -254,7 +253,10 @@ class Places(OrderMixin):
         return self._root / "backgrounds" / f"{background_id}.jpg"
 
     def original_path(self, background_id: str) -> Path:
-        """Return the uncropped upload of an own background (the cropped file before it had one)."""
+        """Return the uncropped upload of an own background (the cropped file before it had one).
+
+        Looks at the disk: call it in the executor.
+        """
         entry = self._background(background_id)
         if entry["shipped"]:
             raise ServiceValidationError(
@@ -423,16 +425,8 @@ class Places(OrderMixin):
         if "crop" in fields:
             crop = _box(fields["crop"], "The crop")
             if crop != own.get("crop"):
-                folder = self._root / "backgrounds"
-                original = self.original_path(background_id)
-                if original == folder / f"{background_id}.jpg":
-                    # an own photo stored before originals were kept: its file becomes the original
-                    keep = folder / f"{background_id}.orig.jpg"
-                    data = await self._hass.async_add_executor_job(original.read_bytes)
-                    await self._hass.async_add_executor_job(_write, keep, data)
-                    original = keep
                 await self._hass.async_add_executor_job(
-                    _cut, original, folder / f"{background_id}.jpg", crop
+                    _recut, self._root / "backgrounds", background_id, crop
                 )
                 changes["crop"] = crop
         own = self._own(background_id)  # the cut awaited: it may be gone, its revision moved on

@@ -9,10 +9,10 @@ from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
-import probatio
 
 from .app_tokens import async_app_login, async_save_app_tokens
 from .config_flow_errors import app_error_key
+from .config_flow_schemas import APP_SCHEMA
 from .const import CONF_APP_EMAIL, CONF_APP_PASSWORD, DOMAIN
 from .help_links import MANUAL_URL, help_placeholders
 
@@ -356,16 +356,10 @@ class AppLoginRepairFlow(RepairsFlow):
         email = (user_input or {}).get(CONF_APP_EMAIL) or (
             known.options.get(CONF_APP_EMAIL) if known else None
         )
-        schema = probatio.Schema(
-            {
-                probatio.Required(CONF_APP_EMAIL): str,
-                probatio.Required(probatio.Secret(CONF_APP_PASSWORD)): str,
-            }
-        )
         return self.async_show_form(
             step_id="login",
             data_schema=self.add_suggested_values_to_schema(
-                schema, {CONF_APP_EMAIL: email} if email else {}
+                APP_SCHEMA, {CONF_APP_EMAIL: email} if email else {}
             ),
             errors=errors,
             description_placeholders=help_placeholders(self.hass.config.language),

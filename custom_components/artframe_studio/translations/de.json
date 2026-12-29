@@ -703,6 +703,15 @@
     "logbook_held_nobody_home": {
       "message": "Zurückgehalten, weil niemand zu Hause ist"
     },
+    "repair_source_library": {
+      "message": "Ganze Bibliothek"
+    },
+    "repair_source_frame": {
+      "message": "Bilder auf dem Rahmen"
+    },
+    "repair_source_no_album": {
+      "message": "Kein Album"
+    },
     "invalid_person": {
       "message": "{person} ist keine Person."
     },

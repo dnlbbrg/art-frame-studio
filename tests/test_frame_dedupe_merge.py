@@ -102,7 +102,7 @@ async def test_held_copy_sets_retry(
 
 async def _back_up(side: Side) -> None:
     """Copy the whole album the way a delivery to a full frame does before it deletes one."""
-    side.coordinator._album_at = 0.0
+    side.coordinator._album_at = float("-inf")  # due, however long the machine is up
     await side.coordinator.async_refresh()
     assert side.coordinator.album is not None
     await side.sync.import_entries(side.coordinator.album, strict=True)

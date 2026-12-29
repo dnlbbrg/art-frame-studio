@@ -24,6 +24,7 @@ from custom_components.artframe_studio import repairs
 from custom_components.artframe_studio.api.errors import ApiAuthError, ApiUnavailableError
 from custom_components.artframe_studio.const import CONF_APP_EMAIL, CONF_APP_PASSWORD, DOMAIN
 from custom_components.artframe_studio.scheduler import RotationScheduler
+from custom_components.artframe_studio.texts import async_load_texts
 from tests.module_fakes import Spy, config_dir, devices_mock, make_entry, mock_deps, spy
 
 __all__ = ["config_dir", "devices_mock", "mock_deps", "spy"]
@@ -111,6 +112,9 @@ async def test_fix_flow_renews_app_login(
     # Only the password is missing: the form fills in the account's email.
     fields = {f["name"]: f for f in flow["data_schema"]}
     assert fields[CONF_APP_EMAIL]["description"] == {"suggested_value": "me@example.com"}
+    # The browser hides what is typed only when the selector says so, as in the config flow.
+    assert fields[CONF_APP_PASSWORD]["selector"]["text"]["type"] == "password"
+    assert fields[CONF_APP_EMAIL]["selector"]["text"]["type"] == "email"
     with patch(LOGIN, new=AsyncMock(side_effect=ApiAuthError("still bad"))):
         flow = await process_repair_fix_flow(
             client, flow["flow_id"], {CONF_APP_EMAIL: "me@example.com", CONF_APP_PASSWORD: "x"}
@@ -233,8 +237,16 @@ async def test_rotation_never_runs_issue_raised_and_cleared(hass: HomeAssistant)
     assert registry.async_get_issue(DOMAIN, repairs.never_runs_issue_id("r1")) is None
 
 
+@pytest.mark.parametrize(
+    ("language", "library", "frame", "no_album"),
+    [
+        ("de", "Ganze Bibliothek", "Bilder auf dem Rahmen", "Kein Album"),
+        ("en", "Whole library", "Pictures on the frame", "No album"),
+        ("fr", "Whole library", "Pictures on the frame", "No album"),
+    ],
+)
 async def test_never_runs_text_follows_the_album_names_and_never_shows_an_id(
-    hass: HomeAssistant,
+    hass: HomeAssistant, language: str, library: str, frame: str, no_album: str
 ) -> None:
     """The title names an album made after the start, follows a rename and never prints an id.
 
@@ -247,7 +259,11 @@ async def test_never_runs_text_follows_the_album_names_and_never_shows_an_id(
     by_album = Rotation("r1", "frame", "F1", "new", 60, "shuffle", True)
     by_library = Rotation("r2", "frame", "F1", "", 60, "shuffle", True, source="library")
     by_gone_album = Rotation("r3", "frame", "F1", "gone", 60, "shuffle", True)
-    runtime, listeners = _runtime_for([by_album, by_library, by_gone_album], {"r1", "r2", "r3"})
+    by_frame = Rotation("r4", "frame", "F1", "", 60, "in_order", True, source="frame")
+    rotations = [by_album, by_library, by_gone_album, by_frame]
+    hass.config.language = language
+    await async_load_texts(hass)
+    runtime, listeners = _runtime_for(rotations, {"r1", "r2", "r3", "r4"})
     names: dict[str, str] = {}
     runtime.library.album_names = lambda: dict(names)
     await _start_sleep(hass, SimpleNamespace(async_on_unload=lambda unsub: None), runtime)  # type: ignore[arg-type]
@@ -258,11 +274,7 @@ async def test_never_runs_text_follows_the_album_names_and_never_shows_an_id(
         assert issue is not None
         return (issue.translation_placeholders or {})["rotation"]
 
-    assert [title("r1"), title("r2"), title("r3")] == [
-        "Kein Album",
-        "Ganze Bibliothek",
-        "Kein Album",
-    ]
+    assert [title(r.id) for r in rotations] == [no_album, library, no_album, frame]
     names.update(new="Kim")
     for listener in listeners:
         listener()

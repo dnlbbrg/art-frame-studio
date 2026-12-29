@@ -429,7 +429,7 @@ async def test_reuploaded_album_entry_links_the_existing_frame_copy(
     (copy,) = await imports(library)
     # The frame was restored: the same picture is listed again under a new album id.
     side.frame.add(_reencoded(pattern(24)), title="t24 again")
-    side.coordinator._album_at = 0.0
+    side.coordinator._album_at = float("-inf")  # due, however long the machine is up
     await side.coordinator.async_refresh()
     assert side.coordinator.album is not None
     await side.sync.album_pass(side.coordinator.album)

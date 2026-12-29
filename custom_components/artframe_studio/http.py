@@ -312,15 +312,15 @@ class BackgroundView(HomeAssistantView):
 
     async def get(self, request: web.Request, background_id: str) -> web.StreamResponse:
         """Serve the background file; ``original=1`` serves an own photo before its crop."""
-        rt = _runtime(request)
+        hass, rt = request.app[KEY_HASS], _runtime(request)
         try:
             if request.query.get("original"):
-                path = rt.places.original_path(background_id)
+                path = await hass.async_add_executor_job(rt.places.original_path, background_id)
             else:
                 path = rt.places.background_path(background_id)
         except ServiceValidationError as err:
             raise web.HTTPNotFound(text=str(err)) from err
-        if not await request.app[KEY_HASS].async_add_executor_job(path.is_file):
+        if not await hass.async_add_executor_job(path.is_file):
             raise web.HTTPNotFound(text="Background file missing")
         return web.FileResponse(path, headers=CACHE_HEADERS)
 

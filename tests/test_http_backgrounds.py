@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
+import threading
 from unittest.mock import patch
 import zipfile
 
@@ -146,6 +148,34 @@ async def test_background_replace_and_original(
     shipped.add_field("file", png(), filename="b.png", content_type="image/png")
     reply = await client.post(f"{BASE}/background", data=shipped)
     assert (reply.status, (await reply.json())["code"]) == (404, "not_found")
+
+
+async def test_the_original_is_looked_up_off_the_event_loop(
+    hass: HomeAssistant, rt: FakeRuntime, hass_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A slow disk must not hold up Home Assistant: serving and cropping check files in a thread."""
+    client = await hass_client()
+    background_id = await rt.places.add_background(png(size=(300, 100)), "Flur")
+    loop_thread = threading.get_ident()
+    checks: list[bool] = []
+    real = Path.is_file
+
+    def is_file(path: Path, **kwargs: bool) -> bool:
+        if path.name == f"{background_id}.orig.jpg":
+            checks.append(threading.get_ident() == loop_thread)
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    reply = await client.get(f"{BASE}/background/{background_id}?original=1")
+    assert reply.status == 200
+    assert checks
+    assert not any(checks)
+
+    checks.clear()
+    crop = {"x": 0.0, "y": 0.0, "w": 0.5, "h": 0.5}
+    await rt.places.update_background(background_id, crop=crop)
+    assert checks
+    assert not any(checks)
 
 
 @pytest.mark.parametrize(("length", "ok"), [(80, True), (81, False)])
