@@ -8,9 +8,14 @@
 
 <p align="center">
 <a href="https://github.com/dnlbbrg/art-frame-studio/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/dnlbbrg/art-frame-studio?style=flat-square"></a>
+<a href="https://github.com/dnlbbrg/art-frame-studio/actions/workflows/validate.yml"><img alt="Validate" src="https://img.shields.io/github/actions/workflow/status/dnlbbrg/art-frame-studio/validate.yml?branch=main&style=flat-square&label=validate"></a>
 <a href="#install"><img alt="In the Marketplace catalog of Home Assistant" src="https://img.shields.io/badge/Marketplace-in%20the%20catalog-41BDF5?style=flat-square"></a>
 <img alt="Home Assistant 2026.12 or newer" src="https://img.shields.io/badge/Home%20Assistant-2026.12%2B-41BDF5?style=flat-square">
 <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square"></a>
+<img alt="Languages: German and English" src="https://img.shields.io/badge/languages-DE%20%C2%B7%20EN-555?style=flat-square">
+<a href="https://www.youtube.com/watch?v=YG9j3th_D0k"><img alt="Video on YouTube, German, 26:42" src="https://img.shields.io/badge/video-German%20%C2%B7%2026%3A42-FF0000?style=flat-square&logo=youtube&logoColor=white"></a>
+<a href="https://ko-fi.com/allesautomatisch"><img alt="Support on Ko-fi" src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?style=flat-square&logo=kofi&logoColor=white"></a>
+<a href="https://www.youtube.com/@alles-automatisch/join"><img alt="Join the YouTube channel" src="https://img.shields.io/badge/YouTube-join-FF0000?style=flat-square&logo=youtube&logoColor=white"></a>
 </p>
 
 <p align="center"><img width="900" alt="The wall view: four frames of different sizes hanging at real size on a living room wall, the library strip underneath and a Send button" src="https://raw.githubusercontent.com/dnlbbrg/art-frame-studio/main/docs/images/wall.png"></p>

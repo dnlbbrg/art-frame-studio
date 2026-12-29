@@ -4,11 +4,13 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+## [0.5.3] · 2026-12-29
+
 ### Changed
 
 - Install: Art Frame Studio is in the default catalog of the Marketplace. Search for it there, no link needed.
 - Documentation: the README is short now, the details moved into one chapter per topic under `docs/guide`.
-- Documentation: there is a German guide on one page, linked at the top of the README.
+- Documentation: there is a complete German guide on one page, with German screenshots, linked at the top of the README.
 - Panel in English: "Learn more" links open the matching chapter of the guide instead of a place in the README.
 
 ## [0.5.2] · 2026-12-29

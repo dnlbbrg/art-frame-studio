@@ -29,6 +29,8 @@ step "check-size" node frontend/scripts/check-size.mjs
 step "check-bundle" node frontend/scripts/check-bundle.mjs
 # German copy: no ae/oe/ue for umlauts, no dashes as punctuation, no comma next to "und", no English
 step "check-copy" node frontend/scripts/check-copy.mjs
+# README.md and docs/guide.de.md: same badges, videos, links, pictures and sections, changed in the same commit
+step "readme-pair" node scripts/readme-pair.mjs --staged
 step "private-scan" node scripts/private-scan.mjs --staged
 step "ruff check" "$PY/ruff" check -q custom_components tests
 step "ruff format" "$PY/ruff" format --check -q custom_components tests

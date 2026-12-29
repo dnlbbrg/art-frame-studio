@@ -2,22 +2,39 @@
 
 <h1 align="center">Art Frame Studio</h1>
 
-<p align="center"><strong>Deine SwitchBot AI Art Frames, gesteuert aus Home Assistant.</strong><br>Die Anleitung auf einer Seite: vom Installieren bis zur ersten Automation.</p>
+<p align="center"><strong>Deine SwitchBot AI Art Frames, gesteuert aus Home Assistant.</strong><br>Eine Bibliothek für alle Bilder, eine Wand, die zeigt, wo welcher Rahmen hängt, Diashows, Ruhezeiten und eine Akkuprognose.</p>
 
 <p align="center"><a href="../README.md">English</a> · <b>Deutsch</b></p>
 
+<p align="center">
+<a href="https://github.com/dnlbbrg/art-frame-studio/releases"><img alt="Neueste Version" src="https://img.shields.io/github/v/release/dnlbbrg/art-frame-studio?style=flat-square&label=Version"></a>
+<a href="https://github.com/dnlbbrg/art-frame-studio/actions/workflows/validate.yml"><img alt="Prüfung der Integration" src="https://img.shields.io/github/actions/workflow/status/dnlbbrg/art-frame-studio/validate.yml?branch=main&style=flat-square&label=Pr%C3%BCfung"></a>
+<a href="#installieren"><img alt="Im Katalog des Marketplace von Home Assistant" src="https://img.shields.io/badge/Marketplace-im%20Katalog-41BDF5?style=flat-square"></a>
+<img alt="Home Assistant 2026.12 oder neuer" src="https://img.shields.io/badge/Home%20Assistant-2026.12%2B-41BDF5?style=flat-square">
+<a href="../LICENSE"><img alt="Lizenz Apache 2.0" src="https://img.shields.io/badge/Lizenz-Apache--2.0-blue?style=flat-square"></a>
+<img alt="Sprachen: Deutsch und Englisch" src="https://img.shields.io/badge/Sprachen-DE%20%C2%B7%20EN-555?style=flat-square">
+<a href="https://www.youtube.com/watch?v=YG9j3th_D0k"><img alt="Video auf YouTube, 26:42" src="https://img.shields.io/badge/Video-26%3A42-FF0000?style=flat-square&logo=youtube&logoColor=white"></a>
+<a href="https://ko-fi.com/allesautomatisch"><img alt="Auf Ko-fi unterstützen" src="https://img.shields.io/badge/Ko--fi-unterst%C3%BCtzen-FF5E5B?style=flat-square&logo=kofi&logoColor=white"></a>
+<a href="https://www.youtube.com/@alles-automatisch/join"><img alt="Kanalmitglied auf YouTube werden" src="https://img.shields.io/badge/YouTube-Mitglied%20werden-FF0000?style=flat-square&logo=youtube&logoColor=white"></a>
+</p>
+
 <p align="center"><img width="900" alt="Die Wand: vier Rahmen in echter Größe an einer Wohnzimmerwand, darunter die Bilder der Bibliothek und der Knopf Senden" src="images/de/wall.png"></p>
 
-| Ich will … | Abschnitt |
-|---|---|
-| loslegen | [Installieren](#installieren) · [Einrichten](#einrichten) · [Das erste Bild](#das-erste-bild) |
-| Bilder sammeln und zuschneiden | [Bibliothek](#bibliothek) · [Bildstudio](#bildstudio) |
-| dass Bilder von selbst wechseln | [Diashows](#diashows) · [Ruhezeiten](#ruhezeiten) |
-| Akku und Abrufe im Blick behalten | [Akku und Abrufe](#akku-und-abrufe) |
-| Rahmen in Automationen nutzen | [Automationen](#automationen) |
-| ein Problem lösen | [Wenn etwas klemmt](#wenn-etwas-klemmt) |
+Art Frame Studio ist eine Integration für Home Assistant. Sie steuert den SwitchBot AI Art Frame (1. Generation) und den AI Art Frame 2. Die SwitchBot-App zeigt immer nur einen Rahmen. Hier hast du alle Rahmen im Haus, ihre Bilder und ihre Zeiten an einem Ort, auf Deutsch und Englisch.
 
-Jeder Abschnitt nennt das Wichtigste. Alle Einzelheiten stehen auf [alles-automatisch.de](https://alles-automatisch.de/lernen/art-frame-studio).
+- **Eine Bibliothek für alle Rahmen.** Einmal hochladen, in Alben sortieren, an jeden Rahmen senden. Die Bilder liegen auf deinem Server und in deinen Home-Assistant-Backups.
+- **Eine Wand statt einer Liste.** Zieh deine Rahmen auf ein Foto deiner eigenen Wand und sieh, was jeder gerade zeigt.
+- **Ein Bildstudio.** Schneide jedes Bild für Hochformat und Querformat zu, begradige es und passe Licht und Farbe an. Das Original bleibt unverändert.
+- **Diashows im passenden Takt.** Jede Stunde, jedes zweite Wochenende oder passend zur Jahreszeit. Nachts ist Ruhe, auf Wunsch auch, solange niemand zu Hause ist.
+- **Gemacht für Automationen.** Entitäten für jeden Rahmen, dreizehn Aktionen, fünf Ereignisse und ein Auslöser, bevor ein Akku leer wird.
+
+<table align="center"><tr>
+<td align="center" valign="top"><img width="440" alt="Die Bibliothek: links Alben und Quellen, rechts das Raster der Bilder mit Suche und Filtern" src="images/de/library.png"><br><sub>Bibliothek</sub></td>
+<td align="center" valign="top"><img width="440" alt="Das Bildstudio mit einem Bild im Hochformat, Zuschnitt und Lineal in Zentimetern" src="images/de/image-studio.png"><br><sub>Bildstudio</sub></td>
+</tr><tr>
+<td align="center" valign="top"><img width="440" alt="Die Seite Diashows: der heutige Tag als Zeitleiste, darunter die Diashows mit dem nächsten Wechsel" src="images/de/slideshows.png"><br><sub>Diashows</sub></td>
+<td align="center" valign="top"><img width="440" alt="Die Seite eines Rahmens mit Bild, Zustand, Akkuprognose und Diashow" src="images/de/frame-detail.png"><br><sub>Ein Rahmen im Detail</sub></td>
+</tr></table>
 
 ## Installieren
 
@@ -30,15 +47,35 @@ Dieser Knopf öffnet die Seite direkt in deinem Home Assistant, auch wenn die Su
 
 [![Art Frame Studio im Marketplace deines Home Assistant öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=dnlbbrg&repository=art-frame-studio&category=integration)
 
-Hast du es früher über den GitHub-Link hinzugefügt? Dann musst du nichts ändern. Nach einem Update braucht Home Assistant einen Neustart.
+Hast du es früher über den GitHub-Link hinzugefügt? Dann musst du nichts ändern. Nach einem Update braucht Home Assistant einen Neustart. Wie du es von Hand installierst, steht in der [englischen Anleitung](guide/setup.md#step-1-install-art-frame-studio).
 
-## Einrichten
+## Schnellstart
 
-**1. Token und Secret holen.** Öffne in der SwitchBot-App Profil, Einstellungen und Info. Tippe 5 bis 15 Mal schnell auf die App-Version, bis die Entwickleroptionen erscheinen. Dort stehen beide Werte.
+1. **Token und Secret holen.** Öffne in der SwitchBot-App Profil, Einstellungen und Info. Tippe 5 bis 15 Mal schnell auf die App-Version, bis die Entwickleroptionen erscheinen. Dort stehen beide Werte.
+2. **Verbinden.** Füge beide in das Formular ein. Art Frame Studio findet deine Rahmen selbst und lässt andere SwitchBot-Geräte in Ruhe.
+3. **App-Konto verbinden, wenn du magst.** Dann siehst du die Bilder auf jedem Rahmen und ein voller Rahmen bekommt wieder Platz. Ein Rahmen der 1. Generation braucht es, damit er für ein neues Bild geweckt wird.
+4. **Ein Bild senden.** Öffne **Art Frames** in der Seitenleiste. Beim ersten Besuch führt dich das Panel von deinen Rahmen bis zum ersten Bild.
 
-**2. Verbinden.** Füge Token und Secret in das Formular ein. Art Frame Studio findet deine Rahmen selbst und lässt andere SwitchBot-Geräte in Ruhe.
+[Einrichtung Schritt für Schritt](https://alles-automatisch.de/lernen/art-frame-studio-einrichten)
 
-**3. App-Konto verbinden, wenn du magst.** Das Passwort dient nur der Anmeldung und wird nicht gespeichert.
+## Anleitung
+
+| Ich will … | Abschnitt |
+|---|---|
+| loslegen | [Installieren](#installieren) · [Schnellstart](#schnellstart) · [Das erste Bild](#das-erste-bild) |
+| wissen, was das App-Konto bringt | [App-Konto](#app-konto) |
+| Bilder sammeln und zuschneiden | [Bibliothek](#bibliothek) · [Bildstudio](#bildstudio) |
+| dass Bilder von selbst wechseln | [Diashows](#diashows) · [Ruhezeiten](#ruhezeiten) |
+| Akku und Abrufe im Blick behalten | [Akku und Abrufe](#akku-und-abrufe) |
+| Rahmen in Automationen nutzen | [Automationen](#automationen) |
+| wissen, was nicht geht und wo meine Bilder liegen | [Gut zu wissen](#gut-zu-wissen) |
+| ein Problem lösen | [Wenn etwas klemmt](#wenn-etwas-klemmt) |
+
+Jeder Abschnitt nennt das Wichtigste. Alle Einzelheiten stehen auf [alles-automatisch.de](https://alles-automatisch.de/lernen/art-frame-studio).
+
+## App-Konto
+
+Das App-Konto ist freiwillig. Das Passwort dient nur der Anmeldung und wird nicht gespeichert.
 
 | | Ohne App-Konto | Mit App-Konto |
 |---|---|---|
@@ -49,8 +86,6 @@ Hast du es früher über den GitHub-Link hinzugefügt? Dann musst du nichts änd
 
 Konten mit Bestätigungscode (Zwei-Faktor-Anmeldung) lassen sich nicht verbinden.
 
-[Einrichtung Schritt für Schritt](https://alles-automatisch.de/lernen/art-frame-studio-einrichten)
-
 ## Das erste Bild
 
 1. Öffne **Art Frames** in der Seitenleiste. Beim ersten Besuch führt dich das Panel durch Rahmen, Wände, erstes Bild und Automatik.
@@ -60,10 +95,7 @@ Konten mit Bestätigungscode (Zwei-Faktor-Anmeldung) lassen sich nicht verbinden
 
 Meist erscheint das Bild in unter einer Minute. Schläft der Rahmen, dauert es länger. Unter **Aktivität** siehst du, wie weit es ist.
 
-<table align="center"><tr>
-<td align="center" valign="top"><img width="440" alt="Die Seite Rahmen: vier Rahmen mit Bild, nächstem Wechsel und Akkustand, rechts die Bibliothek" src="images/de/frames.png"><br><sub>Alle Rahmen auf einen Blick</sub></td>
-<td align="center" valign="top"><img width="440" alt="Die Seite eines Rahmens mit Bild, Akkuprognose und Diashow" src="images/de/frame-detail.png"><br><sub>Ein Rahmen im Detail</sub></td>
-</tr></table>
+<p align="center"><img width="720" alt="Die Seite Rahmen: vier Rahmen mit Bild, nächstem Wechsel und Akkustand, rechts die Bibliothek" src="images/de/frames.png"><br><sub>Alle Rahmen auf einen Blick</sub></p>
 
 [Mehr zu Wand und Rahmen](https://alles-automatisch.de/lernen/art-frame-studio-wand-rahmen) · [Mehr zum Senden](https://alles-automatisch.de/lernen/art-frame-studio-bilder-senden)
 
@@ -78,8 +110,6 @@ Alben sind die Grundlage für Diashows. Ein Bild darf in mehreren liegen.
 > [!IMPORTANT]
 > Fotos werden mit höchstens 2400 Pixeln an der langen Kante gespeichert. Behalte deine Originale also woanders. Bilder im Papierkorb werden nach 30 Tagen endgültig gelöscht.
 
-<p align="center"><img width="720" alt="Die Bibliothek: links Alben und Quellen, rechts das Raster der Bilder mit Suche und Filtern" src="images/de/library.png"></p>
-
 [Mehr zur Bibliothek](https://alles-automatisch.de/lernen/art-frame-studio-bibliothek)
 
 ## Bildstudio
@@ -87,8 +117,6 @@ Alben sind die Grundlage für Diashows. Ein Bild darf in mehreren liegen.
 Öffne ein Bild und wähle **Bearbeiten**. Du kannst es zuschneiden, begradigen, drehen, Licht und Farbe ändern und einen Rand setzen. Hochformat und Querformat haben je einen eigenen Zuschnitt. Das Original bleibt unverändert.
 
 **Füllen** schneidet das Bild auf den Rahmen zu, **Einpassen** zeigt es ganz mit Hintergrund. Die Vorschau zeigt, wie es auf dem E-Ink-Display aussehen wird.
-
-<p align="center"><img width="720" alt="Das Bildstudio mit einem Bild im Hochformat, Zuschnitt und Lineal in Zentimetern" src="images/de/image-studio.png"></p>
 
 [Mehr zum Bildstudio](https://alles-automatisch.de/lernen/art-frame-studio-bildstudio)
 
@@ -103,10 +131,7 @@ Die Bilder kommen zufällig, der Reihe nach oder **Passend**: Dann zählen Jahre
 
 Auf Wunsch schaut eine KI deine Bilder dafür an. Das ist aus, bis du zustimmst. Das Panel nennt dir vorher, welche KI die Bilder bekommt.
 
-<table align="center"><tr>
-<td align="center" valign="top"><img width="440" alt="Die Seite Diashows: der heutige Tag als Zeitleiste, darunter die Diashows mit dem nächsten Wechsel" src="images/de/slideshows.png"><br><sub>Was heute wann wechselt</sub></td>
-<td align="center" valign="top"><img width="440" alt="Der Editor einer Diashow mit einem Zeitplan für jedes zweite Wochenende und der Monatsansicht" src="images/de/slideshow-editor.png"><br><sub>Ein Zeitplan für jedes zweite Wochenende</sub></td>
-</tr></table>
+<p align="center"><img width="720" alt="Der Editor einer Diashow mit einem Zeitplan für jedes zweite Wochenende und der Monatsansicht" src="images/de/slideshow-editor.png"><br><sub>Ein Zeitplan für jedes zweite Wochenende</sub></p>
 
 [Mehr zu Diashows](https://alles-automatisch.de/lernen/art-frame-studio-diashows)
 
@@ -171,14 +196,31 @@ Alle [Felder](guide/automations.md#actions-reference) und [Ereignisse](guide/aut
 
 Hinweise von Art Frame Studio findest du auch in Home Assistant unter Reparaturen. [Alle Meldungen und Lösungen](https://alles-automatisch.de/lernen/art-frame-studio-fehlerbehebung)
 
-## Datenschutz
+## Gut zu wissen
 
-Bibliothek, Wände und Diashows liegen auf deinem Server. Bilder, die du an einen Rahmen sendest, gehen durch die SwitchBot-Cloud und liegen auch dort. Die Verbindung zum App-Konto ist nicht offiziell. SwitchBot kann sie jederzeit ändern.
+- **Es läuft über die SwitchBot-Cloud.** Bilder, die du an einen Rahmen sendest, liegen auch dort. Bibliothek, Wände und Diashows bleiben auf deinem Server.
+- **Ein Rahmen fasst zehn Bilder.** Ohne App-Konto wird auf einem Rahmen nie etwas gelöscht. Ein voller Rahmen nimmt dann keine neuen Bilder an.
+- **Das App-Konto nutzt eine inoffizielle Schnittstelle.** SwitchBot kann sie jederzeit ändern. Konten mit Zwei-Faktor-Anmeldung lassen sich nicht verbinden.
+- **Abrufe sind begrenzt.** SwitchBot erlaubt 10 000 am Tag pro Konto. Art Frame Studio nutzt davon höchstens 5 000, solange du das nicht änderst.
+- **Beim Entfernen bleiben deine Bilder.** Sie liegen im Ordner `/config/artframe_studio`. Lösch ihn, wenn du sie nicht mehr brauchst.
 
-Beim Entfernen der Integration bleiben deine Bilder im Ordner `/config/artframe_studio`. Lösch ihn, wenn du sie nicht mehr brauchst.
+Mehr dazu auf Englisch: [Privacy and limits](guide/privacy-and-limits.md).
 
-## Video und Hilfe
+## Videos
 
-<p align="center"><a href="https://www.youtube.com/watch?v=YG9j3th_D0k"><img width="720" alt="Video auf YouTube, 26:42: E-Ink Bilderrahmen automatisch: SwitchBot Art Frame in Home Assistant" src="images/video-art-frame-studio.webp"></a></p>
+<table align="center"><tr>
+<td align="center" valign="top"><a href="https://www.youtube.com/watch?v=YG9j3th_D0k"><img width="440" alt="Video auf YouTube, 26:42: E-Ink Bilderrahmen automatisch: SwitchBot Art Frame in Home Assistant" src="images/video-art-frame-studio.webp"></a><br><sub>Art Frame Studio in Home Assistant</sub></td>
+<td align="center" valign="top"><a href="https://www.youtube.com/watch?v=rNkDUXucO5I"><img width="440" alt="Video auf YouTube, 13:43: SwitchBot KI Art Frame im Test: E-Ink Bilderrahmen mit Home Assistant" src="images/video-art-frame-test.webp"></a><br><sub>Der SwitchBot AI Art Frame im Test</sub></td>
+</tr></table>
 
-Fragen und Fehler kannst du auf Deutsch als [Issue](https://github.com/dnlbbrg/art-frame-studio/issues) melden. Häng die Diagnose von der Seite der Integration an und sieh vorher nach, dass nichts Privates darin steht.
+## Hilfe und Unterstützung
+
+Fragen und Fehler kannst du auf Deutsch als [Issue](https://github.com/dnlbbrg/art-frame-studio/issues) melden. Häng die Diagnose von der Seite der Integration an und sieh vorher nach, dass nichts Privates darin steht. Das ist ein Hobbyprojekt, Support kann ich deshalb nicht versprechen.
+
+Macht es deine Wände ein bisschen schöner? Dann [spendier mir einen Kaffee](https://ko-fi.com/allesautomatisch) oder [werde Kanalmitglied auf YouTube](https://www.youtube.com/@alles-automatisch/join).
+
+Du willst etwas bauen oder ändern? Fang mit [CONTRIBUTING.md](../CONTRIBUTING.md) und [MANUAL.md](../MANUAL.md) an. Was sich je Version geändert hat, steht im [Changelog](../CHANGELOG.md). Sicherheitslücken meldest du über [SECURITY.md](../SECURITY.md). Diese vier Dateien sind auf Englisch.
+
+## Lizenz
+
+[Apache License 2.0](../LICENSE). Ortsnamen: [GeoNames](https://www.geonames.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Die Screenshots zeigen Demodaten. Die Fotos darin sind in [CREDITS.md](../frontend/lab/demo/CREDITS.md) nachgewiesen.
