@@ -19,7 +19,7 @@ function endsAWord(node: ChildNode): boolean {
 
 /**
  * Help link: opens the guide of one topic in a new tab, German on alles-automatisch.de, every
- * other language in the English README. Without text it is the quiet question mark icon with a tooltip; with text in
+ * other language in the English guide. Without text it is the quiet question mark icon with a tooltip; with text in
  * the default slot it is a text link in the meta ink. `about` names the topic for the accessible name (the guide
  * page's name when empty), so a screen reader hears where the link goes; a text link keeps its visible words first.
  */

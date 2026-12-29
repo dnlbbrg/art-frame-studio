@@ -2,9 +2,10 @@
 /**
  * Writes the README screenshots to docs/images/ from the lab build (mock transport, demo pictures only).
  *
- *   npm run build:lab && node lab/readme-shots.mjs [--port 5391] [--out <dir>]
+ *   npm run build:lab && node lab/readme-shots.mjs [--lang en|de] [--port 5391] [--out <dir>] [--only a.png,b.png]
  *
- * English interface, 1440 px wide, light theme, plus one dark shot. The frame names and the pictures
+ * English interface for the README and docs/guide; --lang de writes the shots of the German guide
+ * (docs/guide.de.md) to docs/images/de/. 1440 px wide, light theme, plus one dark shot. The frame names and the pictures
  * come from the lab fixture and frontend/lab/demo; nothing here talks to a real Home Assistant.
  */
 import { existsSync, mkdirSync } from "node:fs";
@@ -17,7 +18,9 @@ import { stateUrl } from "./state-url.mjs";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1] ?? "1"]] : acc), []));
 const port = Number(args.port ?? 5391);
-const out = resolve(args.out ?? join(here, "../../docs/images"));
+const lang = args.lang === "de" ? "de" : "en";
+const out = resolve(args.out ?? join(here, lang === "de" ? "../../docs/images/de" : "../../docs/images"));
+const only = args.only?.split(",");
 const WIDTH = 1440;
 const HEIGHT = 900;
 
@@ -114,7 +117,10 @@ const openFrameSettingsWithNobodyHome = async (page) => {
     await store.actions.setNobodyHome({ device_ids: ["AA0000000001"], persons: [] });
   });
   await page.locator("af-menu af-icon-button[slot=trigger]").first().click();
-  await page.locator(".item", { hasText: "Frame settings" }).first().click();
+  await page
+    .locator(".item", { hasText: lang === "de" ? "Rahmeneinstellungen" : "Frame settings" })
+    .first()
+    .click();
   await page.waitForTimeout(1000);
 };
 
@@ -141,21 +147,22 @@ mkdirSync(out, { recursive: true });
 const server = await startServer(port);
 let browser;
 try {
-  browser = await chromium.launch({ headless: true });
+  // native time and date fields follow the browser UI language, which only the new headless mode takes from --lang
+  browser = await chromium.launch(lang === "de" ? { headless: true, channel: "chromium", args: ["--lang=de-DE"] } : { headless: true });
   const forecasts = await readForecasts(browser);
-  for (const shot of SHOTS) {
+  for (const shot of SHOTS.filter((s) => !only || only.includes(s.file))) {
     const context = await browser.newContext({
       viewport: { width: WIDTH, height: shot.height ?? HEIGHT },
       deviceScaleFactor: 1,
       colorScheme: shot.dark ? "dark" : "light",
       reducedMotion: "reduce",
-      locale: "en-GB",
+      locale: lang === "de" ? "de-DE" : "en-GB",
     });
     try {
       // the editor formats numbers by the document language: English shots need "0.0°", not "0,0°"
-      await context.addInitScript(() => document.addEventListener("readystatechange", () => document.documentElement.setAttribute("lang", "en")));
+      await context.addInitScript((l) => document.addEventListener("readystatechange", () => document.documentElement.setAttribute("lang", l)), lang);
       const page = await context.newPage();
-      await page.goto(stateUrl(port, { fixture: shot.fixture, route: shot.route, dark: !!shot.dark, lang: "en" }), { waitUntil: "networkidle" });
+      await page.goto(stateUrl(port, { fixture: shot.fixture, route: shot.route, dark: !!shot.dark, lang }), { waitUntil: "networkidle" });
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(shot.wait ?? 1500);
       await calm(page, forecasts);

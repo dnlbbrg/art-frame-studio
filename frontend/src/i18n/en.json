@@ -358,7 +358,7 @@
   "transport.notReady": "The Home Assistant connection is not ready yet.",
   "transport.requestFailed": "The request failed.",
   "help.tip": "Guide: {topic}",
-  "help.aria": "{label}, opens the Art Frame Studio README on GitHub in a new tab",
+  "help.aria": "{label}, opens the Art Frame Studio guide on GitHub in a new tab",
   "help.more": "Learn more",
   "help.page.home": "Art Frame Studio",
   "help.page.einrichten": "Setup",

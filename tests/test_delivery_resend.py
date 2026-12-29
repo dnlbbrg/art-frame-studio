@@ -28,7 +28,7 @@ from .delivery_support import Env, delivery_fast_sleep  # noqa: F401
 from .eviction_support import eviction_env, not_shown, send_one  # noqa: F401
 from .fakes import pattern
 
-README = Path(__file__).parent.parent / "README.md"
+GUIDE = Path(__file__).parent.parent / "docs/guide/slideshows.md"
 
 
 def passes_over(env: Env, uploads: int, then: Callable[[], Any] | None = None) -> None:
@@ -68,13 +68,13 @@ async def test_it_is_sent_twice_at_most(make: Any) -> None:
     assert len(env.frame.album) == 4
 
 
-async def test_the_readme_names_what_a_change_passed_over_twice_costs(make: Any) -> None:
+async def test_the_guide_names_what_a_change_passed_over_twice_costs(make: Any) -> None:
     env = await make(1, 3)
     passes_over(env, 99)
     before = env.frame.status_calls
     not_shown(await send_one(env), "landed")
     counted = env.frame.upload_calls + env.frame.status_calls - before
-    named = re.search(r"that change costs up to about (\d+)", README.read_text("utf-8"))
+    named = re.search(r"that change costs up to about (\d+)", GUIDE.read_text("utf-8"))
     assert named is not None
     assert CALLS_PER_ROTATION < counted <= int(named.group(1))
 
