@@ -40,7 +40,7 @@ The frames page lists every frame by floor and room with its picture, state and 
 
 ## What the states mean
 
-Online and offline come from the cloud. A first generation frame that Bluetooth reaches counts as online as well. Asleep means a sleep time, away, the sleep switch or a pause while nobody is home holds the frame. A running job shows its phase.
+Online and offline come from the cloud. A first generation frame that Bluetooth reaches can still get a new picture while the cloud calls it offline. Asleep means a sleep time, away, the sleep switch or a pause while nobody is home holds the frame. A running job shows its phase.
 
 ## Rooms from Home Assistant
 

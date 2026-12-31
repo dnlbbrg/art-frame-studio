@@ -36,7 +36,9 @@ WRITE_UUID = "cba20002-224d-11e6-9fb8-0002a5d5c51b"
 MANUFACTURER_ID = 2409
 
 REPLY_SECONDS = 15
-# The whole fetch. One picture took 27 s on a 13.3 inch frame, with a lost connection in between.
+# Until the frame is asked for something: the cloud waits meanwhile, also at the edge of the range.
+REACH_TIMEOUT = 45
+# From then on. One picture took 27 s on a 13.3 inch frame, with a lost connection in between.
 FETCH_TIMEOUT = 180
 POLL_SECONDS = 2
 # After a lost connection: a frame can drop Bluetooth while it uses its Wi-Fi.
@@ -205,6 +207,7 @@ class Outcome(StrEnum):
     SHOWN = "shown"
     UNREACHED = "unreached"  # nothing was asked of the frame
     TAKEN = "taken"  # the frame holds another picture under this number
+    CHANGED = "changed"  # somebody chose another picture since the first request
     FULL = "full"
     FAILED = "failed"  # asked, but the picture was not seen on display
 
@@ -218,45 +221,59 @@ class PictureFetch:
         index: int,
         *,
         known: bool,
-        on_request: Callable[[], Awaitable[None]],
+        on_request: Callable[[int], Awaitable[None]],
+        over: int | None = None,
     ) -> None:
         """Prepare the fetch of album picture ``index``.
 
         ``known`` says that the frame holds this very picture when it lists the number. Without
         it, a number it already lists is an older picture's. ``on_request`` runs before the first
-        request, so a restart knows that the number is this picture's from then on.
+        request with the picture on display, so a restart knows that the number is this picture's
+        from then on, and hands that display back as ``over``: another one is a newer choice.
         """
         self._connect = connect
         self._index = index
         self._known = known
         self._on_request = on_request
+        self._over = over
+        self._limit = asyncio.timeout(REACH_TIMEOUT)
         self._requests = 0
         self._started = False
         self._shows = 0
         self._quiet_since = 0.0
 
     async def run(self) -> Outcome:
-        """Fetch and show the picture; lost connections are waited out until the time is up."""
-        end = time.monotonic() + FETCH_TIMEOUT
+        """Fetch and show the picture; the time limit also ends a connection that hangs."""
+        if not 0 < self._index <= 0xFF:
+            return Outcome.UNREACHED  # the commands have one byte for the number
+        try:
+            async with self._limit:
+                return await self._run()
+        except TimeoutError:
+            return Outcome.FAILED if self._requests or self._shows else Outcome.UNREACHED
+
+    def _asking(self) -> None:
+        """Give the frame the time for the whole fetch once it is asked for something."""
+        if not self._requests and not self._shows:
+            self._limit.reschedule(asyncio.get_running_loop().time() + FETCH_TIMEOUT)
+
+    async def _run(self) -> Outcome:
+        """Go on after lost connections: a frame can drop Bluetooth while it uses its Wi-Fi."""
         lost = 0
         while True:
             try:
                 async with self._connect() as link:
-                    while time.monotonic() < end:
-                        if (outcome := await self._step(link)) is not None:
-                            return outcome
+                    while (outcome := await self._step(link)) is None:
                         await _pause(POLL_SECONDS)
-                    return Outcome.FAILED
+                    return outcome
             except BluetoothAuthError:
                 raise
             except BluetoothError as err:
                 _LOGGER.debug("Bluetooth connection lost: %s", err)
             lost += 1
             self._quiet_since = time.monotonic()
-            if not self._requests and lost >= CONNECT_TRIES:
+            if not self._requests and not self._shows and lost >= CONNECT_TRIES:
                 return Outcome.UNREACHED
-            if time.monotonic() >= end:
-                return Outcome.FAILED
             await _pause(RECONNECT_SECONDS)
 
     async def _step(self, link: FrameLink) -> Outcome | None:
@@ -265,6 +282,8 @@ class PictureFetch:
         Only the frame's own list proves that a picture arrived, never the download state.
         """
         memory = await link.memory()
+        if self._over is not None and memory.shown not in (self._over, self._index):
+            return Outcome.CHANGED
         if self._index in memory.stored:
             if not self._known and not self._requests:
                 return Outcome.TAKEN
@@ -283,8 +302,9 @@ class PictureFetch:
             return Outcome.FAILED
         if memory.full:
             return Outcome.FULL
+        self._asking()
         if not self._requests:
-            await self._on_request()
+            await self._on_request(memory.shown)
         # Counted first: a request whose reply is lost may have been heard.
         self._requests += 1
         self._quiet_since = time.monotonic()
@@ -297,6 +317,7 @@ class PictureFetch:
         if not self._shows or time.monotonic() - self._quiet_since > START_SECONDS:
             if self._shows >= MOST_REQUESTS:
                 return Outcome.FAILED
+            self._asking()
             self._shows += 1
             self._quiet_since = time.monotonic()
             await link.show(self._index)

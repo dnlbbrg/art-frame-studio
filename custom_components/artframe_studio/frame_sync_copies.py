@@ -29,8 +29,9 @@ class CopiesMixin:
 
     @property
     def online(self) -> bool:
-        """Return False only while the cloud calls the frame offline, in Bluetooth reach or not."""
-        return self._coordinator.cloud_online is not False
+        """Return False only while the coordinator reports the frame offline."""
+        status = self._coordinator.data
+        return status is None or status.online is not False
 
     def has_entry(self, album_id: int, *, protected: bool = False) -> bool:
         """Return True when the album entry has a copy in the library (see ``SyncMap``)."""

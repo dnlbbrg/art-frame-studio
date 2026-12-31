@@ -8,6 +8,7 @@ Whatever goes wrong here ends nothing: the delivery then goes on the way it does
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -15,14 +16,13 @@ from homeassistant.util import dt as dt_util
 
 from .api.bluetooth import Outcome
 from .api.errors import ApiError
+from .api.openapi import object_key
 from .const import CONFIRM_STEP_TIMEOUT_SECONDS
-from .delivery_arrival import MEMORY_FULL
+from .delivery_resend import RESEND_WITHIN
 from .imaging import InvalidImageError
 from .models import AlbumEntry, Delivery, DeliveryPhase, FrameInfo, log_id
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from .api.app import AppClient
     from .bluetooth_client import FrameBluetooth
     from .coordinator import FrameCoordinator
@@ -82,32 +82,54 @@ class BluetoothMixin:
             or not link.reachable
         ):
             return False
+        # Set: a restart cut this confirmation off, so the picture may not be wanted any more.
+        resumed = self._ctx[delivery.id].get("confirm_started")
+        if resumed and not self._still_next(resumed):
+            return False
         t0 = dt_util.utcnow()
         delivery = await self._set(
-            delivery, phase=DeliveryPhase.CONFIRMING, ctx={"confirming": True}
+            delivery,
+            phase=DeliveryPhase.CONFIRMING,
+            ctx={"confirming": True, "confirm_started": resumed or t0.isoformat()},
         )
         self._coordinator.expect(variant)
         try:
             entry = await self._uploaded_entry(delivery, variant)
-            if entry is None:
+            if entry is None or (resumed and not self._nothing_chosen_since(delivery, entry)):
                 return False
             async with self.sync.frame_lock:
                 outcome = await self._fetch_entry(link, delivery, entry)
         except ApiError as err:
             _LOGGER.debug("No Bluetooth for %s: %s", log_id(self.frame.device_id), err)
             return False
+        except Exception:
+            # Whatever breaks here, the cloud can still bring the picture.
+            _LOGGER.exception("Bluetooth of %s failed", log_id(self.frame.device_id))
+            return False
+        if outcome is not Outcome.SHOWN:
+            return False
+        self._coordinator.note_on_frame(entry.album_id)
+        await self._note(delivery, bluetooth_key=object_key(entry.main_url))
         delivery = self._deliveries[delivery.id]
-        if outcome is Outcome.SHOWN:
-            self._coordinator.note_on_frame(entry.album_id)
-            await self._see_report(delivery)
-            delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
-            await self._finish(delivery, DeliveryPhase.SHOWN)
-            return True
-        if outcome is Outcome.FULL and not self.sync.online:
-            # The cloud cannot free a slot of a frame it does not reach.
-            await self._finish(delivery, DeliveryPhase.UNCONFIRMED, MEMORY_FULL)
-            return True
-        return False
+        await self._see_report(delivery)
+        delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
+        await self._finish(delivery, DeliveryPhase.SHOWN)
+        return True
+
+    def _still_next(self, started: str) -> bool:
+        """Return True while a picture from before a restart is recent and nothing waits for it."""
+        age = dt_util.utcnow() - datetime.fromisoformat(started)
+        return age <= RESEND_WITHIN and not any(
+            d.phase is DeliveryPhase.QUEUED for d in self._deliveries.values()
+        )
+
+    def _nothing_chosen_since(self, delivery: Delivery, entry: AlbumEntry) -> bool:
+        """Return True when the cloud names this picture or the one from before the upload."""
+        status = self._coordinator.data
+        if status is None or not self._coordinator.last_update_success:
+            return False
+        key = status.reported.object_key if status.reported else None
+        return key in (self._ctx[delivery.id].get("baseline_key"), object_key(entry.main_url))
 
     async def _see_report(self, delivery: Delivery) -> None:
         """Read the status once the frame shows the picture, or the panel keeps the old one."""
@@ -123,12 +145,16 @@ class BluetoothMixin:
     ) -> Outcome:
         index = entry.image_index
 
-        async def on_request() -> None:
-            await self._note(delivery, bluetooth_index=index)
+        async def on_request(shown: int) -> None:
+            await self._note(delivery, bluetooth_index=index, bluetooth_over=shown)
 
-        asked_before = self._ctx[delivery.id].get("bluetooth_index") == index
+        ctx = self._ctx[delivery.id]
+        asked_before = ctx.get("bluetooth_index") == index
         return await link.fetch_and_show(
-            index, known=entry.on_frame or asked_before, on_request=on_request
+            index,
+            known=entry.on_frame or asked_before,
+            on_request=on_request,
+            over=ctx.get("bluetooth_over") if asked_before else None,
         )
 
     async def _uploaded_entry(self, delivery: Delivery, variant: bytes) -> AlbumEntry | None:

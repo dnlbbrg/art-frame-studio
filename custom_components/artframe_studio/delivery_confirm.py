@@ -166,6 +166,7 @@ class ConfirmMixin(ArrivalMixin, BluetoothMixin, ResendMixin, JudgeMixin):
         return landed is not False
 
     async def _confirm_and_finish(self, delivery: Delivery, variant: bytes) -> None:
+        resumed = bool(self._ctx[delivery.id].get("confirm_started"))
         if await self._shown_over_bluetooth(delivery, variant):
             return
         t0 = dt_util.utcnow()
@@ -173,7 +174,8 @@ class ConfirmMixin(ArrivalMixin, BluetoothMixin, ResendMixin, JudgeMixin):
         # The deadline survives a restart: the persisted start counts, not the resume.
         started = ctx.get("confirm_started")
         started_at = datetime.fromisoformat(started) if started else t0
-        deadline = started_at + timedelta(seconds=CONFIRM_DEADLINE_SECONDS)
+        # Time spent on Bluetooth just now takes nothing from the cloud's.
+        deadline = (started_at if resumed else t0) + timedelta(seconds=CONFIRM_DEADLINE_SECONDS)
         delivery = await self._set(
             delivery,
             phase=DeliveryPhase.CONFIRMING,

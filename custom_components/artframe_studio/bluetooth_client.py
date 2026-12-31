@@ -6,11 +6,11 @@ never loads a Bluetooth library. It needs no other SwitchBot integration.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 import logging
 
-from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant, callback
@@ -29,6 +29,8 @@ from .api.bluetooth import (
 from .models import log_id
 
 _LOGGER = logging.getLogger(__name__)
+
+HANGUP_SECONDS = 5
 
 
 def address_of(device_id: str) -> str:
@@ -61,7 +63,12 @@ class FrameBluetooth:
         return advertised_battery(info.manufacturer_data.get(MANUFACTURER_ID)) if info else None
 
     async def fetch_and_show(
-        self, index: int, *, known: bool, on_request: Callable[[], Awaitable[None]]
+        self,
+        index: int,
+        *,
+        known: bool,
+        on_request: Callable[[int], Awaitable[None]],
+        over: int | None = None,
     ) -> Outcome:
         """Have the frame fetch an album picture over its Wi-Fi and show it (``PictureFetch``)."""
         assert self._app is not None
@@ -69,7 +76,7 @@ class FrameBluetooth:
             self._key = await self._app.bluetooth_key(self._device_id)
         try:
             outcome = await PictureFetch(
-                self._connect, index, known=known, on_request=on_request
+                self._connect, index, known=known, on_request=on_request, over=over
             ).run()
         except BluetoothAuthError as err:
             # A reset frame gets a new key: read it again next time.
@@ -82,7 +89,11 @@ class FrameBluetooth:
 
     @asynccontextmanager
     async def _connect(self) -> AsyncIterator[FrameLink]:
-        """Connect for a while. Every Bluetooth error in there becomes a ``BluetoothError``."""
+        """Connect for a while. Every error in there becomes a ``BluetoothError``.
+
+        The Bluetooth stack also lets errors through that are not its own, a BrokenPipeError or an
+        AttributeError for example. Tried once per call: ``PictureFetch`` repeats within its time.
+        """
         assert self._key is not None
         device = bluetooth.async_ble_device_from_address(
             self._hass, self._address, connectable=True
@@ -91,7 +102,7 @@ class FrameBluetooth:
             raise BluetoothError("no adapter hears the frame")
         try:
             client = await establish_connection(
-                BleakClientWithServiceCache, device, log_id(self._device_id)
+                BleakClientWithServiceCache, device, log_id(self._device_id), max_attempts=1
             )
             try:
                 link = FrameLink(client, self._key)
@@ -99,13 +110,16 @@ class FrameBluetooth:
                 yield link
             finally:
                 await _disconnect(client)
-        except (BleakError, TimeoutError, EOFError) as err:
+        except BluetoothError:
+            raise
+        except Exception as err:
             raise BluetoothError(type(err).__name__) from err
 
 
 async def _disconnect(client: BleakClientWithServiceCache) -> None:
     """Hang up; an error here must not hide how the conversation went."""
     try:
-        await client.disconnect()
-    except (BleakError, TimeoutError, EOFError) as err:
+        async with asyncio.timeout(HANGUP_SECONDS):
+            await client.disconnect()
+    except Exception as err:
         _LOGGER.debug("Bluetooth not disconnected cleanly: %s", type(err).__name__)

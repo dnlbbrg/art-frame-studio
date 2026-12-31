@@ -74,7 +74,6 @@ class FakeCoordinator:
 
     def __init__(self, status: FrameStatus | None, cached: bytes | None = None) -> None:
         self.data = status
-        self.cloud_online = self.data.online if self.data else None
         self.cached = cached
         self.cached_key: str | None = "k1" if cached else None
         self.update_interval = timedelta(minutes=15)

@@ -88,7 +88,7 @@ Konten mit Bestätigungscode (Zwei-Faktor-Anmeldung) lassen sich nicht verbinden
 
 ### Bluetooth
 
-Ein Rahmen der 1. Generation holt ein neues Bild erst, wenn er geweckt wird. Hört Home Assistant ihn über Bluetooth (Adapter oder Proxy mit Verbindungen), weckt Art Frame Studio ihn darüber und zeigt das Bild meist in weniger als einer Minute, auch wenn die Cloud ihn offline nennt. Das braucht das App-Konto, aber keine andere SwitchBot-Integration und keine Einrichtung. Auch der Akkustand kommt dann vom Rahmen selbst. Schließe dabei die SwitchBot-App, sie kann die Bluetooth-Verbindung belegen.
+Ein Rahmen der 1. Generation holt ein neues Bild erst, wenn er geweckt wird. Hört Home Assistant ihn über Bluetooth (ein Adapter oder ein Bluetooth-Proxy, der Verbindungen aufbauen kann), weckt Art Frame Studio ihn darüber und zeigt das Bild, auch wenn die Cloud ihn offline nennt. Auf dem Rahmen, mit dem das getestet wurde (13,3 Zoll, Firmware 1.5), dauerte es weniger als eine Minute. Das braucht das App-Konto, aber keine andere SwitchBot-Integration und keine Einrichtung. Auch der Akkustand kommt dann vom Rahmen selbst. Schließe dabei die SwitchBot-App, sie kann die Bluetooth-Verbindung belegen.
 
 ## Das erste Bild
 

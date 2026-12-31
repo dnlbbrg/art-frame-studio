@@ -78,7 +78,6 @@ class FakeCoordinator:
         self.shown = shown
         self.readings = readings
         self.data = None
-        self.cloud_online: bool | None = None
         self.last_update_success = True
         self.spy.started += 1
 

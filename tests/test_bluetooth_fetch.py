@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -12,7 +14,9 @@ import pytest
 from custom_components.artframe_studio.api.app_frame import parse_key
 from custom_components.artframe_studio.api.bluetooth import (
     FETCH_TIMEOUT,
+    REACH_TIMEOUT,
     BluetoothAuthError,
+    FrameLink,
     FrameMemory,
     Outcome,
     PictureFetch,
@@ -32,11 +36,15 @@ def no_waits(freezer: FrozenDateTimeFactory) -> Iterator[None]:
         yield
 
 
-async def fetch(frame: BluetoothFrame, index: int = 75, *, known: bool = False) -> Outcome:
-    async def on_request() -> None:
-        frame.commands.append("noted")
+async def fetch(
+    frame: BluetoothFrame, index: int = 75, *, known: bool = False, over: int | None = None
+) -> Outcome:
+    async def on_request(shown: int) -> None:
+        frame.commands.append(f"noted {shown}")
 
-    return await PictureFetch(frame.connect, index, known=known, on_request=on_request).run()
+    return await PictureFetch(
+        frame.connect, index, known=known, on_request=on_request, over=over
+    ).run()
 
 
 @pytest.mark.parametrize("gcm", [False, True])
@@ -44,7 +52,7 @@ async def test_wifi_starts_before_the_fetch_and_the_picture_is_shown(gcm: bool) 
     frame = BluetoothFrame(gcm=gcm)
     assert await fetch(frame) is Outcome.SHOWN
     assert frame.shown == 75
-    assert frame.commands.index("noted") < frame.commands.index("0f7a00")
+    assert frame.commands.index("noted 206") < frame.commands.index("0f7a00")
     assert frame.commands.index("0f7a00") < frame.commands.index("0f7a01014b")
     assert len(frame.requests) == 1
 
@@ -120,29 +128,55 @@ async def test_a_frame_out_of_reach_was_asked_for_nothing() -> None:
     assert await fetch(frame) is Outcome.UNREACHED
 
 
-async def test_a_frame_that_falls_silent_ends_in_time(freezer: FrozenDateTimeFactory) -> None:
+@pytest.mark.parametrize(
+    ("hang_from", "outcome", "limit"),
+    [(1, Outcome.UNREACHED, REACH_TIMEOUT), (2, Outcome.FAILED, FETCH_TIMEOUT)],
+)
+async def test_a_connection_that_hangs_is_cut_off(
+    hang_from: int, outcome: Outcome, limit: int
+) -> None:
+    """The cloud waits for the frame lock meanwhile (review of #15)."""
     frame = BluetoothFrame()
     frame.drop_on = ["0f7a01014b"]
-    start = freezer.time_to_freeze
+    real, tries = frame.connect, 0
+    limits: list[float] = []
 
-    async def write(uuid: str, data: bytes, response: bool) -> None:
-        if frame.requests:
-            frame.present = False
-        await BluetoothFrame.write_gatt_char(frame, uuid, data, response)
-        if frame.requests:
-            frame.present = False
+    @asynccontextmanager
+    async def connect() -> AsyncIterator[FrameLink]:
+        nonlocal tries
+        tries += 1
+        if tries >= hang_from:
+            when = fetch_run._limit.when()
+            assert when is not None
+            limits.append(when - asyncio.get_running_loop().time())
+            fetch_run._limit.reschedule(0)
+            await asyncio.Event().wait()
+        async with real() as link:
+            yield link
 
-    frame.on_stored = lambda _index: None
-    frame.write_gatt_char = write  # type: ignore[method-assign]
-    real = frame.connect
+    async def on_request(_shown: int) -> None: ...
 
-    def connect():
-        frame.present = not frame.requests
-        return real()
+    fetch_run = PictureFetch(connect, 75, known=False, on_request=on_request)
+    assert await fetch_run.run() is outcome
+    assert limits[0] == pytest.approx(limit, abs=30)
+    assert limits[0] <= limit
 
-    frame.connect = connect  # type: ignore[method-assign]
-    assert await fetch(frame) is Outcome.FAILED
-    assert (freezer.time_to_freeze - start).total_seconds() < FETCH_TIMEOUT + 30
+
+@pytest.mark.parametrize("index", [0, 256, 1000])
+async def test_a_number_the_commands_cannot_carry_is_left_to_the_cloud(index: int) -> None:
+    frame = BluetoothFrame()
+    assert await fetch(frame, index) is Outcome.UNREACHED
+    assert frame.connections == 0
+
+
+@pytest.mark.parametrize(
+    ("shown", "outcome"), [(206, Outcome.SHOWN), (75, Outcome.SHOWN), (92, Outcome.CHANGED)]
+)
+async def test_a_newer_choice_on_the_frame_is_left_alone(shown: int, outcome: Outcome) -> None:
+    frame = BluetoothFrame((75, 92, 206))
+    frame.shown = shown
+    assert await fetch(frame, known=True, over=206) is outcome
+    assert frame.shown == (92 if outcome is Outcome.CHANGED else 75)
 
 
 async def test_a_refused_key_is_told_apart() -> None:

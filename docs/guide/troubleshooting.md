@@ -85,7 +85,7 @@ On the frame itself: set the mounting angle in the SwitchBot app and send the pi
 
 ## Frame is offline
 
-The cloud reports the frame offline and Bluetooth does not reach it either. Check the power or battery and the Wi-Fi, then use Check again. After a day offline a repair in Home Assistant names the frame. A picture you send meanwhile still goes to the cloud. The frame shows it as soon as it checks in. A first generation frame may only be asleep, so with the app account Art Frame Studio tries to wake it up to twice per picture. When the cloud stores a picture you sent without selecting it, it is sent once more first.
+The cloud reports the frame offline. A first generation frame can read offline between two pictures although it works; when Bluetooth reaches it, a new picture still arrives. Otherwise check the power or battery and the Wi-Fi, then use Check again. After a day offline a repair in Home Assistant names the frame. A picture you send meanwhile still goes to the cloud. The frame shows it as soon as it checks in. A first generation frame may only be asleep, so with the app account Art Frame Studio tries to wake it up to twice per picture. When the cloud stores a picture you sent without selecting it, it is sent once more first.
 
 ## HEIC is refused
 

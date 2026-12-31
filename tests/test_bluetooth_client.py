@@ -5,16 +5,15 @@ from __future__ import annotations
 from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 
 from bleak.exc import BleakError
 from homeassistant.core import HomeAssistant
 import pytest
 
-from custom_components.artframe_studio import bluetooth_client
 from custom_components.artframe_studio.api.bluetooth import MANUFACTURER_ID, Outcome
 from custom_components.artframe_studio.bluetooth_client import FrameBluetooth, address_of
-from custom_components.artframe_studio.sync_start import _start_bluetooth
+from custom_components.artframe_studio.sync_start import _resume_queues
 
 from .bluetooth_support import KEY, BluetoothFrame
 
@@ -98,13 +97,22 @@ async def test_a_reset_frame_gets_its_new_key_next_time(
     assert key.await_count == 2
 
 
-@pytest.mark.parametrize("error", [BleakError("gone"), TimeoutError(), EOFError()])
+@pytest.mark.parametrize(
+    "error",
+    [BleakError("gone"), TimeoutError(), EOFError(), BrokenPipeError(), AttributeError("bus")],
+)
 async def test_bluetooth_errors_end_as_unreached(
     hass: HomeAssistant, ha: Any, client: Client, error: Exception
 ) -> None:
     client.write_error = error
     assert await fetch(frame_link(hass)[0]) is Outcome.UNREACHED
     assert client.disconnects == 3
+
+
+async def test_one_try_per_connect_the_fetch_repeats_itself(hass: HomeAssistant, ha: Any) -> None:
+    with patch(f"{MODULE}.establish_connection", AsyncMock(side_effect=TimeoutError)) as connect:
+        assert await fetch(frame_link(hass)[0]) is Outcome.UNREACHED
+    assert [c.kwargs["max_attempts"] for c in connect.await_args_list] == [1, 1, 1]
 
 
 async def test_a_bad_hangup_does_not_hide_the_result(
@@ -130,39 +138,39 @@ async def test_the_battery_is_heard_without_connecting(
     key.assert_not_awaited()
 
 
-async def test_bluetooth_is_used_only_where_home_assistant_has_it(
-    hass: HomeAssistant, ha: Any
-) -> None:
-    queue = SimpleNamespace(bluetooth=None)
-    coordinator = SimpleNamespace(use_bluetooth=Mock())
-    runtime: Any = SimpleNamespace(
+def runtime_of(*, fetches: bool) -> tuple[Any, Any, Any]:
+    queue = SimpleNamespace(bluetooth=None, resume_after_restart=AsyncMock())
+    coordinator = SimpleNamespace(heard_battery=None)
+    runtime = SimpleNamespace(
         queues={"AA0000000001": queue},
         coordinators={"AA0000000001": coordinator},
-        frames={"AA0000000001": SimpleNamespace(fetches_on_wake=True)},
+        frames={"AA0000000001": SimpleNamespace(fetches_on_wake=fetches)},
         app=object(),
     )
-    await _start_bluetooth(hass, runtime)
-    assert queue.bluetooth is None
-    coordinator.use_bluetooth.assert_not_called()
-    hass.config.components.add("bluetooth")
-    await _start_bluetooth(hass, runtime)
-    assert isinstance(queue.bluetooth, bluetooth_client.FrameBluetooth)
-    battery, in_reach = coordinator.use_bluetooth.call_args.args
-    assert (battery(), in_reach()) == (84, True)
+    return runtime, queue, coordinator
 
 
-@pytest.mark.parametrize(("app", "fetches"), [(None, True), (object(), False)])
-async def test_bluetooth_that_cannot_bring_a_picture_makes_no_frame_online(
-    hass: HomeAssistant, ha: Any, app: Any, fetches: bool
+async def test_a_house_without_bluetooth_only_resumes(hass: HomeAssistant, ha: Any) -> None:
+    runtime, queue, coordinator = runtime_of(fetches=True)
+    await _resume_queues(hass, runtime)
+    assert (queue.bluetooth, coordinator.heard_battery) == (None, None)
+    queue.resume_after_restart.assert_awaited_once()
+
+
+async def test_a_delivery_that_goes_on_after_a_restart_has_bluetooth(
+    hass: HomeAssistant, ha: Any
 ) -> None:
-    coordinator = SimpleNamespace(use_bluetooth=Mock())
-    runtime: Any = SimpleNamespace(
-        queues={"AA0000000001": SimpleNamespace(bluetooth=None)},
-        coordinators={"AA0000000001": coordinator},
-        frames={"AA0000000001": SimpleNamespace(fetches_on_wake=fetches)},
-        app=app,
-    )
+    runtime, queue, coordinator = runtime_of(fetches=True)
     hass.config.components.add("bluetooth")
-    await _start_bluetooth(hass, runtime)
-    battery, in_reach = coordinator.use_bluetooth.call_args.args
-    assert (battery(), in_reach()) == (84, False)
+    seen: list[Any] = []
+    queue.resume_after_restart = AsyncMock(side_effect=lambda: seen.append(queue.bluetooth))
+    await _resume_queues(hass, runtime)
+    assert isinstance(seen[0], FrameBluetooth)
+    assert coordinator.heard_battery() == 84
+
+
+async def test_a_second_generation_frame_gets_no_bluetooth(hass: HomeAssistant, ha: Any) -> None:
+    runtime, queue, coordinator = runtime_of(fetches=False)
+    hass.config.components.add("bluetooth")
+    await _resume_queues(hass, runtime)
+    assert (queue.bluetooth, coordinator.heard_battery) == (None, None)
