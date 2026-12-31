@@ -158,13 +158,62 @@ async def test_a_full_frame_lets_go_of_what_the_cloud_already_dropped(make: Any)
     assert not env.queue.sync.map.holders(oldest)
 
 
+@pytest.mark.parametrize("wakes_up", [False, True])
+async def test_twelve_pictures_in_a_row_all_arrive(make: Any, wakes_up: bool) -> None:
+    """The question of the review of #15, with a cloud that calls the frame online after a fetch.
+
+    Seen on a real frame: online, it still did not carry out what the cloud asked of it.
+    """
+    env, link, _oldest = await full(make)
+    env.frame.asleep = True
+    for seed in range(1, 13):
+        link.frame.script = [1, 1, 2]
+        delivery = await env.send(seed)
+        await env.settle()
+        done = env.get(delivery)
+        assert (done.phase, done.error) == (DeliveryPhase.SHOWN, None), seed
+        assert link.frame.shown == env.frame.album[0]["index"]
+        assert (len(env.frame.album), len(link.frame.listed)) == (10, 10)
+        entry = env.frame.entry(link.frame.shown)
+        assert entry is not None
+        entry["waiting"] = False
+        env.frame.displayed = entry["key"]
+        env.frame.stranded = set(link.frame.listed) - {e["index"] for e in env.frame.album}
+        env.frame.online = wakes_up
+        await env.coordinator.async_refresh()
+    assert len(link.frame.deletes) == len(set(link.frame.deletes)) == 12
+    assert set(link.frame.listed) == {e["index"] for e in env.frame.album}
+
+
+async def test_a_picture_that_never_arrived_does_not_block_the_next_ones(make: Any) -> None:
+    """Seen on a real frame: the cloud made room by dropping the one that only waited."""
+    env, link, _oldest = await full(make)
+    env.frame.asleep = True
+    link.reachable = False
+    assert (await send_one(env)).phase is DeliveryPhase.UNCONFIRMED
+    link.reachable = True
+    for seed in (2, 3):
+        link.frame.script = [1, 1, 2]
+        delivery = await env.send(seed)
+        await env.settle()
+        assert (seed, env.get(delivery).phase) == (seed, DeliveryPhase.SHOWN)
+        entry = env.frame.entry(link.frame.shown)
+        assert entry is not None
+        env.frame.displayed = entry["key"]
+        for other in env.frame.album:
+            other["waiting"] = other["index"] not in link.frame.listed
+        env.frame.stranded = set(link.frame.listed) - {e["index"] for e in env.frame.album}
+        env.frame.online = True
+        await env.coordinator.async_refresh()
+
+
 async def test_a_picture_without_an_undamaged_copy_stays_on_the_frame(make: Any) -> None:
     env, link, _oldest = await full(make)
     may_go = env.queue._may_go
 
-    async def damaged(delivery: Any, memory: Any) -> int | None:
+    async def damaged(memory: Any) -> int | None:
         with patch.object(env.queue.sync, "copy_intact", return_value=False):
-            return await may_go(delivery, memory)
+            return await may_go(memory)
 
     with patch.object(env.queue, "_may_go", damaged):
         done = await send_one(env)

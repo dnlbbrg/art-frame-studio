@@ -155,7 +155,7 @@ class BluetoothMixin:
         freed: list[int] = []
 
         async def spare(memory: FrameMemory) -> int | None:
-            if (found := await self._may_go(delivery, memory)) is not None:
+            if (found := await self._may_go(memory)) is not None:
                 freed.append(found)
             return found
 
@@ -171,10 +171,10 @@ class BluetoothMixin:
             await self.sync.map.free_index(freed[0])
         return outcome
 
-    async def _may_go(self, delivery: Delivery, memory: FrameMemory) -> int | None:
+    async def _may_go(self, memory: FrameMemory) -> int | None:
         """Return the oldest stored picture that is not wanted any more, None for none.
 
-        Nothing is chosen here: its album entry is gone, by two listings or because this delivery
+        Nothing is chosen here: its album entry is gone, by two listings or because a delivery
         made room in the album, and its copy in the library was just proven undamaged.
         """
         assert self._app is not None
@@ -183,13 +183,15 @@ class BluetoothMixin:
         storage = FrameStorage(memory.shown, memory.stored, memory.twice)
         removal = FrameRemoval(self._app, self.sync, self.frame)
         lost = removal.left_behind(album, storage)
-        if (evicted := self._ctx[delivery.id].get("evicted_id")) is not None:
-            index = (sync_map.entries.get(evicted) or {}).get("image_index")
-            free = memory.stored - memory.twice - {e.image_index for e in album}
-            if index in free and sync_map.explained(index, album):
-                others = [a for a in sync_map.holders(index) if a != evicted]
-                if all(sync_map.left(a) for a in others):
-                    lost[evicted] = index
+        # Two listings take a while, but the cloud confirmed what the deliveries made it drop.
+        dropped = {c["evicted_id"] for c in self._ctx.values() if c.get("evicted_id") is not None}
+        free = memory.stored - memory.twice - {e.image_index for e in album}
+        for album_id in dropped:
+            index = (sync_map.entries.get(album_id) or {}).get("image_index")
+            if index not in free or not sync_map.explained(index, album):
+                continue
+            if all(a in dropped or sync_map.left(a) for a in sync_map.holders(index)):
+                lost[album_id] = index
         for _album_id, index in sorted(lost.items()):
             if index == memory.shown:
                 continue
