@@ -75,3 +75,11 @@ export interface RotationSave {
   rotation: RotationDraft;
   restore?: boolean;
 }
+
+/** What "Change now" did for one frame the slideshow drives (`rotation/change_now`). */
+export interface RotationFrameResult {
+  device_id: string;
+  sent: boolean;
+  /** Why nothing was sent; null when it was. */
+  reason: null | "no_picture" | "busy" | "cannot_step" | "failed";
+}

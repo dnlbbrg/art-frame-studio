@@ -31,6 +31,8 @@ import "./rules-strings";
 export interface RowContext extends WhenContext {
   selected: string;
   busy: (id: string) => boolean;
+  /** "Change now" of this slideshow is on its way. */
+  changing: (id: string) => boolean;
   failed: (id: string) => boolean;
   cover: (album: Album | undefined) => TemplateResult;
   /** The notices of the row that do not depend on its times: album, offline frames, a pause after a manual send. */
@@ -146,6 +148,7 @@ export function renderRotationRow(ctx: RowContext, r: Rotation): TemplateResult 
               label=${t("action.more")}
               .items=${[
                 { id: "edit", label: t("sched.menu.edit"), icon: "pencil" },
+                ...(still ? [] : [{ id: "change", label: t("sched.menu.change"), icon: "play", disabled: !r.enabled || ctx.changing(r.id), hint: r.enabled ? undefined : t("sched.menu.changeOff") }]),
                 { id: "duplicate", label: t("sched.menu.duplicate"), icon: "copy" },
                 { id: "delete", label: t("sched.menu.delete"), icon: "trash", destructive: true },
               ]}

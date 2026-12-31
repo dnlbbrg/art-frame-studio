@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from datetime import date, datetime, timedelta
 from typing import Protocol
 
@@ -70,6 +71,14 @@ class DeliveryQueueLike(Protocol):
 
     async def restore_to(self, image_id: str, fit: str) -> bool:
         """Let a running temporary show give way to this picture; False without a running show."""
+        ...
+
+    def holding_restore(self) -> AbstractContextManager[None]:
+        """Keep a temporary show from restoring while a change past the queue is under way."""
+        ...
+
+    async def end_show(self) -> None:
+        """End a running temporary show without bringing anything back."""
         ...
 
 

@@ -42,6 +42,7 @@ ROLES: dict[str, str] = {
         ("rotation/upsert", "admin"),
         ("rotation/delete", "admin"),
         ("rotation/enable", "admin"),
+        ("rotation/change_now", "admin"),
         ("rotation/preview_usage", "user"),
         ("rotation/preview_rules", "admin"),
         ("rotation/preview_fitting", "admin"),

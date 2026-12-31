@@ -1,6 +1,6 @@
 {
   "name": "art-frame-studio-panel",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -23,6 +23,7 @@
     "lab:a11y": "node lab/accessibility.mjs",
     "lab:way-back": "node lab/way-back.mjs",
     "lab:times": "node lab/slideshow-times.mjs",
+    "lab:change-now": "node lab/change-now.mjs",
     "lab:fitting": "node lab/fitting-slideshow.mjs",
     "lab:switch": "node lab/switch-states.mjs",
     "lab:album-upload": "node lab/album-upload.mjs",

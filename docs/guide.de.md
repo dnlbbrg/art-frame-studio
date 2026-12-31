@@ -135,6 +135,10 @@ Mehrere Rahmen teilen sich eine Diashow, wenn du statt eines Rahmens ihre Wand w
 
 Die Bilder kommen zufällig, der Reihe nach oder **Passend**: Dann zählen Jahreszeit, Tageszeit und Anlass, also Schnee im Winter und der Weihnachtsbaum im Dezember. Unter **Eure Tage** trägst du Daten wie den Hochzeitstag ein, jeweils mit einem Album.
 
+**Jetzt wechseln** im Menü einer Diashow wechselt das Bild einmal sofort auf jedem Rahmen, den sie erreicht, mit den Bildern und der Reihenfolge, die gerade gelten. Außerhalb aller Zeitpläne nimmt sie ihre übliche Quelle. Das geht wie ein Bild, das du von Hand sendest: Abstand, Zeitplan, Bedingungen, eine Pause nach dem Senden und Ruhezeiten halten es nicht auf, auch nicht, wenn niemand zu Hause ist. Wird auf dem Rahmen gerade etwas nur vorübergehend gezeigt, endet das. Ein Rahmen, der offline ist, bekommt ein Bild aus einem Album oder der Bibliothek, sobald er wieder online ist. Ein Weiterschalten bei den Bildern auf dem Rahmen wird nicht erneut gesendet: Kommt es nicht an, wähle später noch einmal **Jetzt wechseln**.
+
+Danach beginnt der Abstand von vorn: Der nächste automatische Wechsel kommt einen vollen Abstand später. Die Einstellungen bleiben, wie sie sind. Ist die Diashow aus, lässt sich der Eintrag nicht wählen. Eine Diashow, die ein Bild behält, hat ihn nicht.
+
 Auf Wunsch schaut eine KI deine Bilder dafür an. Das ist aus, bis du zustimmst. Das Panel nennt dir vorher, welche KI die Bilder bekommt.
 
 <p align="center"><img width="720" alt="Der Editor einer Diashow mit einem Zeitplan für jedes zweite Wochenende und der Monatsansicht" src="images/de/slideshow-editor.png"><br><sub>Ein Zeitplan für jedes zweite Wochenende</sub></p>

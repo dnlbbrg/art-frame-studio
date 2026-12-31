@@ -547,6 +547,9 @@
     "rotation_not_found": {
       "message": "This slideshow does not exist any more."
     },
+    "slideshow_not_running": {
+      "message": "This slideshow is off. Switch it on first."
+    },
     "sleep_plan_not_found": {
       "message": "This sleep time does not exist any more."
     },

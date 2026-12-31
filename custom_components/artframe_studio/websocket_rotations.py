@@ -170,6 +170,22 @@ async def ws_rotation_enable(
 
 @websocket_api.websocket_command(
     {
+        probatio.Required("type"): f"{DOMAIN}/rotation/change_now",
+        probatio.Required("rotation_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_rotation_change_now(
+    hass: HomeAssistant, connection: Connection, msg: dict[str, Any]
+) -> None:
+    """Change the picture of a slideshow once, at once; answer per frame."""
+    frames = await _rt(hass).scheduler.change_now(msg["rotation_id"])
+    connection.send_result(msg["id"], {"frames": frames})
+
+
+@websocket_api.websocket_command(
+    {
         probatio.Required("type"): f"{DOMAIN}/rotation/preview_fitting",
         probatio.Required("rotation"): dict,
         probatio.Optional("device_id"): str,

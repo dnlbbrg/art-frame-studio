@@ -48,6 +48,7 @@ async function row(name: string, over: Partial<Rotation> = {}): Promise<HTMLElem
     names: NO_NAMES,
     selected: "",
     busy: () => false,
+    changing: () => false,
     failed: () => false,
     cover: () => html``,
     notices: () => [html`<p class="waiting"></p>`],

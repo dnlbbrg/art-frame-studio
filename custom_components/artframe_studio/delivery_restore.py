@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
@@ -47,6 +49,7 @@ class RestoreMixin(ShowMixin):
     _hass: HomeAssistant
     _closed: bool
     _restore_unsub: CALLBACK_TYPE | None
+    _restore_held = False
 
     if TYPE_CHECKING:
 
@@ -60,6 +63,15 @@ class RestoreMixin(ShowMixin):
         """Refuse work on a queue that was unloaded: a new one owns the frame now."""
         if self._closed:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
+
+    @contextmanager
+    def holding_restore(self) -> Iterator[None]:
+        """Keep the timer from restoring while a change past this queue is under way."""
+        self._restore_held = True
+        try:
+            yield
+        finally:
+            self._restore_held = False
 
     def _live_temporary(self) -> bool:
         """Return True while a temporary show is still on its way to the frame."""
@@ -98,6 +110,17 @@ class RestoreMixin(ShowMixin):
         return any(
             not d.phase.is_final and not d.temporary_seconds and d.source not in older
             for d in self._deliveries.values()
+        )
+
+    @staticmethod
+    def _gives_way(queued: Delivery, priority: int, source: str) -> bool:
+        """Return True when a send replaces this queued schedule change.
+
+        One asked for by a person (change now) carries their priority: no tick replaces it.
+        """
+        return queued.source == SOURCE_SCHEDULE and (
+            priority >= PRIORITY_MANUAL
+            or (source == SOURCE_SCHEDULE and queued.priority < PRIORITY_MANUAL)
         )
 
     def _after_shown(self, delivery: Delivery) -> None:
@@ -282,7 +305,7 @@ class RestoreMixin(ShowMixin):
             self._end_show()
             await self._save()
             return
-        if self._newer_send_pending():
+        if self._restore_held or self._newer_send_pending():
             # An automation (or, after a failed try, a rotation) is sending: it ends the show when
             # it reaches the frame. Until then look again, so a failed send still restores.
             self._arm_restore(dt_util.utcnow() + timedelta(seconds=RESTORE_RECHECK_SECONDS))
@@ -296,8 +319,8 @@ class RestoreMixin(ShowMixin):
                 or not self._past_due(token)
             ):
                 return
-            if self._newer_send_pending():
-                # Submitted during the poll.
+            if self._restore_held or self._newer_send_pending():
+                # Started during the poll.
                 self._arm_restore(dt_util.utcnow() + timedelta(seconds=RESTORE_RECHECK_SECONDS))
                 return
             if (

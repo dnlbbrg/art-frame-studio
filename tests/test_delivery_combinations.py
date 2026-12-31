@@ -75,9 +75,9 @@ A_ENDS = {"gen1": (P.UNCONFIRMED, "cloud_only")}  # no app account here, so noth
 A_UPLOAD_SUPPORT = {"gen1": Support.SUPPORTED, "gen2": Support.SUPPORTED, "unknown": None}
 
 
-def a_cancels(new_priority: int, new_source: str, queued_source: str) -> bool:
-    """Manual (priority >= 10) beats queued schedules; a schedule tick coalesces."""
-    return queued_source == "schedule" and (new_source == "schedule" or new_priority >= 10)
+def a_cancels(priority: int, source: str, old: tuple[int, str]) -> bool:
+    """Manual (priority >= 10) beats queued schedules; a tick replaces only a tick's one."""
+    return old[1] == "schedule" and priority >= (0 if source == "schedule" and old[0] < 10 else 10)
 
 
 class TokenModel:
@@ -172,7 +172,7 @@ async def _run_a_generation(
     }
     for i, (priority, source, fit, temporary) in enumerate(combos):
         freezer.tick(timedelta(seconds=1))
-        doomed = {k for k, (_, s) in queued.items() if a_cancels(priority, source, s)}
+        doomed = {k for k, q in queued.items() if a_cancels(priority, source, q)}
         d = await rig.queue.submit(
             images[i + 1].id,
             priority=priority,

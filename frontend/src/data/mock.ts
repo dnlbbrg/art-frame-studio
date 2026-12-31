@@ -20,8 +20,9 @@ import {
 } from "../api/contract";
 import { mockConditions } from "./mock-conditions";
 import { mockInsights } from "./mock-insights";
-import { checkedAlbums, namedInRules, previewRules, storedRotation, wireRotation, withoutRuleAlbums, withSaved } from "./mock-rules-serve";
-import { planNextChanges, previewUsage } from "./mock-usage";
+import { namedInRules, wireRotation, withoutRuleAlbums } from "./mock-rules-serve";
+import { mockRotations } from "./mock-rotation";
+import { planNextChanges } from "./mock-usage";
 import { refigureSleep, sleepEntityIds } from "./mock-sleep";
 import { newPlace, reorderPlaces, withoutPlaceTargets } from "./mock-walls";
 import { delay, mockTidy } from "./mock-tidy";
@@ -430,35 +431,25 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
       return next;
     },
 
-    "artframe_studio/rotation/upsert": ({ rotation, restore = false }) => {
-      const stored = rotations.find((r) => r.id === rotation.id);
-      const saved = wire(checkedAlbums(storedRotation(rotation, rotation.id ?? `rot-${nextId++}`, stored), albums, restore));
-      rotations = withSaved(rotations, saved);
-      refigure();
-      return saved;
-    },
-    "artframe_studio/rotation/delete": ({ rotation_id }) => {
-      rotations = rotations.filter((r) => r.id !== rotation_id);
-      refigure();
-      return {};
-    },
-    "artframe_studio/rotation/enable": ({ rotation_id, enabled }) => {
-      const current = rotations.find((r) => r.id === rotation_id);
-      if (!current) throw new ApiError("Unknown rotation", "not_found");
-      const next = wire({ ...current, enabled });
-      rotations = rotations.map((r) => (r.id === rotation_id ? next : r));
-      refigure();
-      return next;
-    },
-    "artframe_studio/rotation/preview_usage": ({ rotation }) => {
-      // a fixture can hold the answer back to show the loading state
-      if (data.previewPending) return new Promise<never>(() => undefined);
-      const battery = Object.fromEntries(
-        data.bootstrap.frames.map((f) => [f.info.device_id, BATTERY.editorRows(options.fixture === "battery" ? now() : null, f.info.device_id)] as const).filter(([, rows]) => rows.length > 0),
-      );
-      return previewUsage(rotation, { usage: data.bootstrap.usage, rotations, places, sleep, frames, battery, nowMs: now(), timeZone: data.bootstrap.time_zone });
-    },
-    "artframe_studio/rotation/preview_rules": ({ rules, month, count = 5, outside = "hold" }) => previewRules(rules, month, count, now(), data.bootstrap.time_zone, outside),
+    ...mockRotations({
+      data,
+      now,
+      fixture: options.fixture,
+      rotations: () => rotations,
+      setRotations: (next) => (rotations = next),
+      wire,
+      refigure,
+      newId: () => `rot-${nextId++}`,
+      places: () => places,
+      sleep: () => sleep,
+      albums: () => albums,
+      images: () => images,
+      frames: () => frames,
+      setFrames: (next) => (frames = next),
+      emit,
+      deliveries: () => deliveries,
+      send: (request) => handle["artframe_studio/send"](request),
+    }),
     ...insights.handlers,
     ...mockConditions({ admin: () => data.bootstrap.is_admin, sleep: () => sleep, push: pushSleep }),
     // like the backend: admin only, the options flow's bounds, applied at once

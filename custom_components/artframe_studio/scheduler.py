@@ -25,6 +25,7 @@ from .models_schedule import Rotation
 from .scheduler_conditions import ConditionsMixin
 from .scheduler_fitting import FittingMixin, InsightsLike
 from .scheduler_manual import ManualMixin
+from .scheduler_now import NowMixin
 from .scheduler_planning import PlanningMixin
 from .scheduler_run import RunMixin
 from .scheduler_store import StoreMixin
@@ -56,6 +57,7 @@ class RotationScheduler(
     FittingMixin,
     ManualMixin,
     ConditionsMixin,
+    NowMixin,
 ):
     """Own all rotations of the account and feed the per-frame delivery queues."""
 
@@ -122,6 +124,8 @@ class RotationScheduler(
         self._wake: dict[str, tuple[datetime, dict[str, tuple[int, int]]]] = {}
         self._woke: dict[str, datetime] = {}
         self._wake_sent: dict[str, set[str]] = {}
+        # Rotation:frame to (skipped, by nobody home) before a change on request during a sleep.
+        self._missed: dict[str, tuple[int, int]] = {}
         # Rotation:frame to (delivery id, last run before it): a queued one is undone on sleep.
         self._pending: dict[str, tuple[str, datetime | None]] = {}
         # Counting caches, valid while the rotations, places and sleep stay as they were.

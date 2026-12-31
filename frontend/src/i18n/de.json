@@ -298,6 +298,7 @@
   "err.image_in_trash": "Das Bild liegt im Papierkorb.",
   "err.file_unreadable": "Die Datei lässt sich nicht lesen.",
   "err.rotation_not_found": "Diese Diashow gibt es nicht mehr.",
+  "err.slideshow_not_running": "Die Diashow ist aus, darum wechselt sie das Bild nicht.",
   "err.sleep_plan_not_found": "Diese Ruhezeit gibt es nicht mehr.",
   "err.unknown_area": "Diesen Raum gibt es nicht mehr.",
   "err.album_needs_app": "Die Bilder auf einem Rahmen lassen sich nur mit dem App-Konto ansehen.",
