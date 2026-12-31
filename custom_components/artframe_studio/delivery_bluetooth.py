@@ -36,6 +36,9 @@ _LOGGER = logging.getLogger(__name__)
 ALBUM_LOOKS = (2, 5, 10)
 # Seconds before each look for the new picture in the cloud's report, which the panel shows.
 REPORT_LOOKS = (0, 10)
+# After these looks for the cloud's way, in seconds, a frame Bluetooth missed is tried once more:
+# it can be out of reach for a moment, while it uses its Wi-Fi or talks to a phone.
+AGAIN_AFTER = (30, 90)
 
 
 async def _pause(seconds: float) -> None:
@@ -77,23 +80,22 @@ class BluetoothMixin:
     async def _shown_over_bluetooth(self, delivery: Delivery, variant: bytes) -> bool:
         """Return True when this ended the delivery, False to go on without Bluetooth."""
         link = self.bluetooth
-        if (
-            link is None
-            or self._app is None
-            or not self.frame.fetches_on_wake
-            or not link.reachable
-        ):
+        if link is None or self._app is None or not self.frame.fetches_on_wake:
+            return False
+        if not link.reachable:
+            await self._note(delivery, bluetooth_missed=True)
             return False
         # Set: a restart cut this confirmation off, so the picture may not be wanted any more.
         resumed = self._ctx[delivery.id].get("confirm_started")
         if resumed and not self._still_next(resumed):
             return False
-        t0 = dt_util.utcnow()
-        delivery = await self._set(
-            delivery,
-            phase=DeliveryPhase.CONFIRMING,
-            ctx={"confirming": True, "confirm_started": resumed or t0.isoformat()},
-        )
+        t0 = datetime.fromisoformat(resumed) if resumed else dt_util.utcnow()
+        if not resumed or delivery.phase is not DeliveryPhase.CONFIRMING:
+            delivery = await self._set(
+                delivery,
+                phase=DeliveryPhase.CONFIRMING,
+                ctx={"confirming": True, "confirm_started": t0.isoformat()},
+            )
         self._coordinator.expect(variant)
         try:
             entry = await self._uploaded_entry(delivery, variant)
@@ -108,6 +110,7 @@ class BluetoothMixin:
             # Whatever breaks here, the cloud can still bring the picture.
             _LOGGER.exception("Bluetooth of %s failed", log_id(self.frame.device_id))
             return False
+        await self._note(delivery, bluetooth_missed=outcome is Outcome.UNREACHED)
         if outcome is not Outcome.SHOWN:
             return False
         self._coordinator.note_on_frame(entry.album_id)
@@ -117,6 +120,12 @@ class BluetoothMixin:
         delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
         await self._finish(delivery, DeliveryPhase.SHOWN)
         return True
+
+    async def _again_over_bluetooth(self, delivery: Delivery, variant: bytes) -> bool:
+        """Try a frame that Bluetooth missed once more; True when this ended the delivery."""
+        if not self._ctx[delivery.id].get("bluetooth_missed"):
+            return False
+        return await self._shown_over_bluetooth(delivery, variant)
 
     def _still_next(self, started: str) -> bool:
         """Return True while a picture from before a restart is recent and nothing waits for it."""
