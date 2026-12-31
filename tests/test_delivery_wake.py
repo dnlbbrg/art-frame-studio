@@ -43,9 +43,12 @@ def _gen1(env: Env, *, app: bool = False) -> None:
 
 
 async def _parked(env: Env) -> None:
-    """Wait until the delivery has used up its active polls and listens for a refresh."""
+    """Wait until the delivery has used up its active polls and listens for a refresh.
+
+    A resumed queue has the late look's listener from the start, so look for the wait's own.
+    """
     for _ in range(500):
-        if env.coordinator._listeners:
+        if any(update == env.queue._woken.set for update, _ in env.coordinator._listeners.values()):
             return
         await env.hass.async_add_executor_job(time.sleep, 0.01)
     raise AssertionError("the delivery never parked")
