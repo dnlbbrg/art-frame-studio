@@ -18,20 +18,21 @@ import type { NoticeTone } from "../../components/af-notice";
 import "../../components/af-page-header";
 import "../../components/af-skeleton";
 import { SizeController } from "../../data/layout";
-import { StoreController, errorReason } from "../../data/store";
+import { StoreController } from "../../data/store";
 import { offlineTime } from "../frames/logic";
 import { formatClock, t } from "../../i18n";
 import type { ParsedRoute } from "../../nav";
 import { AfElement, emit, swatchStyles } from "../../styles/base";
 import { TOOLBAR_EVENT, toolbarSignature, type ToolbarSpec } from "../mobile/chrome";
-import { animate, DUR, EASE, SCALE, SHIFT } from "../../styles/motion";
+import { animate, DUR, EASE, SCALE } from "../../styles/motion";
 import { schedulesViewStyles } from "./schedules-view-styles";
 import { joinNames, whenPhrase } from "./describe";
 import { editorServices, type EditorDeps } from "./editor-deps";
 import "./editor";
 import type { AfScheduleEditor } from "./editor";
 import { chosenAlbums } from "../../data/rotation-albums";
-import { CopyKeeper, copyOf, isOwn, sameEditor } from "./own-slideshow";
+import { CopyKeeper, sameEditor } from "./own-slideshow";
+import { refused, RowMenu } from "./row-menu";
 import { dayDistance, targetFrameIds } from "./logic";
 import { sleepMode } from "./sleep-logic";
 import { nextChanges, nextLine, nextWho } from "./sleep-next";
@@ -68,6 +69,15 @@ export class AfViewSchedules extends AfElement {
   @state() private tick = Date.now();
   private readonly marks = new SaveMarks(this);
   private readonly names = new RowNames(this);
+  private readonly menu = new RowMenu({
+    store: () => this.store.value,
+    go: (path) => this.go(path),
+    row: (id) => this.renderRoot.querySelector<HTMLElement>(`[data-id="${id}"]`),
+    deleted: (id) => {
+      if (this.selected === id) this.selected = "";
+    },
+    requestUpdate: () => this.requestUpdate(),
+  });
   private timer = 0;
   /* the 30 s clock runs only while the page is on screen */
   private readonly activity = new ActivityController(this, {
@@ -233,53 +243,7 @@ export class AfViewSchedules extends AfElement {
         throw err;
       }),
     );
-    if (!saved) this.refused("sched.toast.toggleFailed", refusal);
-  }
-
-  /** A refused action says what did not work and why (for the request budget, with the way out). */
-  private refused(key: string, err: unknown): void {
-    this.store.value.toast(`${t(key)} ${errorReason(err)}`, { tone: "red" });
-  }
-
-  /** A copy of a frame's own slideshow opens in the editor: stored for the same frame it would replace the original. */
-  private async duplicate(r: Rotation): Promise<void> {
-    if (isOwn(r)) return this.go(`/schedules/new?copy=${encodeURIComponent(r.id)}`);
-    try {
-      await this.store.value.actions.upsertRotation(copyOf(r, this.store.value.state.albums));
-      this.store.value.toast(t("sched.toast.duplicated"));
-    } catch (err) {
-      this.refused("sched.toast.saveFailed", err);
-    }
-  }
-
-  private async deleteRotation(r: Rotation): Promise<void> {
-    const store = this.store.value;
-    const row = this.renderRoot.querySelector<HTMLElement>(`[data-id="${r.id}"]`);
-    if (row)
-      await animate(
-        row,
-        [
-          { opacity: 1, transform: "none" },
-          { opacity: 0, transform: `translateX(-${SHIFT.sibling}px)` },
-        ],
-        { duration: Math.round(DUR.base * 0.75), easing: EASE.in },
-      );
-    try {
-      await store.actions.deleteRotation(r.id);
-    } catch (err) {
-      row?.getAnimations().forEach((a) => a.cancel());
-      this.refused("sched.toast.deleteFailed", err);
-      return;
-    }
-    if (this.selected === r.id) this.selected = "";
-    store.toast(t("sched.toast.deleted"), {
-      action: {
-        label: t("action.undo"),
-        run: () => {
-          void store.actions.restoreRotations([r]).catch((err: unknown) => this.refused("sched.toast.saveFailed", err));
-        },
-      },
-    });
+    if (!saved) refused(this.store.value, "sched.toast.toggleFailed", refusal);
   }
 
   /** "resume_schedule" ends the pause after a manual send, "restore" brings the picture of a temporary show back. */
@@ -296,14 +260,8 @@ export class AfViewSchedules extends AfElement {
     try {
       await Promise.all(this.store.value.state.rotations.filter((r) => !r.enabled).map((r) => this.store.value.actions.setRotationEnabled(r.id, true)));
     } catch (err) {
-      this.refused("sched.toast.toggleFailed", err);
+      refused(this.store.value, "sched.toast.toggleFailed", err);
     }
-  }
-
-  private onMenu(r: Rotation, id: string): void {
-    if (id === "edit") this.go(`/schedules/${r.id}`);
-    else if (id === "duplicate") void this.duplicate(r);
-    else if (id === "delete") void this.deleteRotation(r);
   }
 
   private onSaved(e: CustomEvent<{ id: string; created: boolean }>): void {
@@ -384,13 +342,14 @@ export class AfViewSchedules extends AfElement {
       selected: s.state.isAdmin ? (this.editorId ?? "") : this.selected,
       busy: this.marks.busy,
       failed: this.marks.failed,
+      changing: (id) => this.menu.changing(id),
       cover: (album) => this.cover(album),
       notices: (r) => this.notes(r),
       notice: (tone, text, action, help) => this.notice(tone, text, action, help),
       go: (path) => this.go(path),
       select: (id) => (this.selected = id),
       toggle: (r, enabled) => void this.toggle(r, enabled),
-      menu: (r, id) => this.onMenu(r, id),
+      menu: (r, id) => this.menu.choose(r, id),
     };
   }
 

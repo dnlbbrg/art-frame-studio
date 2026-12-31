@@ -57,6 +57,7 @@ function ctxFor(store: Store, state: Partial<Store["state"]> = {}, over: Partial
     names: { persons: {}, entities: {} },
     selected: "",
     busy: () => false,
+    changing: () => false,
     failed: () => false,
     cover: () => html``,
     notices: () => [],

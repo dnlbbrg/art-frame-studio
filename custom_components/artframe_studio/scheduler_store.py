@@ -24,6 +24,7 @@ class StoreMixin:
     _last_run: dict[str, datetime]
     _paused: dict[str, datetime | None]
     _slept: dict[str, datetime]
+    _missed: dict[str, tuple[int, int]]
     _pending: dict[str, tuple[str, datetime | None]]
     _reasons: dict[str, list[dict[str, Any]]]
     _started: datetime
@@ -59,6 +60,7 @@ class StoreMixin:
             for k, v in data.get("slept", {}).items()
             if k in self._queues
         }
+        self._missed = {k: (int(v[0]), int(v[1])) for k, v in data.get("missed", {}).items()}
         # The changes that waited in a queue: a delivery the queue restores as queued is still
         # undone when its frame falls asleep or its rule ends. One whose rotation or frame is gone
         # has nothing to undo. Entries of an older version are missing.
@@ -83,6 +85,7 @@ class StoreMixin:
                 "paused": {k: v.isoformat() if v else None for k, v in self._paused.items()},
                 "reasons": self._reasons,
                 "slept": {k: v.isoformat() for k, v in self._slept.items()},
+                "missed": self._missed,
                 "pending": {
                     k: [i, previous.isoformat() if previous else None]
                     for k, (i, previous) in self._pending.items()

@@ -547,6 +547,9 @@
     "rotation_not_found": {
       "message": "Diese Diashow gibt es nicht mehr."
     },
+    "slideshow_not_running": {
+      "message": "Diese Diashow ist aus. Schalte sie zuerst ein."
+    },
     "sleep_plan_not_found": {
       "message": "Diese Ruhezeit gibt es nicht mehr."
     },

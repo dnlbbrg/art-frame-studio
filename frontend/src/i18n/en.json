@@ -298,6 +298,7 @@
   "err.image_in_trash": "The image is in the trash.",
   "err.file_unreadable": "The file cannot be read.",
   "err.rotation_not_found": "This slideshow does not exist any more.",
+  "err.slideshow_not_running": "The slideshow is off, so it does not change the picture.",
   "err.sleep_plan_not_found": "This sleep time does not exist any more.",
   "err.unknown_area": "This room does not exist any more.",
   "err.album_needs_app": "Seeing the pictures on a frame needs the app account.",

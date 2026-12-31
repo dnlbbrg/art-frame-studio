@@ -40,6 +40,12 @@ class ShowMixin:
 
         def _clear_restore(self) -> None: ...
 
+        def _end_show(self) -> None: ...
+
+        async def cancel(self, delivery_id: str, *, error: str = ...) -> bool:
+            """Cancel a delivery that has not started uploading."""
+            ...
+
         def _live_temporary(self) -> bool: ...
 
         def _restore_delivery(self) -> Delivery | None: ...
@@ -84,6 +90,14 @@ class ShowMixin:
     def show_starting(self) -> bool:
         """Return True while a temporary show is on its way and nothing says yet what comes back."""
         return self.show_until() is None and self._live_temporary()
+
+    async def end_show(self) -> None:
+        """End a running temporary show for a change that goes past this queue (a step)."""
+        self._end_show()
+        # A restore submitted while that change was under way would cover it again.
+        if (pending := self._restore_delivery()) is not None:
+            await self.cancel(pending.id, error="superseded")
+        await self._save()
 
     async def restore_to(self, image_id: str, fit: str) -> bool:
         """Let a running temporary show give way to this picture instead of the one before it.

@@ -40,7 +40,7 @@ from .const import (
 from .delivery_cancel import Cancelled, CancelMixin
 from .delivery_confirm import ConfirmMixin
 from .delivery_expiry import ExpiryMixin
-from .delivery_restore import SOURCE_RESTORE, SOURCE_SCHEDULE, SOURCE_TURN, RestoreMixin
+from .delivery_restore import SOURCE_RESTORE, SOURCE_TURN, RestoreMixin
 from .delivery_room import DiskFullBackupError, RoomMixin
 from .delivery_turn import TurnMixin
 from .frame_sync import FrameSync
@@ -184,10 +184,7 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
                 continue
             # A newer schedule tick replaces a pending one; a manual choice replaces all of them;
             # a picture sent again after a turn gives way to anything newer.
-            if other.source == SOURCE_TURN or (
-                other.source == SOURCE_SCHEDULE
-                and (source == SOURCE_SCHEDULE or priority >= PRIORITY_MANUAL)
-            ):
+            if other.source == SOURCE_TURN or self._gives_way(other, priority, source):
                 await self._finish(other, DeliveryPhase.CANCELLED, "superseded")
         self._ensure_open()
         if priority >= PRIORITY_MANUAL and not temporary_seconds and source != SOURCE_RESTORE:

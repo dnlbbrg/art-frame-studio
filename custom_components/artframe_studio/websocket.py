@@ -53,6 +53,7 @@ from .websocket_places import (
 )
 from .websocket_roles import ROLES
 from .websocket_rotations import (
+    ws_rotation_change_now,
     ws_rotation_delete,
     ws_rotation_enable,
     ws_rotation_preview_fitting,
@@ -113,6 +114,7 @@ COMMANDS: tuple[_Handler, ...] = (
     ws_rotation_upsert,
     ws_rotation_delete,
     ws_rotation_enable,
+    ws_rotation_change_now,
     ws_rotation_preview_usage,
     ws_rotation_preview_rules,
     ws_rotation_preview_fitting,

@@ -32,6 +32,8 @@ export async function mount(
     failWhen?: (type: string, payload: SentPayload) => boolean;
     hold?: { type: string; until: Promise<void> };
     refusal?: () => ApiError;
+    /** What a command answers instead of the mock. */
+    answers?: Record<string, unknown>;
   } = {},
 ) {
   setLanguage(opts.lang ?? "de", "24");
@@ -44,6 +46,7 @@ export async function mount(
       if (type !== "artframe_studio/bootstrap") sent.push({ type, payload: payload as SentPayload });
       if (opts.hold?.type === type) await opts.hold.until;
       if (opts.fail?.includes(type) || opts.failWhen?.(type, payload as SentPayload)) throw opts.refusal?.() ?? new ApiError("refused", "timeout");
+      if (opts.answers && type in opts.answers) return opts.answers[type];
       return mock.call(type as never, payload as never);
     }) as Transport["call"],
     subscribe: mock.subscribe,

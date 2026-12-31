@@ -35,6 +35,7 @@ class WakeMixin:
     _wake: dict[str, tuple[datetime, dict[str, tuple[int, int]]]]
     _woke: dict[str, datetime]
     _wake_sent: dict[str, set[str]]
+    _missed: dict[str, tuple[int, int]]
     _pending: dict[str, tuple[str, datetime | None]]
 
     if TYPE_CHECKING:
@@ -73,17 +74,14 @@ class WakeMixin:
             elif not asleep and since is not None:
                 del self._slept[device_id]
                 changed = True
-                end = now
-                if since < self._started:
-                    # A sleep restored after a restart: the awake hours Home Assistant spent
-                    # down are no skipped changes, the count ends at the planned wake.
-                    planned = self._sleep.next_wake(device_id, dt_util.as_local(since))
-                    if planned is not None and planned < now:
-                        end = planned
+                end = self._sleep_end(device_id, since, now)
                 grid = {
-                    r.id: self._grid_slots(r, device_id, since, end)
+                    r.id: self._skipped_slots(r, device_id, since, end)
                     for r in rotations
                     if device_id in self._targets(r) and not self.never_runs(r, device_id)
+                }
+                self._missed = {
+                    k: v for k, v in self._missed.items() if not k.endswith(f":{device_id}")
                 }
                 self._sleep.forget_alone(device_id)
                 self._wake[device_id] = (since, grid)
@@ -94,6 +92,38 @@ class WakeMixin:
         if changed:
             await self._save()
             self._sleep.changed()
+
+    def _sleep_end(self, device_id: str, since: datetime, now: datetime) -> datetime:
+        """Return up to when a sleep that began at `since` counts skipped changes.
+
+        A sleep restored after a restart: the awake hours Home Assistant spent down are no
+        skipped changes, the count ends at the planned wake.
+        """
+        if since < self._started:
+            planned = self._sleep.next_wake(device_id, dt_util.as_local(since))
+            if planned is not None and planned < now:
+                return planned
+        return now
+
+    def _bank_skipped(self, rotation: Rotation, device_id: str, now: datetime) -> None:
+        """Keep what a sleeping frame skipped before a change on request moves the grid.
+
+        A slot in the minute of the request is served by it, so the count ends one before.
+        """
+        since = self._slept.get(device_id)
+        if since is None or self.never_runs(rotation, device_id):
+            return
+        end = self._sleep_end(device_id, since, now - timedelta(minutes=1))
+        key = f"{rotation.id}:{device_id}"
+        self._missed[key] = self._skipped_slots(rotation, device_id, since, end)
+
+    def _skipped_slots(
+        self, rotation: Rotation, device_id: str, start: datetime, end: datetime
+    ) -> tuple[int, int]:
+        """Return the grid slots of a sleep, with those kept from before a change on request."""
+        count, alone = self._grid_slots(rotation, device_id, start, end)
+        before = self._missed.get(f"{rotation.id}:{device_id}", (0, 0))
+        return count + before[0], alone + before[1]
 
     async def _cancel_queued(self, device_id: str, now: datetime) -> None:
         """Undo the scheduled changes that still wait in the queue when the frame falls asleep.

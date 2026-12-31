@@ -22,6 +22,12 @@ A frame with a slideshow of its own does not follow its wall. Delete the frame's
 
 "Duplicate" in the menu of a slideshow makes a copy. A frame has one slideshow of its own, so the copy of such a slideshow opens in the editor and you choose another frame or a wall for it. If the frame you choose already has its own slideshow, the editor names it: saving replaces it.
 
+## Change now
+
+"Change now" in the menu of a slideshow changes the picture once, at once, on every frame the slideshow reaches, with the pictures and the order it uses at that moment. Outside all its schedules it takes its usual source. It works like a picture you send by hand: it does not wait for the interval, the schedules, the conditions under "Only when", a pause after a manual send or a sleep time, "nobody home" included. A temporary show on the frame ends. An offline frame gets a picture from an album or the library once it is back online. A step through the pictures on the frame is not sent again: if it does not get through, choose "Change now" again later.
+
+The interval then starts anew: the next automatic change comes one full interval later. The settings of the slideshow stay as they are. The entry is off while the slideshow is off, and a slideshow that keeps one picture does not have it.
+
 ## How often the picture changes
 
 "How often?" in the slideshow editor is one choice: every 15 minutes, every 30 minutes, hourly, every 3 hours, every 6 hours, every 12 hours, once a day, or "Other". "Other" takes a number and a unit (minutes, hours or days) from 15 minutes up to 7 days. For less often than every 7 days, add a schedule under "When?" instead.

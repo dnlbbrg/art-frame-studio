@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BOOTSTRAP_KEYS, COMMANDS, DELIVERY_KEYS, FRAME_ENTRY_KEYS, IMAGE_ENTRY_KEYS, KEYS_ARE_EXHAUSTIVE } from "../src/api/contract";
+import { COMMANDS } from "../src/api/contract";
+import { BOOTSTRAP_KEYS, DELIVERY_KEYS, FRAME_ENTRY_KEYS, IMAGE_ENTRY_KEYS, KEYS_ARE_EXHAUSTIVE } from "../src/api/contract-keys";
 import { buildFixture, FIXTURE_NAMES } from "../src/data/fixtures";
 import { createMockTransport } from "../src/data/mock";
 
