@@ -142,6 +142,9 @@ class RoomMixin:
         if len(after) >= len(covered):
             raise BackupError("the frame did not delete an image")
         self._ctx[delivery.id]["evicted"] = True
+        # The cloud alone may have dropped it: over Bluetooth the frame can still be told.
+        gone = {e.album_id for e in covered} - {e.album_id for e in after}
+        self._ctx[delivery.id]["evicted_id"] = gone.pop() if len(gone) == 1 else None
         return await self._set(delivery, timings=self._timing(delivery, "evict", t1))
 
     async def _free_slot(self, delivery: Delivery, *, again: bool = False) -> Delivery:

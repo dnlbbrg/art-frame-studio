@@ -37,12 +37,18 @@ class Link:
         frame.on_stored = stored
 
     async def fetch_and_show(
-        self, index: int, *, known: bool, on_request: Any, over: int | None = None
+        self,
+        index: int,
+        *,
+        known: bool,
+        on_request: Any,
+        over: int | None = None,
+        spare: Any = None,
     ) -> Any:
         if self.error is not None:
             raise self.error
         return await PictureFetch(
-            self.frame.connect, index, known=known, on_request=on_request, over=over
+            self.frame.connect, index, known=known, on_request=on_request, over=over, spare=spare
         ).run()
 
 
@@ -128,6 +134,44 @@ async def test_a_full_frame_goes_on_waiting_for_the_cloud(make: Any) -> None:
     assert link.frame.requests == []
 
 
+async def full(make: Any) -> tuple[Env, Link, int]:
+    """Return a full frame the cloud calls offline, and the number of its oldest picture."""
+    env = await make(1, 10)
+    env.frame.online = False
+    env.frame.display_on_upload = False
+    # The cloud drops a picture from its album, but does not reach the frame.
+    await env.coordinator.async_refresh()
+    link = Link(env, BluetoothFrame(tuple(e["index"] for e in reversed(env.frame.album))))
+    env.queue.bluetooth = link  # type: ignore[assignment]
+    return env, link, link.frame.listed[0]
+
+
+async def test_a_full_frame_lets_go_of_what_the_cloud_already_dropped(make: Any) -> None:
+    """Seen on a real frame: the album had room again, the frame did not."""
+    env, link, oldest = await full(make)
+    album = {e["index"] for e in env.frame.album}
+    done = await send_one(env)
+    assert (done.phase, done.error) == (DeliveryPhase.SHOWN, None)
+    assert link.frame.deletes == [oldest]
+    assert album - {e["index"] for e in env.frame.album} == {oldest}
+    assert len(link.frame.listed) == 10
+    assert not env.queue.sync.map.holders(oldest)
+
+
+async def test_a_picture_without_an_undamaged_copy_stays_on_the_frame(make: Any) -> None:
+    env, link, _oldest = await full(make)
+    may_go = env.queue._may_go
+
+    async def damaged(delivery: Any, memory: Any) -> int | None:
+        with patch.object(env.queue.sync, "copy_intact", return_value=False):
+            return await may_go(delivery, memory)
+
+    with patch.object(env.queue, "_may_go", damaged):
+        done = await send_one(env)
+    assert done.phase is DeliveryPhase.UNCONFIRMED
+    assert (link.frame.deletes, len(link.frame.listed)) == ([], 10)
+
+
 async def test_bluetooth_reach_does_not_make_a_frame_online(make: Any) -> None:
     env, _link = await offline(make)
     assert (await send_one(env)).phase is DeliveryPhase.SHOWN
@@ -187,7 +231,7 @@ async def test_a_restart_does_not_start_the_resend_limit_anew(make: Any) -> None
     env, link = await offline(make)
     starts: list[str] = []
 
-    async def note(index: int, *, known: bool, on_request: Any, over: Any = None) -> Any:
+    async def note(_index: int, **_kwargs: Any) -> Any:
         starts.append(next(iter(env.queue._ctx.values()))["confirm_started"])
         return Outcome.UNREACHED
 

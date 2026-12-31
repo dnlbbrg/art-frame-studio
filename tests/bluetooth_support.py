@@ -28,7 +28,9 @@ class BluetoothFrame:
         self.connections = 0
         self.present = True
         self.drop_on: list[str] = []  # the connection breaks at these commands, once each
+        self.heard = False  # only the reply is lost then, the command is carried out
         self.refuse_key = False
+        self.on_wifi: Callable[[], None] = lambda: None
         self.on_stored: Callable[[int], None] = lambda _index: None
         self._notify: Callable[[Any, bytearray], None] = lambda _s, _d: None
 
@@ -51,6 +53,8 @@ class BluetoothFrame:
         self.commands.append(command)
         if command in self.drop_on:
             self.drop_on.remove(command)
+            if self.heard:
+                self._answer(command)
             raise BluetoothError("dropped")
         sealed = Cipher(algorithms.AES(KEY.key), mode).encryptor()
         body = sealed.update(self._answer(command))
@@ -72,6 +76,10 @@ class BluetoothFrame:
             return bytes([0x35, 0x31, self.state, 1, *([0] * 10), 40])
         if command.startswith("0f7a0101"):
             self.fetching = int(command[8:], 16)
+        elif command.startswith("0f7a0102"):
+            self.listed.remove(int(command[8:], 16))
+        elif command == "0f7a00":
+            self.on_wifi()
         elif command.startswith("0f7a02"):
             self.shown = int(command[6:], 16)
         return b""
@@ -85,6 +93,10 @@ class BluetoothFrame:
         link = FrameLink(self, KEY)
         await link.open()
         yield link
+
+    @property
+    def deletes(self) -> list[int]:
+        return [int(c[8:], 16) for c in self.commands if c.startswith("0f7a0102")]
 
     @property
     def requests(self) -> list[str]:

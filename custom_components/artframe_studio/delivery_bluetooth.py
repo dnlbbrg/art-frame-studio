@@ -14,11 +14,13 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
-from .api.bluetooth import Outcome
+from .api.app_frame import FrameStorage
+from .api.bluetooth import FrameMemory, Outcome
 from .api.errors import ApiError
 from .api.openapi import object_key
 from .const import CONFIRM_STEP_TIMEOUT_SECONDS
 from .delivery_resend import RESEND_WITHIN
+from .frame_delete import FrameRemoval, RemovalError
 from .imaging import InvalidImageError
 from .models import AlbumEntry, Delivery, DeliveryPhase, FrameInfo, log_id
 
@@ -150,12 +152,55 @@ class BluetoothMixin:
 
         ctx = self._ctx[delivery.id]
         asked_before = ctx.get("bluetooth_index") == index
-        return await link.fetch_and_show(
+        freed: list[int] = []
+
+        async def spare(memory: FrameMemory) -> int | None:
+            if (found := await self._may_go(delivery, memory)) is not None:
+                freed.append(found)
+            return found
+
+        outcome = await link.fetch_and_show(
             index,
             known=entry.on_frame or asked_before,
             on_request=on_request,
             over=ctx.get("bluetooth_over") if asked_before else None,
+            spare=spare,
         )
+        if freed and outcome is Outcome.SHOWN:
+            _LOGGER.info("Freed a slot of %s over Bluetooth", log_id(self.frame.device_id))
+            await self.sync.map.free_index(freed[0])
+        return outcome
+
+    async def _may_go(self, delivery: Delivery, memory: FrameMemory) -> int | None:
+        """Return the oldest stored picture that is not wanted any more, None for none.
+
+        Nothing is chosen here: its album entry is gone, by two listings or because this delivery
+        made room in the album, and its copy in the library was just proven undamaged.
+        """
+        assert self._app is not None
+        album = self._coordinator.album or []
+        sync_map = self.sync.map
+        storage = FrameStorage(memory.shown, memory.stored, memory.twice)
+        removal = FrameRemoval(self._app, self.sync, self.frame)
+        lost = removal.left_behind(album, storage)
+        if (evicted := self._ctx[delivery.id].get("evicted_id")) is not None:
+            index = (sync_map.entries.get(evicted) or {}).get("image_index")
+            free = memory.stored - memory.twice - {e.image_index for e in album}
+            if index in free and sync_map.explained(index, album):
+                others = [a for a in sync_map.holders(index) if a != evicted]
+                if all(sync_map.left(a) for a in others):
+                    lost[evicted] = index
+        for _album_id, index in sorted(lost.items()):
+            if index == memory.shown:
+                continue
+            try:
+                for holder in sync_map.holders(index):
+                    await removal.verify(holder)
+            except RemovalError as err:
+                _LOGGER.debug("A picture of %s stays: %s", log_id(self.frame.device_id), err)
+                continue
+            return index
+        return None
 
     async def _uploaded_entry(self, delivery: Delivery, variant: bytes) -> AlbumEntry | None:
         """Return the album entry of this upload; the cloud lists it a few seconds later."""

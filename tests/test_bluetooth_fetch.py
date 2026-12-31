@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -37,13 +38,18 @@ def no_waits(freezer: FrozenDateTimeFactory) -> Iterator[None]:
 
 
 async def fetch(
-    frame: BluetoothFrame, index: int = 75, *, known: bool = False, over: int | None = None
+    frame: BluetoothFrame,
+    index: int = 75,
+    *,
+    known: bool = False,
+    over: int | None = None,
+    spare: Any = None,
 ) -> Outcome:
     async def on_request(shown: int) -> None:
         frame.commands.append(f"noted {shown}")
 
     return await PictureFetch(
-        frame.connect, index, known=known, on_request=on_request, over=over
+        frame.connect, index, known=known, on_request=on_request, over=over, spare=spare
     ).run()
 
 
@@ -116,10 +122,46 @@ async def test_an_old_failure_does_not_count() -> None:
     assert len(frame.requests) == 1
 
 
-async def test_a_full_frame_is_asked_for_nothing() -> None:
+def names(index: int | None) -> Any:
+    async def spare(_memory: FrameMemory) -> int | None:
+        return index
+
+    return spare
+
+
+@pytest.mark.parametrize("index", [None, 10, 99])
+async def test_a_full_frame_loses_nothing_that_may_not_go(index: int | None) -> None:
+    """Nothing to spare, the picture on display, or one the frame does not hold."""
     frame = BluetoothFrame(tuple(range(1, 11)))
-    assert await fetch(frame) is Outcome.FULL
-    assert frame.requests == []
+    assert await fetch(frame, spare=names(index)) is Outcome.FULL
+    assert (frame.requests, frame.deletes, len(frame.listed)) == ([], [], 10)
+
+
+async def test_a_number_in_two_slots_is_never_deleted() -> None:
+    frame = BluetoothFrame((3, 3, *range(4, 12)))
+    assert await fetch(frame, spare=names(3)) is Outcome.FULL
+    assert frame.deletes == []
+
+
+async def test_a_full_frame_hears_the_cloud_first() -> None:
+    frame = BluetoothFrame(tuple(range(1, 11)))
+    frame.on_wifi = lambda: frame.listed.remove(1) if len(frame.listed) == 10 else None
+    assert await fetch(frame, spare=names(2)) is Outcome.SHOWN
+    assert (frame.deletes, 2 in frame.listed) == ([], True)
+
+
+async def test_a_frame_that_stays_full_loses_the_one_named() -> None:
+    frame = BluetoothFrame(tuple(range(1, 11)))
+    assert await fetch(frame, spare=names(2)) is Outcome.SHOWN
+    assert (frame.deletes, frame.listed) == ([2], [1, *range(3, 11), 75])
+
+
+@pytest.mark.parametrize("heard", [False, True])
+async def test_a_lost_reply_to_a_delete_never_costs_a_second_picture(heard: bool) -> None:
+    frame = BluetoothFrame(tuple(range(1, 11)))
+    frame.drop_on, frame.heard = ["0f7a010202"], heard
+    assert await fetch(frame, spare=names(2)) is (Outcome.SHOWN if heard else Outcome.FULL)
+    assert frame.deletes == [2]
 
 
 async def test_a_frame_out_of_reach_was_asked_for_nothing() -> None:

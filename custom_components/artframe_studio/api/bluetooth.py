@@ -47,6 +47,8 @@ RECONNECT_SECONDS = 5
 CONNECT_TRIES = 3
 # How long the frame may say nothing about a download after the request for it.
 START_SECONDS = 15
+# How long a full frame has, with its Wi-Fi on, to carry out a delete the cloud holds for it.
+LET_GO_SECONDS = 25
 MOST_REQUESTS = 2
 
 # Reply codes that mean done; 6 also says that the battery is low.
@@ -57,6 +59,7 @@ _AUTH = bytes.fromhex("570000000f2103")
 _MEMORY = bytes.fromhex("02")
 _START_WIFI = bytes.fromhex("0f7a00")
 _FETCH = bytes.fromhex("0f7a0101")
+_DELETE = bytes.fromhex("0f7a0102")
 _SHOW = bytes.fromhex("0f7a02")
 _PROGRESS = bytes.fromhex("0f7b00")
 
@@ -107,6 +110,11 @@ class FrameMemory:
     def stored(self) -> frozenset[int]:
         """Return the pictures it holds: some frames list a 0, or the newest one twice."""
         return frozenset(i for i in self.listed if i)
+
+    @property
+    def twice(self) -> frozenset[int]:
+        """Return the numbers in more than one slot: they can stand for two pictures."""
+        return frozenset(i for i in self.stored if self.listed.count(i) > 1)
 
     @property
     def full(self) -> bool:
@@ -184,9 +192,17 @@ class FrameLink:
             raise BluetoothError("unreadable list of pictures")
         return FrameMemory(reply[5], tuple(reply[7 : 7 + count]))
 
+    async def start_wifi(self) -> None:
+        """Have the frame connect to its Wi-Fi, so that the cloud reaches it."""
+        await self.command(_START_WIFI)
+
+    async def delete(self, index: int) -> None:
+        """Remove a stored picture from the frame for good."""
+        await self.command(_DELETE + bytes([index]))
+
     async def request(self, index: int) -> None:
         """Start the frame's Wi-Fi and have it fetch one picture of its album."""
-        await self.command(_START_WIFI)
+        await self.start_wifi()
         await self.command(_FETCH + bytes([index]))
 
     async def download_state(self) -> int:
@@ -223,6 +239,7 @@ class PictureFetch:
         known: bool,
         on_request: Callable[[int], Awaitable[None]],
         over: int | None = None,
+        spare: Callable[[FrameMemory], Awaitable[int | None]] | None = None,
     ) -> None:
         """Prepare the fetch of album picture ``index``.
 
@@ -230,12 +247,16 @@ class PictureFetch:
         it, a number it already lists is an older picture's. ``on_request`` runs before the first
         request with the picture on display, so a restart knows that the number is this picture's
         from then on, and hands that display back as ``over``: another one is a newer choice.
+        ``spare`` names a picture that a full frame may lose, None for none.
         """
         self._connect = connect
         self._index = index
         self._known = known
         self._on_request = on_request
         self._over = over
+        self._spare = spare
+        self._woken_at: float | None = None
+        self._deleted = False
         self._limit = asyncio.timeout(REACH_TIMEOUT)
         self._requests = 0
         self._started = False
@@ -254,7 +275,7 @@ class PictureFetch:
 
     def _asking(self) -> None:
         """Give the frame the time for the whole fetch once it is asked for something."""
-        if not self._requests and not self._shows:
+        if not self._requests and not self._shows and self._woken_at is None:
             self._limit.reschedule(asyncio.get_running_loop().time() + FETCH_TIMEOUT)
 
     async def _run(self) -> Outcome:
@@ -301,7 +322,7 @@ class PictureFetch:
         if self._started or self._requests >= MOST_REQUESTS:
             return Outcome.FAILED
         if memory.full:
-            return Outcome.FULL
+            return await self._make_room(link, memory)
         self._asking()
         if not self._requests:
             await self._on_request(memory.shown)
@@ -309,6 +330,23 @@ class PictureFetch:
         self._requests += 1
         self._quiet_since = time.monotonic()
         await link.request(self._index)
+        return None
+
+    async def _make_room(self, link: FrameLink, memory: FrameMemory) -> Outcome | None:
+        """Let a full frame hear the cloud first, then remove one picture that may go."""
+        if self._woken_at is None:
+            self._asking()
+            self._woken_at = time.monotonic()
+            await link.start_wifi()
+            return None
+        if time.monotonic() - self._woken_at < LET_GO_SECONDS:
+            return None
+        index = await self._spare(memory) if self._spare and not self._deleted else None
+        if index is None or index not in memory.stored - memory.twice - {memory.shown}:
+            return Outcome.FULL
+        # Never a second one, also when the reply to this is lost.
+        self._deleted = True
+        await link.delete(index)
         return None
 
     async def _show(self, link: FrameLink, memory: FrameMemory) -> Outcome | None:

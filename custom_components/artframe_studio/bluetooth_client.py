@@ -22,6 +22,7 @@ from .api.bluetooth import (
     BluetoothError,
     FrameKey,
     FrameLink,
+    FrameMemory,
     Outcome,
     PictureFetch,
     advertised_battery,
@@ -69,6 +70,7 @@ class FrameBluetooth:
         known: bool,
         on_request: Callable[[int], Awaitable[None]],
         over: int | None = None,
+        spare: Callable[[FrameMemory], Awaitable[int | None]] | None = None,
     ) -> Outcome:
         """Have the frame fetch an album picture over its Wi-Fi and show it (``PictureFetch``)."""
         assert self._app is not None
@@ -76,7 +78,7 @@ class FrameBluetooth:
             self._key = await self._app.bluetooth_key(self._device_id)
         try:
             outcome = await PictureFetch(
-                self._connect, index, known=known, on_request=on_request, over=over
+                self._connect, index, known=known, on_request=on_request, over=over, spare=spare
             ).run()
         except BluetoothAuthError as err:
             # A reset frame gets a new key: read it again next time.
