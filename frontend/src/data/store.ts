@@ -46,6 +46,7 @@ import {
   sortDeliveries,
   toastMs,
 } from "./store-helpers";
+import { withSaved } from "./rotation-albums";
 import { wallActions } from "./store-walls";
 import { EMPTY_SLEEP, sleepPlanActions } from "./store-sleep";
 import { insightsActions, NO_INSIGHTS } from "./store-insights";
@@ -906,10 +907,7 @@ export class Store {
 
     upsertRotation: async (rotation: RotationDraft, restore = false) => {
       const saved = await this.api.call("artframe_studio/rotation/upsert", { rotation, ...(restore ? { restore } : {}) });
-      const exists = this.state.rotations.some((r) => r.id === saved.id);
-      this.set({
-        rotations: exists ? this.state.rotations.map((r) => (r.id === saved.id ? saved : r)) : [...this.state.rotations, saved],
-      });
+      this.set({ rotations: withSaved(this.state.rotations, saved) });
       return saved;
     },
     /**

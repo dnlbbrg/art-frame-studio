@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -69,10 +69,6 @@ class FittingMixin(PickingMixin):
     _reasons: dict[str, list[dict[str, Any]]]
     _picked: dict[str, dict[str, Any]]
 
-    if TYPE_CHECKING:
-
-        def _targets(self, rotation: Rotation) -> list[str]: ...
-
     async def _own_pictures(
         self, rotation: Rotation, now: datetime, device_id: str, days: tuple[OwnDay, ...]
     ) -> tuple[dict[str, LibraryImage], dict[str, OwnDay]]:
@@ -131,6 +127,7 @@ class FittingMixin(PickingMixin):
             return [i for i in candidates if choice.fits[i].rank >= floor]
 
         chosen = self._draw(
+            rotation,
             choice.key,
             choice.ids,
             device_id,
@@ -217,7 +214,12 @@ class FittingMixin(PickingMixin):
             empty = moment(now, south=self._hass.config.latitude < 0, days=days)
             return _preview(empty, [], 0, 0, 0)
         candidates, _ = self._standing(
-            choice.key, choice.ids, device, self._delivered(device), choice.pool
+            rotation,
+            choice.key,
+            choice.ids,
+            device,
+            self._delivered(device),
+            universe=choice.pool,
         )
         first = set(candidates)
         ordered = [*candidates, *(i for i in choice.ids if i not in first)]

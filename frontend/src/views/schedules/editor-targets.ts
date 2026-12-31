@@ -7,6 +7,7 @@ import { currentLanguage, t } from "../../i18n";
 import { joinNames } from "./describe";
 import { slideshowTitle } from "./editor-source";
 import { sharedWith } from "./logic";
+import { decidesAlone, replacedBy } from "./own-slideshow";
 import "./strings";
 
 export interface TargetsView {
@@ -17,19 +18,29 @@ export interface TargetsView {
   rotations: Rotation[];
   albums: Album[];
   /** The rotation being edited, null for a new one. */
-  editingId: string | null;
+  editing: Rotation | null;
   pick: (type: Rotation["target_type"], id: string) => void;
 }
 
 type Pick = (type: Rotation["target_type"], id: string, name: string, meta: string) => TemplateResult;
 
-/** One quiet line when another active schedule changes a frame of this one in the same hours. */
+const nameOf = (r: Rotation, albums: readonly Album[]): string => t("sched.ed.sharedName", { name: slideshowTitle(r, albums) || t("sched.row.noAlbum") });
+
+/** What saving does to other slideshows of the frames: the ones it replaces, else one quiet line when another active one changes a frame in the same hours. */
 function renderShared(v: TargetsView): TemplateResult | typeof nothing {
-  const shared = sharedWith(v.draft, v.rotations, v.places, v.editingId);
+  if (decidesAlone(v.draft, v.editing)) {
+    // one that is off and has no source has no name either: nothing of it is lost
+    const gone = replacedBy(v.draft, v.rotations, v.editing).filter((r) => r.mode !== "static" || slideshowTitle(r, v.albums));
+    const frame = v.frames.find((f) => f.info.device_id === v.draft.target_id)?.info.name ?? "";
+    return gone.length
+      ? html`<div class="helper warn shared" role="status">${t("sched.ed.replaces", { n: gone.length, frame, names: joinNames(gone.map((r) => nameOf(r, v.albums))) })}</div>`
+      : nothing;
+  }
+  const shared = sharedWith(v.draft, v.rotations, v.places, v.editing?.id ?? null);
   if (!shared.length) return nothing;
   const ids = [...new Set(shared.flatMap((s) => s.deviceIds))];
   const frames = joinNames(ids.map((id) => v.frames.find((f) => f.info.device_id === id)?.info.name ?? id));
-  const names = joinNames(shared.map((s) => t("sched.ed.sharedName", { name: slideshowTitle(s.rotation, v.albums) || t("sched.row.noAlbum") })));
+  const names = joinNames(shared.map((s) => nameOf(s.rotation, v.albums)));
   return html`<div class="helper shared">${t("sched.ed.shared", { n: ids.length, frames, names })}</div>`;
 }
 

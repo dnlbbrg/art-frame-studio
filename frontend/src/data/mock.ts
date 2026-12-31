@@ -20,7 +20,7 @@ import {
 } from "../api/contract";
 import { mockConditions } from "./mock-conditions";
 import { mockInsights } from "./mock-insights";
-import { checkedAlbums, namedInRules, previewRules, storedRotation, wireRotation, withoutRuleAlbums } from "./mock-rules-serve";
+import { checkedAlbums, namedInRules, previewRules, storedRotation, wireRotation, withoutRuleAlbums, withSaved } from "./mock-rules-serve";
 import { planNextChanges, previewUsage } from "./mock-usage";
 import { refigureSleep, sleepEntityIds } from "./mock-sleep";
 import { newPlace, reorderPlaces, withoutPlaceTargets } from "./mock-walls";
@@ -433,7 +433,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
     "artframe_studio/rotation/upsert": ({ rotation, restore = false }) => {
       const stored = rotations.find((r) => r.id === rotation.id);
       const saved = wire(checkedAlbums(storedRotation(rotation, rotation.id ?? `rot-${nextId++}`, stored), albums, restore));
-      rotations = rotations.some((r) => r.id === saved.id) ? rotations.map((r) => (r.id === saved.id ? saved : r)) : [...rotations, saved];
+      rotations = withSaved(rotations, saved);
       refigure();
       return saved;
     },

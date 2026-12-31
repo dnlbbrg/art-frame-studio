@@ -1,4 +1,4 @@
-/** The albums a slideshow names and what is left of it once some of them are deleted: no view code, the store uses it too. */
+/** The albums a slideshow names, what is left of it once some of them are deleted and what a saved one replaces: no view code, the store uses it too. */
 import type { Album, Rotation, RotationDraft } from "../api/contract";
 
 type Draft = Omit<Rotation, "id"> & { id?: string };
@@ -29,4 +29,10 @@ export function chosenAlbums(r: Pick<RotationDraft, "source" | "album_id" | "alb
 export function withoutDeleted(draft: Draft, albums: readonly Album[]): Draft {
   const ids = chosenAlbums(draft, albums).map((a) => a.id);
   return { ...draft, album_ids: ids, album_id: ids[0] ?? "", ...savableTimes(draft, new Set(albums.map((a) => a.id))) };
+}
+
+/** The rotations with a saved one: a frame's own setting replaces every other rotation of that frame, as in the backend. */
+export function withSaved(rotations: readonly Rotation[], saved: Rotation): Rotation[] {
+  const left = rotations.filter((r) => r.id === saved.id || !(saved.replaces_place && r.target_type === "frame" && r.target_id === saved.target_id));
+  return left.some((r) => r.id === saved.id) ? left.map((r) => (r.id === saved.id ? saved : r)) : [...left, saved];
 }

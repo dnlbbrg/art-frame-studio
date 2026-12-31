@@ -87,6 +87,25 @@ describe("app shell route guard (browser back and Home Assistant routing)", () =
     expect(s.p.path).toBe(STUDIO);
   });
 
+  it("asks for the same page with another query too, with the query in the address", async () => {
+    history.replaceState(null, "", "/artframe-studio/schedules/new");
+    const s = shell(() => Promise.resolve(true));
+    s.p.path = "/schedules/new?copy=rot-1";
+    (s.p as unknown as { shownRoute: unknown }).shownRoute = parseRoute("/schedules/new?copy=rot-1");
+    s.handOver("/schedules/new");
+    expect(s.asked).toEqual(["/artframe-studio/schedules/new"]);
+    expect(location.pathname + location.search).toBe("/artframe-studio/schedules/new?copy=rot-1");
+    // Home Assistant hands the address that came back over again: no second question
+    s.handOver("/schedules/new");
+    expect(s.asked).toHaveLength(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(s.navigated).toEqual(["/artframe-studio/schedules/new"]);
+    history.replaceState(null, "", "/artframe-studio/schedules/new?copy=rot-2");
+    s.handOver("/schedules/new");
+    expect(s.asked.at(-1)).toBe("/artframe-studio/schedules/new?copy=rot-2");
+  });
+
   it("outside the panel URL (standalone) holds the route without touching the history", async () => {
     history.replaceState(null, "", "/");
     const push = vi.spyOn(history, "pushState");

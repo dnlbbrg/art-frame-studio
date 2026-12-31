@@ -1,5 +1,6 @@
 import type { Place, Rotation, RotationDraft, RotationPreview, Usage } from "../../api/contract";
 import { homeDay, homeInstant, untilMidnight } from "../../i18n";
+import { replacedBy } from "./own-slideshow";
 import { budgetLevel, callsPerChange, callsPerDay, DAY_MIN, isRunning, type BudgetLevel, minutesOf, MIN_INTERVAL, plannedChanges, targetFrameIds, WEEK, weekdayOf } from "./logic";
 
 /** Requests planned at a minute of today on top of the observed pace (negative when a change saves requests). */
@@ -102,6 +103,9 @@ export interface EditorBudget {
 
 const framesOf = (input: EditorBudgetInput, r: Pick<Rotation, "target_type" | "target_id">): number => Math.max(1, targetFrameIds(r, input.places, input.rotations).length);
 
+/** The running slideshows the saved draft takes the place of: its own saved version and the ones it replaces on its frame. */
+const runningBefore = ({ draft, rotations, editing }: EditorBudgetInput): Rotation[] => [...(editing ? [editing] : []), ...replacedBy(draft, rotations, editing)].filter(isRunning);
+
 /**
  * What the backend's `upsert` leaves for the draft when it would refuse it: every slideshow at its busiest day passes the
  * share minus the reserve, and the draft asks for more than what is saved. Null when it would take the draft, or has not answered.
@@ -110,10 +114,12 @@ function refusedFree(input: EditorBudgetInput): number | null {
   const { draft, editing, preview } = input;
   const row = preview?.per_interval?.find((c) => c.minutes === draft.interval_minutes);
   if (!row || preview?.limit === undefined || !isRunning(draft) || row.projected <= preview.limit) return null;
-  if (editing && isRunning(editing)) {
+  const before = runningBefore(input);
+  if (before.length > 0) {
     const plan = (r: RotationDraft): string => JSON.stringify([r.target_type, r.target_id, r.source, r.outside, r.rules]);
-    const saved = Math.max(...WEEK.map((d) => plannedChanges(editing, d).length)) * framesOf(input, editing) * callsPerChange(editing);
-    if (plan(draft) === plan(editing) ? draft.interval_minutes >= editing.interval_minutes : row.requests_per_day <= saved) return null;
+    const saved = before.reduce((sum, r) => sum + Math.max(...WEEK.map((d) => plannedChanges(r, d).length)) * framesOf(input, r) * callsPerChange(r), 0);
+    const only = before.length === 1 && before[0] === editing ? editing : null;
+    if (only && plan(draft) === plan(only) ? draft.interval_minutes >= only.interval_minutes : row.requests_per_day <= saved) return null;
   }
   return Math.max(0, preview.limit - (row.projected - row.requests_per_day));
 }
@@ -127,6 +133,8 @@ function refusedFree(input: EditorBudgetInput): number | null {
  */
 export function editorBudget(input: EditorBudgetInput, now: Date): EditorBudget {
   const { usage, draft, editing } = input;
+  const replaced = replacedBy(draft, input.rotations, editing);
+  const before = runningBefore(input);
   const used = usage.used_today;
   const share = usage.share;
   const frames = (r: Pick<Rotation, "target_type" | "target_id">): number => framesOf(input, r);
@@ -140,7 +148,7 @@ export function editorBudget(input: EditorBudgetInput, now: Date): EditorBudget 
     plannedChanges(r, today)
       .filter((c) => c.at > from)
       .map((c) => ({ at: c.at, calls: sign * frames(r) * callsPerChange(r) }));
-  const extra = [...(isRunning(draft) ? restOfToday(draft as Rotation, 1) : []), ...(editing && isRunning(editing) ? restOfToday(editing, -1) : [])];
+  const extra = [...(isRunning(draft) ? restOfToday(draft as Rotation, 1) : []), ...before.flatMap((r) => restOfToday(r, -1))];
   const delta = extra.reduce((sum, e) => sum + e.calls, 0);
   const pace = projection(used, share, usage.projected === null ? null : Math.max(used, usage.projected) + delta, now, extra);
   if (pace) {
@@ -160,7 +168,7 @@ export function editorBudget(input: EditorBudgetInput, now: Date): EditorBudget 
       blocked: refused !== null || (level === "over" && delta > 0),
     };
   }
-  const others = input.rotations.filter((r) => isRunning(r) && r.id !== editing?.id).reduce((sum, r) => sum + callsPerDay(r, frames(r)), 0);
+  const others = input.rotations.filter((r) => isRunning(r) && r.id !== editing?.id && !replaced.includes(r)).reduce((sum, r) => sum + callsPerDay(r, frames(r)), 0);
   const own = isRunning(draft) ? mine : 0;
   const raw = Math.max(used + others + own, used + ((isRunning(draft) ? row?.projected : undefined) ?? input.preview?.projected ?? 0));
   const level = refused === null ? budgetLevel(raw, share) : "over";

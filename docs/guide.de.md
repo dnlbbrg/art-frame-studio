@@ -127,6 +127,8 @@ Eine Diashow wechselt die Bilder von selbst. Unter **Diashows** legst du mit **N
 - **Wie oft?** Alle 15 Minuten, stündlich, einmal am Tag oder seltener, höchstens alle 7 Tage.
 - **Wann?** Immer oder nach Zeitplan, zum Beispiel jedes zweite Wochenende von Freitag 16:00 bis Sonntag 18:00.
 
+Mehrere Rahmen teilen sich eine Diashow, wenn du statt eines Rahmens ihre Wand wählst. Bei **Zufällig** zeigt dann jeder ein anderes Bild, solange es genug Bilder in ihrer Ausrichtung gibt, bei **Passend** solange genug davon gerade passen. Ein Rahmen mit eigener Diashow macht dabei nicht mit.
+
 Die Bilder kommen zufällig, der Reihe nach oder **Passend**: Dann zählen Jahreszeit, Tageszeit und Anlass, also Schnee im Winter und der Weihnachtsbaum im Dezember. Unter **Eure Tage** trägst du Daten wie den Hochzeitstag ein, jeweils mit einem Album.
 
 Auf Wunsch schaut eine KI deine Bilder dafür an. Das ist aus, bis du zustimmst. Das Panel nennt dir vorher, welche KI die Bilder bekommt.

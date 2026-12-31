@@ -366,14 +366,14 @@ export class ArtframeStudioPanel extends LitElement {
    * and the view's question decides; on yes the navigation the user wanted goes on. True when held.
    */
   private holdRoute(next: string): boolean {
-    if (!this.shownRoute || parseRoute(next).path === this.shownRoute.path) return false;
-    const href = `${this.basePath}${next}`;
-    const guard = this.leaveGuard(href);
-    if (!guard) return false;
     const loc = globalThis.location;
-    let wanted = href;
-    if (loc?.pathname.startsWith(this.basePath)) {
-      wanted = loc.pathname + loc.search + loc.hash;
+    const live = !!loc?.pathname.startsWith(this.basePath);
+    const to = live && !next.includes("?") ? next + loc.search : next;
+    if (!this.shownRoute || (live ? sameRoute(parseRoute(to), this.shownRoute) : parseRoute(to).path === this.shownRoute.path)) return false;
+    const guard = this.leaveGuard(this.basePath + to);
+    if (!guard) return false;
+    const wanted = live ? loc.pathname + loc.search + loc.hash : this.basePath + to;
+    if (live) {
       const q = new URLSearchParams(this.shownRoute.query).toString();
       writeEntry(`${this.basePath}${this.shownRoute.path}${q ? `?${q}` : ""}`, false, this.seq.next());
     }

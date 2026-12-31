@@ -19,7 +19,8 @@ export function renderOrder(d: Omit<Rotation, "id">, pick: (order: Rotation["ord
 
 /** What fits now, for the frames the slideshow reaches: the first one that hangs like most of them stands for all, so the backend prefers pictures of the shape shown here. */
 export function renderFittingFor(d: RotationDraft, ids: string[], frames: FrameEntry[]): TemplateResult | typeof nothing {
-  if (d.order !== "fitting" || d.source === "frame" || d.mode === "static") return nothing;
+  // a copy still without its frame: the backend has nothing to preview it for
+  if (d.order !== "fitting" || d.source === "frame" || d.mode === "static" || !d.target_id) return nothing;
   const known = ids.flatMap((id) => frames.find((f) => f.info.device_id === id)?.info ?? []);
   const wide = known.filter((info) => frameShape(info).orientation === "landscape");
   const landscape = wide.length * 2 > known.length;
