@@ -14,13 +14,19 @@ Shows the picture for a set time, then restores the previous one.
 
 An offline or sleeping frame does not hold a job back: the cloud takes the picture and the frame shows it when it next checks in or wakes.
 
+## Bluetooth for first generation frames
+
+A first generation AI Art Frame fetches a picture over Wi-Fi, but it has to be woken for that, and the cloud wakes it only while it calls it online. When Home Assistant has Bluetooth (an adapter or a proxy that can connect) and hears the frame, Art Frame Studio wakes it over Bluetooth instead, tells it which picture to fetch and shows it. On the frame this was tested with (13.3 inch, firmware 1.5) it took under a minute. It needs the app account, because SwitchBot keeps the frame's Bluetooth key there, and no other SwitchBot integration. Close the SwitchBot app meanwhile, it can hold the frame's Bluetooth connection.
+
+There is nothing to set up. Without Bluetooth, or when it fails, the picture goes the way described below.
+
 ## The phases of a job
 
 Queued, preparing, backing up, making room, uploading, confirming, then shown, replaced, not confirmed, failed, cancelled or expired.
 
 ## How confirmation works
 
-After the upload the frame is asked what it shows. A picture counts as shown when its image hash differs by at most 6. A first generation frame is also woken, up to four times in about 80 minutes, and must hold the picture in its own memory; that takes the app account. When the cloud does not select the picture within about three minutes, it only waits in the album: Art Frame Studio then takes it out and sends it once more.
+After the upload the frame is asked what it shows. A picture counts as shown when its image hash differs by at most 6. A first generation frame is also woken, up to four times in about 80 minutes, and must hold the picture in its own memory; that takes the app account. Over Bluetooth the frame itself says what it holds and shows. When the cloud does not select the picture within about three minutes, it only waits in the album: Art Frame Studio then takes it out and sends it once more.
 
 ## Showing, replaced, not confirmed
 

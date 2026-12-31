@@ -32,7 +32,7 @@ The sign-in worked but the cloud reports no AI Art Frame. Check in the SwitchBot
 
 ## Step 4: What the app account unlocks
 
-The cloud API has no album access. With your SwitchBot app account (email and password) Art Frame Studio can show the album on each frame with thumbnails, save a copy of a picture before it makes room on a full frame, and copy the pictures that are already on your frames into the library. It is also the only way to wake a first generation AI Art Frame, which fetches a new picture only when it is woken. The password is used only to sign in and is not stored.
+The cloud API has no album access. With your SwitchBot app account (email and password) Art Frame Studio can show the album on each frame with thumbnails, save a copy of a picture before it makes room on a full frame, and copy the pictures that are already on your frames into the library. It is also the only way to wake a first generation AI Art Frame, which fetches a new picture only when it is woken: through the cloud, or [over Bluetooth](sending.md#bluetooth-for-first-generation-frames) where Home Assistant hears the frame. The password is used only to sign in and is not stored.
 
 ## Without an app account
 

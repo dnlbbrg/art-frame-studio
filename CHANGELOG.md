@@ -4,6 +4,15 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+### Added
+
+- Bluetooth: a first generation frame within reach of Home Assistant's Bluetooth fetches and shows a new picture at once, also while the SwitchBot cloud calls it offline ([#11](https://github.com/dnlbbrg/art-frame-studio/issues/11)). Needs the app account, no other SwitchBot integration.
+- Bluetooth: the battery level comes from the frame itself where Home Assistant hears it, at every status check.
+
+### Changed
+
+- Frames: a first generation frame that Bluetooth reaches counts as online. Without Bluetooth nothing changes.
+
 ## [0.5.3] · 2026-12-29
 
 ### Changed

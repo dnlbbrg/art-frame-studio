@@ -86,6 +86,10 @@ Das App-Konto ist freiwillig. Das Passwort dient nur der Anmeldung und wird nich
 
 Konten mit Bestätigungscode (Zwei-Faktor-Anmeldung) lassen sich nicht verbinden.
 
+### Bluetooth
+
+Ein Rahmen der 1. Generation holt ein neues Bild erst, wenn er geweckt wird. Hört Home Assistant ihn über Bluetooth (Adapter oder Proxy mit Verbindungen), weckt Art Frame Studio ihn darüber und zeigt das Bild meist in weniger als einer Minute, auch wenn die Cloud ihn offline nennt. Das braucht das App-Konto, aber keine andere SwitchBot-Integration und keine Einrichtung. Auch der Akkustand kommt dann vom Rahmen selbst. Schließe dabei die SwitchBot-App, sie kann die Bluetooth-Verbindung belegen.
+
 ## Das erste Bild
 
 1. Öffne **Art Frames** in der Seitenleiste. Beim ersten Besuch führt dich das Panel durch Rahmen, Wände, erstes Bild und Automatik.
@@ -189,7 +193,7 @@ Alle [Felder](guide/automations.md#actions-reference) und [Ereignisse](guide/aut
 | Token oder Secret wird abgelehnt | Beide neu aus der App kopieren. Wer sich in der App abmeldet, bekommt ein neues Token. |
 | Bild gesendet, aber nicht zu sehen | Unter **Aktivität** steht der Grund. Prüf, ob der Rahmen online ist und Platz hat. |
 | Rahmen ist voll | App-Konto verbinden oder in der SwitchBot-App ein Bild löschen. |
-| Rahmen ist offline | Akku und WLAN prüfen, dann **Erneut prüfen**. Das Bild erscheint, sobald er sich wieder meldet. |
+| Rahmen ist offline | Akku und WLAN prüfen, dann **Erneut prüfen**. Das Bild erscheint, sobald er sich wieder meldet. Bei einem Rahmen der 1. Generation hilft [Bluetooth](#bluetooth). |
 | Diashow wechselt nicht | Ruhezeiten, Zeitplan und Bedingungen unter **Nur wenn** ansehen. |
 | Bild steht auf dem Kopf | Am Rahmen: in der SwitchBot-App den Montagewinkel einstellen und neu senden. Nur in der Vorschau: auf der Seite des Rahmens **Umdrehen** wählen. |
 | Abrufe für heute verbraucht | Ab Mitternacht geht es weiter. Seltener wechseln oder den Anteil erhöhen. |

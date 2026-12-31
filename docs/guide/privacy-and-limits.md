@@ -18,7 +18,7 @@ What is stored on your Home Assistant host:
 What goes to SwitchBot:
 
 - **The public OpenAPI** (`api.switch-bot.com`), signed with your token and secret: the list of your devices, status reads, commands (next, previous, delete) and the pictures you send. A picture leaves your server as a JPEG of 1200 by 1600 or 1600 by 1200 pixels, at most 650 KB, rendered for that frame.
-- **The app account API** (`api.switchbot.net`), only if you connect the app account: reads the frames' albums and device data, and downloads pictures to save them. It is read only.
+- **The app account API** (`api.switchbot.net`), only if you connect the app account: reads the frames' albums and device data, and downloads pictures to save them. It is read only. For a first generation frame in Bluetooth reach it also reads the key of the frame's Bluetooth commands, which stays in memory and is never stored or logged.
 - Nothing else. The panel's own code loads no fonts or scripts from the internet. A web address you give to `show_image` or `import_media` is fetched by Home Assistant itself.
 
 If you agreed to it under "Understand the pictures", a reduced copy of every picture in a fitting slideshow goes to the AI Task entity you chose. Whether it leaves your home depends on that AI: a cloud service receives the pictures, a local model does not pass them on. See [Pictures that fit the day](slideshows.md#pictures-that-fit-the-day).

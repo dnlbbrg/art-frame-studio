@@ -53,7 +53,7 @@ If you added it from its GitHub link before, there is nothing to change. Install
 
 1. **Get token and secret.** In the SwitchBot app open Profile, Settings, About and tap App version 5 to 15 times. Copy both from the Developer options that appear.
 2. **Connect.** Paste them into the setup form. Your frames are found on their own.
-3. **Add the app account if you want.** It shows the pictures stored on each frame and makes room on a full one. A first generation frame needs it to be woken for a new picture.
+3. **Add the app account if you want.** It shows the pictures stored on each frame and makes room on a full one. A first generation frame needs it to be woken for a new picture, through the cloud or [over Bluetooth](docs/guide/sending.md#bluetooth-for-first-generation-frames).
 4. **Send a picture.** Open **Art Frames** in the sidebar. The first visit leads you from your frames to the first picture.
 
 ## Guide
