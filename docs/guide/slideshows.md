@@ -8,7 +8,19 @@ A slideshow changes the picture on its frames from an album, the whole library o
 
 ## Create a slideshow
 
-Pick frames, album and order, then answer two questions: how often the picture changes and when the slideshow runs.
+Pick a frame or a wall, then album and order, then answer two questions: how often the picture changes and when the slideshow runs.
+
+### One slideshow for several frames
+
+Choose the wall the frames hang on under "Frame or wall". All its frames then share one slideshow with one schedule.
+
+With the order "Shuffled" or "Fitting" every frame gets a different picture, as long as there are more pictures to choose from than frames on the wall. Pictures in the frame's orientation come first, so three upright frames need at least four upright pictures for that. With "Fitting" only the pictures that fit now count, on one of your days only those of its album. "In order" goes through the album and can show a picture twice when one frame changes less often than the others.
+
+A frame with a slideshow of its own does not follow its wall. Delete the frame's own slideshow and it takes part again.
+
+### Copy a slideshow
+
+"Duplicate" in the menu of a slideshow makes a copy. A frame has one slideshow of its own, so the copy of such a slideshow opens in the editor and you choose another frame or a wall for it. If the frame you choose already has its own slideshow, the editor names it: saving replaces it.
 
 ## How often the picture changes
 

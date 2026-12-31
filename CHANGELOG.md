@@ -6,12 +6,20 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ### Added
 
-- Bluetooth: a first generation frame within reach of Home Assistant's Bluetooth fetches and shows a new picture at once, also while the SwitchBot cloud calls it offline ([#11](https://github.com/dnlbbrg/art-frame-studio/issues/11)). Needs the app account, no other SwitchBot integration.
-- Bluetooth: the battery level comes from the frame itself where Home Assistant hears it, at every status check.
+- Bluetooth: a first generation frame near Home Assistant fetches and shows a picture at once, also while the cloud calls it offline. Needs the app account. [#11](https://github.com/dnlbbrg/art-frame-studio/issues/11)
+- Bluetooth: the battery level of a first generation frame comes from the frame itself where Home Assistant hears it.
+
+### Fixed
+
+- Slideshows: "Duplicate" on a frame's own slideshow opens the copy to pick another frame. Before, it replaced the original. [#16](https://github.com/dnlbbrg/art-frame-studio/issues/16)
+- Slideshows: the editor says which slideshow of the frame saving replaces.
+- Slideshows: the browser's back button asks before it discards a new slideshow you started from a copy.
+- Slideshows: the request estimate no longer counts the slideshow that saving replaces.
+- Walls: a shuffled slideshow puts one picture on two frames only when no other suitable one is left. [#17](https://github.com/dnlbbrg/art-frame-studio/issues/17)
 
 ### Changed
 
-- Frames: a first generation frame that Bluetooth reaches counts as online. Without Bluetooth nothing changes.
+- Documentation: the guide explains how several frames share one slideshow.
 
 ## [0.5.3] · 2026-12-29
 

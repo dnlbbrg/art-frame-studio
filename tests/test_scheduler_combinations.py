@@ -60,6 +60,7 @@ from tests.scheduler_combinations_support import (
     oracle_next_window_start,
     oracle_projected,
     oracle_quiet,
+    oracle_sequential,
     oracle_window_album,
     rotation,
     submission_gaps,
@@ -905,7 +906,7 @@ M_TARGETS = {"r1": ("frame", "F1"), "r2": ("place", "P"), "r3": ("frame", "F4")}
 M_WINDOWS: dict[str, list[dict[str, Any]]] = {
     "none": [],
     "weekday_day": [window([0, 1, 2, 3, 4], "08:00", "20:00")],
-    "evening_wrap_b": [window(ALL_DAYS, "21:00", "02:00", "B")],
+    "evening_wrap_b": [window(ALL_DAYS, "21:00", "01:00", "B")],
     "overlap": [window([0, 2, 4], "10:00", "11:00", "B"), window(ALL_DAYS, "09:00", "13:00")],
 }
 M_START = "2026-12-14 07:00:00+00:00"  # Monday 08:00 in Berlin
@@ -1073,7 +1074,6 @@ class SchedulerMachine(RuleBasedStateMachine):
         self.rot.pop(rid, None)
         self.last = {k: v for k, v in self.last.items() if k[0] != rid}
         self.played = {k: v for k, v in self.played.items() if k[0] != rid}
-        self.shown = {k: v for k, v in self.shown.items() if k[0] != rid}
 
     @rule(minutes=st.integers(1, 180))
     def advance(self, minutes: int) -> None:
@@ -1205,32 +1205,32 @@ class SchedulerMachine(RuleBasedStateMachine):
         history = self.played.get((r.id, album), [])
         played = [i for i in history if i in live]
         if r.order == "sequential":
-            # Continue after the last image's position in the full album order, even when
-            # that image is trashed now; without history start at the first.
-            order = self.library.album_images[album]
-            want = live[0]
-            if history and history[-1] in order:
-                start = order.index(history[-1])
-                rotated = order[start + 1 :] + order[: start + 1]
-                # The picture already on the frame is skipped, unless it is the only one.
-                on_frame = "manual" if self.manual[device] else self.shown.get((r.id, device))
-                want = next(i for i in rotated if i in live and (len(live) < 2 or i != on_frame))
+            on_frame = "manual" if self.manual[device] else self.shown.get((r.id, device))
+            want = oracle_sequential(self.library.album_images[album], live, history, on_frame)
             assert chosen == want, (chosen, want, history, live)
             self.played[(r.id, album)] = [chosen]
             self.shown[(r.id, device)] = chosen
             return
         shown = self.shown.get((r.id, device))
         remaining = [i for i in live if i not in played]
-        if len(live) > 1:
-            assert chosen != shown, ("direct repeat", chosen, shown)
+        # I3: a picture on another frame of the wall waits while others are free.
+        others = {d: self.shown.get((r.id, d)) for d in self._targets(r) if d != device}
+        hanging = {*others.values()}
+        free = [i for i in live if i not in hanging and i != shown]
+        if free:
+            assert chosen in free, ("twice on the wall", chosen, free, hanging)
+            remaining = [] if set(remaining) <= hanging else remaining
+        else:  # a picture that a hand send covered is free, too
+            on = {i for d, i in {**others, device: shown}.items() if not self.manual[d]}
+            assert chosen not in on or set(live) <= on, ("on a frame", chosen, on)
         if remaining:
             if chosen in remaining:
                 self.played[(r.id, album)] = [*played, chosen]
             else:
-                # Only this frame's own picture was left: another one, the round stays as is.
-                assert remaining == [shown], (chosen, remaining, shown)
+                # Only pictures on the wall were left: another one, the round stays as is.
+                assert set(remaining) <= {shown, *hanging}, (chosen, remaining, shown)
         else:
-            if len(live) > 1 and [i for i in live if i not in (shown, played[-1])]:
+            if [i for i in free if i not in (shown, played[-1])]:
                 assert chosen != played[-1], (chosen, played)
             self.played[(r.id, album)] = [chosen]
         self.shown[(r.id, device)] = chosen

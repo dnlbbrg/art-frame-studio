@@ -30,6 +30,7 @@ import { EditorLeave } from "./editor-leave";
 import { endsNow, statusLine } from "./editor-status";
 import { EditorPreview } from "./editor-preview";
 import { editorStyles } from "./editor-styles";
+import { stored, toSave } from "./own-slideshow";
 import "./often-section";
 import "./when-section";
 import { ruleProblems } from "./rule-draft";
@@ -60,12 +61,14 @@ export class AfScheduleEditor extends AfElement {
   @property({ attribute: false }) deps!: EditorDeps;
   /** Target a new schedule starts with; null picks the first place or frame. */
   @property({ attribute: false }) target: { type: Rotation["target_type"]; id: string } | null = null;
+  /** The slideshow a new one begins as a copy of, null for an empty one. */
+  @property({ attribute: false }) copy: { of: string; draft: Omit<Rotation, "id"> } | null = null;
 
   private readonly size = new SizeController(this);
   private readonly pv = new EditorPreview(
     this,
     () => this.deps,
-    () => this.identified(),
+    () => toSave(this.savable(), this.rotation),
   );
   private readonly day = new OwnDaysGuard(this);
   private readonly leave = new EditorLeave(this, () => this.effective(), this.day);
@@ -82,18 +85,19 @@ export class AfScheduleEditor extends AfElement {
   @state() private error = "";
   @state() private cands: ConditionCandidates | null = null;
   @state() private candState: "loading" | "ready" | "failed" = "loading";
-  /** The rotation the draft was begun for (null: a new one), undefined while closed. A live update of it keeps what was changed. */
-  private draftFor: string | null | undefined;
+  /** The rotation the draft was begun for ("": a new one, "copy:" and an id: a copy), undefined while closed. A live update of it keeps what was changed. */
+  private draftFor: string | undefined;
   /** Counts the drafts begun: a save of an earlier draft that resolves late must not touch the current one. */
   private drafts = 0;
 
   protected override willUpdate(changed: PropertyValues<this>): void {
+    const src = this.rotation;
+    const from = src ? src.id : this.copy ? `copy:${this.copy.of}` : "";
     if (!this.open) this.draftFor = undefined;
-    else if (changed.has("open") || this.draftFor !== (this.rotation?.id ?? null)) {
-      const src = this.rotation;
-      this.draftFor = src?.id ?? null;
+    else if (changed.has("open") || this.draftFor !== from) {
+      this.draftFor = from;
       this.drafts += 1;
-      this.draft = src ? stored(src) : blankRotation(this.albums[0]?.id ?? "", this.target ?? firstTarget(this.places, this.frames));
+      this.draft = src ? stored(src) : (this.copy?.draft ?? blankRotation(this.albums[0]?.id ?? "", this.target ?? firstTarget(this.places, this.frames)));
       this.base = this.draft;
       this.off = false;
       this.rulesOff = false;
@@ -105,7 +109,7 @@ export class AfScheduleEditor extends AfElement {
       this.pv.queue(true);
       this.leave.mark();
       void this.loadCandidates();
-    } else if (changed.has("rotation") && this.rotation) this.follow(stored(this.rotation));
+    } else if (changed.has("rotation") && src) this.follow(stored(src));
   }
 
   /** The stored record changed elsewhere: what the person did not touch follows it. */
@@ -141,11 +145,6 @@ export class AfScheduleEditor extends AfElement {
   /** What is judged and sent: albums deleted meanwhile are left out. */
   private savable(): Omit<Rotation, "id"> {
     return withoutDeleted(this.effective(), this.albums);
-  }
-
-  /** The same with the id of the slideshow it edits: the backend finds the pictures that had their turn by it. */
-  private identified(): Omit<Rotation, "id"> & { id?: string } {
-    return { ...this.savable(), ...(this.rotation ? { id: this.rotation.id } : {}) };
   }
 
   private patch(change: Partial<Omit<Rotation, "id">>, immediate = false): void {
@@ -215,10 +214,7 @@ export class AfScheduleEditor extends AfElement {
       return false;
     }
     try {
-      const { name, ...rest } = this.savable();
-      // a new setting of one frame decides alone; an existing one keeps what it had
-      const replaces = rest.target_type === "frame" ? (this.rotation ? rest.replaces_place : true) : false;
-      const saved = await this.deps.save({ ...rest, replaces_place: replaces, ...(name?.trim() ? { name: name.trim() } : {}), ...(this.rotation ? { id: this.rotation.id } : {}) });
+      const saved = await this.deps.save(toSave(this.savable(), this.rotation));
       if (draft === this.drafts) {
         this.leave.mark();
         emit<{ id: string; created: boolean }>(this, "af-saved", { id: saved.id, created: !this.rotation || this.gone });
@@ -305,7 +301,7 @@ export class AfScheduleEditor extends AfElement {
         })}
         ${renderOrder(d, (order) => this.patch({ order }))}
       </fieldset>
-      ${renderFittingFor(this.identified(), frames, this.frames)}
+      ${renderFittingFor(toSave(this.savable(), this.rotation), frames, this.frames)}
       <af-schedule-often
         .minutes=${d.interval_minutes}
         .frames=${this.frameCount()}
@@ -402,7 +398,7 @@ export class AfScheduleEditor extends AfElement {
             .value=${d.name ?? ""}
             @af-input=${(e: CustomEvent<string>) => (this.draft = { ...this.draft, name: e.detail })}
           ></af-field>
-          ${renderTargets({ draft: d, places: this.places, frames: this.frames, home: this.home, rotations: this.rotations, albums: this.albums, editingId: this.rotation?.id ?? null, pick: (type, id) => this.patch(targetPick(d, type, id, this.frames, this.albums)) })}
+          ${renderTargets({ draft: d, places: this.places, frames: this.frames, home: this.home, rotations: this.rotations, albums: this.albums, editing: this.rotation, pick: (type, id) => this.patch(targetPick(d, type, id, this.frames, this.albums)) })}
           ${still ? nothing : this.renderPlan(frames, eff.rules.length > 0, note?.text ?? "")}
         </div>
         <div slot="footer" class="footer">
@@ -419,8 +415,6 @@ export class AfScheduleEditor extends AfElement {
       ${this.leave.render()}`;
   }
 }
-
-const stored = (r: Rotation): Omit<Rotation, "id"> => structuredClone({ ...r, id: undefined } as Omit<Rotation, "id">);
 
 declare global {
   interface HTMLElementTagNameMap {

@@ -19,6 +19,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(autouse=True)
+def no_waiver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A commit that sets the waiver runs these tests in its hook: they judge without it."""
+    monkeypatch.delenv("README_PAIR_ONE_LANGUAGE", raising=False)
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """A committed copy of both pages and their pictures."""

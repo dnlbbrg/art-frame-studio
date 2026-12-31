@@ -46,6 +46,8 @@ export default defineConfig({
   // Production drops console and debugger; the one greeting goes through globalThis.console.
   esbuild: process.env.VITEST ? {} : { drop: ["console", "debugger"], legalComments: "none" },
   test: {
+    // a guard against a hanging test, not a measure of speed: beside other work on the machine a page takes 5 s to mount
+    testTimeout: 20_000,
     include: ["test/**/*.test.ts"],
     environment: "node",
     setupFiles: ["test/setup-teardown.ts"],

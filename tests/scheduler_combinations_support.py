@@ -332,3 +332,18 @@ def oracle_next_window_start(windows: list[dict[str, Any]], local: datetime) -> 
 def submission_gaps(queue: MatrixQueue) -> list[timedelta]:
     """The time between two consecutive submissions of the queue."""
     return [b - a for a, b in pairwise(s["at"] for s in queue.submitted)]
+
+
+def oracle_sequential(
+    order: list[str], live: list[str], history: list[str], on_frame: str | None
+) -> str:
+    """Return the picture after the last one in the full album order, even when that is trashed.
+
+    Without history it is the first. The picture already on the frame is skipped, unless it is
+    the only one.
+    """
+    if not history or history[-1] not in order:
+        return live[0]
+    start = order.index(history[-1])
+    rotated = order[start + 1 :] + order[: start + 1]
+    return next(i for i in rotated if i in live and (len(live) < 2 or i != on_frame))

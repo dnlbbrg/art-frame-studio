@@ -2,7 +2,7 @@ import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { customElement } from "../../define";
 import { ActivityController } from "../../data/activity";
-import type { Album, ImageEntry, Rotation, RotationDraft } from "../../api/contract";
+import type { Album, ImageEntry, Rotation } from "../../api/contract";
 import "../../components/af-button";
 import "../../components/af-empty";
 import "../../components/af-fields";
@@ -30,7 +30,8 @@ import { joinNames, whenPhrase } from "./describe";
 import { editorServices, type EditorDeps } from "./editor-deps";
 import "./editor";
 import type { AfScheduleEditor } from "./editor";
-import { chosenAlbums, withoutDeleted } from "../../data/rotation-albums";
+import { chosenAlbums } from "../../data/rotation-albums";
+import { CopyKeeper, copyOf, isOwn, sameEditor } from "./own-slideshow";
 import { dayDistance, targetFrameIds } from "./logic";
 import { sleepMode } from "./sleep-logic";
 import { nextChanges, nextLine, nextWho } from "./sleep-next";
@@ -79,6 +80,7 @@ export class AfViewSchedules extends AfElement {
   private known: Set<string> | null = null;
   private fresh = new Set<string>();
   private lastRotation: Rotation | null = null;
+  private readonly copies = new CopyKeeper();
   private requested = new Set<string>();
   private toolbarSig = "";
   /** Saved Bildstudio recipes of the preview's pictures, so each tile shows the crop the frame would get. */
@@ -239,14 +241,11 @@ export class AfViewSchedules extends AfElement {
     this.store.value.toast(`${t(key)} ${errorReason(err)}`, { tone: "red" });
   }
 
-  /** A stored slideshow as a new one, without the albums deleted since: the backend refuses an unknown album. */
-  private copyOf({ id: _id, ...copy }: Rotation): RotationDraft {
-    return withoutDeleted(copy, this.store.value.state.albums);
-  }
-
+  /** A copy of a frame's own slideshow opens in the editor: stored for the same frame it would replace the original. */
   private async duplicate(r: Rotation): Promise<void> {
+    if (isOwn(r)) return this.go(`/schedules/new?copy=${encodeURIComponent(r.id)}`);
     try {
-      await this.store.value.actions.upsertRotation(this.copyOf(r));
+      await this.store.value.actions.upsertRotation(copyOf(r, this.store.value.state.albums));
       this.store.value.toast(t("sched.toast.duplicated"));
     } catch (err) {
       this.refused("sched.toast.saveFailed", err);
@@ -578,6 +577,7 @@ export class AfViewSchedules extends AfElement {
       ?gone=${gone}
       .rotation=${open && id === "new" ? null : rotation}
       .target=${frame && s.frame(frame) ? { type: "frame", id: frame } : null}
+      .copy=${this.copies.at(id === "new" ? this.route?.query.copy : undefined, s.state.rotations, s.state.albums)}
       .frames=${s.state.frames}
       .places=${s.state.places}
       .home=${s.state.home}
@@ -596,7 +596,7 @@ export class AfViewSchedules extends AfElement {
    */
   leaveGuard(href: string): Promise<boolean> | null {
     const editor = this.renderRoot.querySelector<AfScheduleEditor>("af-schedule-editor");
-    if (!editor?.open || !editor.isDirty() || href.split(/[?#]/)[0] === `${this.basePath}/schedules/${this.editorId}`) return null;
+    if (!editor?.open || !editor.isDirty() || sameEditor(href, `${this.basePath}/schedules/${this.editorId}`, this.route?.query.copy)) return null;
     return editor.requestLeave();
   }
 

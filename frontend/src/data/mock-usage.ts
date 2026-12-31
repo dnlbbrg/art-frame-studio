@@ -7,6 +7,7 @@ import { planSpansOn } from "../views/schedules/sleep-logic";
 import { driversOf, type NextState } from "../views/schedules/sleep-next";
 import { dayOf, isoOf, weekdayOf } from "./mock-rules";
 import { problemOf, wireRotation } from "./mock-rules-serve";
+import { withSaved } from "./rotation-albums";
 import { ApiError } from "./transport";
 import { haToday } from "./store-rules";
 
@@ -46,7 +47,7 @@ export function previewUsage(rotation: RotationDraft, ctx: UsageContext): Rotati
   if (refused) throw new ApiError(refused, "service_validation_error", {}, { key: refused });
   const { usage, rotations, places, sleep, frames } = ctx;
   const draft = wireRotation({ ...normalizeRotation(rotation), id: rotation.id ?? "preview" } as Rotation, ctx.nowMs, ctx.timeZone);
-  const others = rotations.filter((r) => isRunning(r) && r.id !== rotation.id);
+  const others = withSaved(rotations, draft).filter((r) => isRunning(r) && r.id !== draft.id);
   // the idle status polls: one a quarter of an hour for every frame
   const base = frames.length * 96;
   const othersLoad = others.reduce((sum, r) => sum + callsPerDay(r, Math.max(1, targetFrameIds(r, places, rotations).length)), 0);

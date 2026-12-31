@@ -63,10 +63,25 @@ class PlanningMixin:
             "limit": self._share - self._limiter.reserve,
         }
 
+    def _with(self, rotation: Rotation) -> dict[str, Rotation]:
+        """Return the rotations with this one added or changed.
+
+        An own setting decides alone: it replaces every other rotation of its frame.
+        """
+        kept = {
+            r.id: r
+            for r in self._rotations.values()
+            if r.id == rotation.id
+            or not rotation.replaces_place
+            or r.target_type != "frame"
+            or r.target_id != rotation.target_id
+        }
+        return {**kept, rotation.id: rotation}
+
     async def preview(self, rotation: Rotation) -> dict[str, int]:
         """Return the day estimate with ``rotation`` added or replaced, without storing it."""
         await self._refresh_members()
-        return self._projection({**self._rotations, rotation.id: rotation})
+        return self._projection(self._with(rotation))
 
     def changes_per_day(
         self, rotation: Rotation, device_id: str, interval_minutes: int | None = None

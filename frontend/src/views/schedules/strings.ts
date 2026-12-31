@@ -172,6 +172,8 @@ const STRINGS: Record<string, [de: string, en: string]> = {
     "{frames} wechseln auch mit {names}. Die Diashows laufen dann nebeneinander, jede in ihrem Abstand.",
     "{frames} also change with {names}. The slideshows then run side by side, each at its own interval.",
   ],
+  "sched.ed.replaces.one": ["{frame} hat schon die Diashow {names}. Speichern ersetzt sie.", "{frame} already has the slideshow {names}. Saving replaces it."],
+  "sched.ed.replaces.other": ["{frame} hat schon die Diashows {names}. Speichern ersetzt sie.", "{frame} already has the slideshows {names}. Saving replaces them."],
   "sched.ed.sharedName": ["„{name}“", "“{name}”"],
   "sched.ed.noRoom": ["Ohne Raum", "No room"],
   "sched.ed.saveFailed": ["Speichern hat nicht geklappt. Versuch es noch einmal.", "Saving did not work. Try again."],

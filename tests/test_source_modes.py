@@ -248,6 +248,9 @@ async def test_projection_counts_an_overridden_frame_once(
     # The wall reaches F2 only, the own setting F1: still two frames' worth, not three.
     assert both - alone == one_frame - limiter.rotation_load([wall], 1)
     assert both == limiter.base_load(2) + 2 * one_frame
+    # Another own setting for that frame takes the place of the first, in the estimate as well.
+    await scheduler.upsert(own)
+    assert (await scheduler.preview(replace(own, id="again")))["projected"] == both
 
 
 async def test_planned_changes_and_next_run_ignore_static(

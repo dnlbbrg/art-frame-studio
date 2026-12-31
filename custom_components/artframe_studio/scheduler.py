@@ -232,19 +232,9 @@ class RotationScheduler(
         if check_rules:
             validate(rotation)
         await self._refresh_members()
-        candidate = {**self._rotations, rotation.id: rotation}
-        # An own setting decides alone: it replaces every other rotation of that frame in this
-        # very step, so the budget check sees the final state and no second one can exist.
-        replaced = [
-            r.id
-            for r in self._rotations.values()
-            if rotation.replaces_place
-            and r.id != rotation.id
-            and r.target_type == "frame"
-            and r.target_id == rotation.target_id
-        ]
-        for rotation_id in replaced:
-            del candidate[rotation_id]
+        # The replaced ones go in this very step: the budget check sees the final state.
+        candidate = self._with(rotation)
+        replaced = self._rotations.keys() - candidate.keys()
         load = self._projection(candidate)
         if (
             load["projected"] > load["limit"]

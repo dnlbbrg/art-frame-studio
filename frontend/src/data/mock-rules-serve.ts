@@ -6,6 +6,7 @@
 import type { Album, Outside, Rotation, RotationDraft, RulePreview, RulesPreview, TimeRule, WallOccurrence } from "../api/contract";
 import { dayOf, firstOccurrence, inertExceptions, isoOf, type MirrorOccurrence, wallOccurrences, weekdayOf } from "./mock-rules";
 import { savableTimes } from "./rotation-albums";
+export { withSaved } from "./rotation-albums";
 import { haToday } from "./store-rules";
 import { ApiError } from "./transport";
 import { dayOfIso, homeInstant } from "../i18n";

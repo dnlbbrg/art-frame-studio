@@ -27,6 +27,27 @@ describe("editor budget: one day total", () => {
     expect(b.runOut).toBeNull();
   });
 
+  it("the slideshow that saving replaces costs nothing any more, with and without a pace", () => {
+    const own = { ...frame(), id: "own", replaces_place: true };
+    const elsewhere = { ...frame({ target_id: "F2" }), id: "other", replaces_place: true };
+    const plan = editorBudget(input(0, 0, { rotations: [own, elsewhere] }), noon);
+    expect(plan.fills).toEqual({ used: 0, others: 88, mine: 88 });
+    const pace = editorBudget(input(1400, 2900, { rotations: [own, elsewhere] }), noon);
+    expect(pace.fills).toEqual({ used: 1400, others: 1500, mine: 0 });
+    // tight, but not one request more than before
+    expect(editorBudget(input(4300, 5600, { rotations: [own] }), noon).blocked).toBe(false);
+    expect(editorBudget(input(4300, 5600), noon).blocked).toBe(true);
+  });
+
+  it("a refusal of the backend counts only when saving asks for more than the slideshow it replaces", () => {
+    const own = { ...frame(), id: "own", replaces_place: true };
+    const row = { minutes: 180, changes_per_day: { F1: 8 }, requests_per_day: 88, projected: 6000, fits: false, dwell_minutes: { F1: 15 } };
+    const preview = { projected: 6000, limit: 4900, per_interval: [row] };
+    expect(editorBudget(input(1400, 2900, { rotations: [own], preview }), noon).blocked).toBe(false);
+    expect(editorBudget(input(1400, 2900, { rotations: [{ ...own, interval_minutes: 360 }], preview }), noon).blocked).toBe(true);
+    expect(editorBudget(input(1400, 2900, { preview }), noon).blocked).toBe(true);
+  });
+
   it("28 %: today's pace plus what this schedule adds today, fills summing to the forecast", () => {
     const b = editorBudget(input(1400, 2900), noon);
     expect(b.forecast).toBe(2930);

@@ -40,6 +40,10 @@ class PickingMixin:
     _rng: random.Random
     _orientation: Callable[[str], Orientation | None]
 
+    if TYPE_CHECKING:
+
+        def _targets(self, rotation: Rotation) -> list[str]: ...
+
     def repoint_image(self, old: str, new: str) -> None:
         """Make the frames that were last shown ``old`` (a merged duplicate) show ``new`` instead.
 
@@ -146,20 +150,42 @@ class PickingMixin:
                 # A round over the fitting pictures: the other orientation keeps its own round.
                 ids = fitting
                 key = f"{key}:{orientation}"
-        return self._draw(key, ids, device_id, delivered)
+        return self._draw(rotation, key, ids, device_id, delivered)
+
+    def _hanging(
+        self, rotation: Rotation, device_id: str
+    ) -> tuple[set[str | None], set[str | None]]:
+        """Return the pictures of the wall's other frames, and those of them that hang there now.
+
+        The first set also holds a last pick that a hand send covered or that never arrived.
+        Both are empty for a frame off the wall.
+        """
+        targets = self._targets(rotation)
+        others = [d for d in targets if d != device_id] if device_id in targets else []
+        picked = {d: self._shown.get(d) for d in others}
+        delivered = {d: self._delivered(d) for d in others}
+        return (
+            {*picked.values(), *delivered.values()},
+            {delivered[d] or picked[d] for d in others},
+        )
 
     def _standing(
         self,
+        rotation: Rotation,
         key: str,
         ids: list[str],
         device_id: str,
         delivered: str | None,
+        *,
         universe: list[str] | None = None,
     ) -> tuple[list[str], list[str]]:
         """Return (candidates of the next draw, the round's list it adds to); reads only.
 
         `ids` can be drawn now. `universe` (default `ids`) is what the round runs over: a played
         picture that cannot be drawn now stays played, and a new round starts for `ids` alone.
+        A picture on another frame of the wall waits: when only such ones are left in the round,
+        the next round starts without them, and no two frames show the same one while others are
+        free.
         """
         # Sets answer the membership tests: as lists, a round over 2000 pictures asks millions
         known = set(ids if universe is None else universe)
@@ -173,6 +199,11 @@ class PickingMixin:
         shown = {self._shown.get(device_id), delivered}
         on_frame = delivered or self._shown.get(device_id)
         avoid = set(shown)
+        hanging, on_wall = self._hanging(rotation, device_id)
+        if all(i in hanging for i in remaining) and any(
+            i not in hanging and i not in shown for i in ids
+        ):
+            remaining = []
         if not remaining:
             # Source exhausted: a new round that does not open with the last one's picture.
             avoid.add(played[-1] if played else None)
@@ -187,10 +218,20 @@ class PickingMixin:
             candidates = (
                 [i for i in ids if i not in shown] or [i for i in ids if i != on_frame] or ids
             )
-        return candidates, played
+        # Off the other frames comes before the order of the round: an early repeat if need be.
+        free = [i for i in candidates if i not in hanging] or [
+            i for i in ids if i not in hanging and i not in shown
+        ]
+        if not free:
+            # A small source: what only seemed to hang on a frame is free after all.
+            free = [i for i in candidates if i not in on_wall] or [
+                i for i in ids if i not in on_wall and i != on_frame
+            ]
+        return free or candidates, played
 
     def _draw(
         self,
+        rotation: Rotation,
         key: str,
         ids: list[str],
         device_id: str,
@@ -203,7 +244,9 @@ class PickingMixin:
 
         `prefer` narrows the candidates to the ones that may be drawn first.
         """
-        candidates, played = self._standing(key, ids, device_id, delivered, universe)
+        candidates, played = self._standing(
+            rotation, key, ids, device_id, delivered, universe=universe
+        )
         chosen = self._rng.choice(prefer(candidates) if prefer else candidates)
         self._played[key] = [*played, chosen] if chosen not in played else played
         self._shown[device_id] = chosen
