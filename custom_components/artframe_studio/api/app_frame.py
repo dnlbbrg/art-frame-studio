@@ -15,6 +15,7 @@ import uuid
 from .errors import ApiError, ApiUnavailableError
 
 if TYPE_CHECKING:
+    from .bluetooth import FrameKey
     from .limiter import RequestLimiter
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,8 +24,9 @@ INVOKE_PATH = "command/cmd/api/v1/func/invoke"
 STATE_PATH = "device/device/v1/shadow/getByIDs"
 IMAGES_DELETE_PATH = "device/artframe/api/v1/images/delete"
 SYNC_DELETED_PATH = "productbiz/v1/slideshow/syncDeletedImages"
+KEY_PATH = "wonder/keys/v1/communicate"
 # Trouble with one of these calls says nothing about the listings, so a 5xx of them pauses nothing.
-FRAME_PATHS = (INVOKE_PATH, STATE_PATH, IMAGES_DELETE_PATH, SYNC_DELETED_PATH)
+FRAME_PATHS = (INVOKE_PATH, STATE_PATH, IMAGES_DELETE_PATH, SYNC_DELETED_PATH, KEY_PATH)
 
 # Device functions: wake a Gen 1 frame, release one picture on Gen 1, release pictures on Gen 2.
 FUNC_WAKE = 9609
@@ -98,6 +100,20 @@ def parse_storage(data: Any) -> FrameStorage:
         raise ApiError(f"{STATE_PATH}: unexpected reply") from err
 
 
+def parse_key(data: Any) -> FrameKey:
+    """Read the key reply. The error names no part of it."""
+    from .bluetooth import FrameKey  # noqa: PLC0415  # only a frame reached over Bluetooth needs it
+
+    try:
+        sent = data["communicationKey"]
+        found = FrameKey(bytes.fromhex(sent["keyId"]), bytes.fromhex(sent["key"]))
+    except KeyError, TypeError, ValueError:
+        raise ApiError(f"{KEY_PATH}: unexpected reply") from None
+    if len(found.key_id) != 1 or len(found.key) != 16:
+        raise ApiError(f"{KEY_PATH}: unexpected reply")
+    return found
+
+
 class AppFrameMixin:
     """Reads a frame's storage and removes one picture from it."""
 
@@ -131,6 +147,13 @@ class AppFrameMixin:
                 {"deviceID": ids["deviceID"], "propertyIDs": [PROP_SELECTED, PROP_STORED]},
             )
         )
+
+    async def bluetooth_key(self, device_id: str) -> FrameKey:
+        """Read the key a frame's Bluetooth commands are encrypted with. Changes nothing."""
+        ids = await self._frame_ids(device_id)
+        body = {"device_mac": ids["deviceID"], "keyType": "user"}
+        reply = await self._post(f"wonderlabs.{self.region}", KEY_PATH, body)
+        return parse_key(reply)
 
     async def _invoke(self, device_id: str, function: int, params: dict[str, Any] | None) -> None:
         ids = await self._frame_ids(device_id)

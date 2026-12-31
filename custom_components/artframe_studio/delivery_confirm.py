@@ -23,6 +23,7 @@ from .const import (
     WAKE_WAIT_CAP_SECONDS,
 )
 from .delivery_arrival import CLOUD_ONLY, ArrivalMixin
+from .delivery_bluetooth import BluetoothMixin
 from .delivery_judging import JudgeMixin
 from .delivery_resend import ResendMixin
 from .imaging import InvalidImageError
@@ -76,7 +77,7 @@ def wake_wait_end(started: datetime, rhythm: tuple[datetime, int] | None) -> dat
     return min(cap, first + timedelta(seconds=every))
 
 
-class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
+class ConfirmMixin(ArrivalMixin, BluetoothMixin, ResendMixin, JudgeMixin):
     """Polls for the uploaded picture and ends the delivery as shown, replaced or unconfirmed."""
 
     _hass: HomeAssistant
@@ -165,6 +166,8 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
         return landed is not False
 
     async def _confirm_and_finish(self, delivery: Delivery, variant: bytes) -> None:
+        if await self._shown_over_bluetooth(delivery, variant):
+            return
         t0 = dt_util.utcnow()
         ctx = self._ctx[delivery.id]
         # The deadline survives a restart: the persisted start counts, not the resume.

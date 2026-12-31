@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 import logging
 import time
@@ -115,10 +116,13 @@ class FrameCoordinator(DataUpdateCoordinator[FrameStatus]):
         self._expected: bytes | None = None
         # A changed key whose start waits for the same_image check, with its first poll.
         self._held: tuple[str, datetime] | None = None
+        # Reads the level the frame sends out over Bluetooth (sync_start), None without Bluetooth.
+        self.heard_battery: Callable[[], int | None] = lambda: None
 
     def wake_rhythm(self) -> tuple[datetime, int] | None:
         """Return the last wake and the seconds between wakes, None while no rhythm is backed."""
-        if self._readings is None:
+        if self._readings is None or self.heard_battery() is not None:
+            # A level heard over Bluetooth changes any time, so its changes are no wakes.
             return None
         return self._readings.wake_rhythm(self.frame.device_id, dt_util.utcnow())
 
@@ -155,6 +159,9 @@ class FrameCoordinator(DataUpdateCoordinator[FrameStatus]):
             # Budget, network or a vendor error code: one line when the state changes, no traceback.
             raise UpdateFailed(str(err)) from err
         async_clear_clock_skew(self.hass)
+        if (heard := self.heard_battery()) is not None:
+            # The cloud repeats the level of the frame's last wake, which can be hours old.
+            status = replace(status, battery=heard)
         if self._readings is not None and status.battery is not None:
             self._readings.record_poll(self.frame.device_id, status.battery, status.observed_at)
         await self._refresh_cache(status)

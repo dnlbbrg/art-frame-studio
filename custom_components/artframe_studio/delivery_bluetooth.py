@@ -1,0 +1,137 @@
+"""Bringing an uploaded picture onto a first generation frame over Bluetooth.
+
+The cloud wakes such a frame only while it calls it online, and passes over some uploads for good
+(issue #11). Asked over Bluetooth, the frame fetches the picture it is told to, selected or not.
+Whatever goes wrong here ends nothing: the delivery then goes on the way it does without Bluetooth.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.util import dt as dt_util
+
+from .api.bluetooth import Outcome
+from .api.errors import ApiError
+from .const import CONFIRM_STEP_TIMEOUT_SECONDS
+from .delivery_arrival import MEMORY_FULL
+from .imaging import InvalidImageError
+from .models import AlbumEntry, Delivery, DeliveryPhase, FrameInfo, log_id
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from .api.app import AppClient
+    from .bluetooth_client import FrameBluetooth
+    from .coordinator import FrameCoordinator
+    from .frame_sync import FrameSync
+
+_LOGGER = logging.getLogger(__name__)
+
+# Seconds before each look for the upload in the album.
+ALBUM_LOOKS = (2, 5, 10)
+
+
+async def _pause(seconds: float) -> None:
+    """Wait for the cloud (a module level hook so tests can skip it)."""
+    await asyncio.sleep(seconds)
+
+
+class BluetoothMixin:
+    """Has a frame in reach fetch and show the upload of a delivery."""
+
+    # Set once Home Assistant's Bluetooth runs (sync_start); None: everything goes via the cloud.
+    bluetooth: FrameBluetooth | None = None
+
+    _app: AppClient | None
+    _coordinator: FrameCoordinator
+    _deliveries: dict[str, Delivery]
+    _ctx: dict[str, dict[str, Any]]
+    sync: FrameSync
+    frame: FrameInfo
+
+    if TYPE_CHECKING:
+
+        async def _set(self, delivery: Delivery, **changes: Any) -> Delivery: ...
+
+        async def _note(self, delivery: Delivery, **ctx: Any) -> None: ...
+
+        def _timing(self, delivery: Delivery, name: str, since: datetime) -> dict[str, float]: ...
+
+        async def _finish(
+            self, delivery: Delivery, phase: DeliveryPhase, error: str | None = None
+        ) -> None: ...
+
+        async def _list_album(self) -> list[AlbumEntry]: ...
+
+        async def _our_upload(
+            self, entries: list[AlbumEntry], variant: bytes
+        ) -> AlbumEntry | None: ...
+
+    async def _shown_over_bluetooth(self, delivery: Delivery, variant: bytes) -> bool:
+        """Return True when this ended the delivery, False to go on without Bluetooth."""
+        link = self.bluetooth
+        if (
+            link is None
+            or self._app is None
+            or not self.frame.fetches_on_wake
+            or not link.reachable
+        ):
+            return False
+        t0 = dt_util.utcnow()
+        delivery = await self._set(
+            delivery, phase=DeliveryPhase.CONFIRMING, ctx={"confirming": True}
+        )
+        self._coordinator.expect(variant)
+        try:
+            entry = await self._uploaded_entry(delivery, variant)
+            if entry is None:
+                return False
+            async with self.sync.frame_lock:
+                outcome = await self._fetch_entry(link, delivery, entry)
+        except ApiError as err:
+            _LOGGER.debug("No Bluetooth for %s: %s", log_id(self.frame.device_id), err)
+            return False
+        delivery = self._deliveries[delivery.id]
+        if outcome is Outcome.SHOWN:
+            self._coordinator.note_on_frame(entry.album_id)
+            delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
+            await self._finish(delivery, DeliveryPhase.SHOWN)
+            return True
+        if outcome is Outcome.FULL and not self.sync.online:
+            # The cloud cannot free a slot of a frame it does not reach.
+            await self._finish(delivery, DeliveryPhase.UNCONFIRMED, MEMORY_FULL)
+            return True
+        return False
+
+    async def _fetch_entry(
+        self, link: FrameBluetooth, delivery: Delivery, entry: AlbumEntry
+    ) -> Outcome:
+        index = entry.image_index
+
+        async def on_request() -> None:
+            await self._note(delivery, bluetooth_index=index)
+
+        asked_before = self._ctx[delivery.id].get("bluetooth_index") == index
+        return await link.fetch_and_show(
+            index, known=entry.on_frame or asked_before, on_request=on_request
+        )
+
+    async def _uploaded_entry(self, delivery: Delivery, variant: bytes) -> AlbumEntry | None:
+        """Return the album entry of this upload; the cloud lists it a few seconds later."""
+        before = self._ctx[delivery.id].get("newest_before") or 0
+        for seconds in ALBUM_LOOKS:
+            await _pause(seconds)
+            try:
+                async with asyncio.timeout(CONFIRM_STEP_TIMEOUT_SECONDS):
+                    entries = await self._list_album()
+                    self._coordinator.set_album(entries)
+                    entry = await self._our_upload(entries, variant)
+            except (InvalidImageError, TimeoutError) as err:
+                _LOGGER.debug("Upload on %s not found: %s", log_id(self.frame.device_id), err)
+                continue
+            if entry is not None and entry.album_id > before:
+                return entry
+        return None

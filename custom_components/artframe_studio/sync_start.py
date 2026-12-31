@@ -17,6 +17,7 @@ async def _start_syncs(
     hass: HomeAssistant, entry: ArtFrameConfigEntry, runtime: ArtFrameRuntime
 ) -> None:
     """Start every frame sync, then repair and merge the frame copies of library pictures."""
+    await _start_bluetooth(hass, runtime)
     for sync in runtime.syncs.values():
         entry.async_on_unload(await sync.async_start())
     merge = (await async_import_module(hass, f"{__package__}.frame_dedupe")).merge_frame_copies
@@ -26,6 +27,16 @@ async def _start_syncs(
     await (await async_import_module(hass, f"{__package__}.library_tidy")).async_start(
         hass, entry, runtime
     )
+
+
+async def _start_bluetooth(hass: HomeAssistant, runtime: ArtFrameRuntime) -> None:
+    """Give every frame its Bluetooth when Home Assistant has some; optional like the app login."""
+    if "bluetooth" not in hass.config.components:
+        return
+    client = await async_import_module(hass, f"{__package__}.bluetooth_client")
+    for device_id, queue in runtime.queues.items():
+        queue.bluetooth = client.FrameBluetooth(hass, device_id, runtime.app)
+        runtime.coordinators[device_id].heard_battery = queue.bluetooth.battery
 
 
 async def _repair_then_merge(
