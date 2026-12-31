@@ -116,8 +116,27 @@ class FrameCoordinator(DataUpdateCoordinator[FrameStatus]):
         self._expected: bytes | None = None
         # A changed key whose start waits for the same_image check, with its first poll.
         self._held: tuple[str, datetime] | None = None
-        # Reads the level the frame sends out over Bluetooth (sync_start), None without Bluetooth.
+        # What the cloud itself says: its calls need this, also while Bluetooth reaches the frame.
+        self.cloud_online: bool | None = None
+        # The level the frame sends out over Bluetooth and whether Bluetooth can bring it a picture.
         self.heard_battery: Callable[[], int | None] = lambda: None
+        self._in_reach: Callable[[], bool] = lambda: False
+
+    def use_bluetooth(
+        self, battery: Callable[[], int | None], in_reach: Callable[[], bool]
+    ) -> None:
+        """Take the frame's Bluetooth into account from now on, also for the status at hand."""
+        self.heard_battery, self._in_reach = battery, in_reach
+        if self.data is not None:
+            self.async_set_updated_data(self._with_offline_since(self._with_bluetooth(self.data)))
+
+    def _with_bluetooth(self, status: FrameStatus) -> FrameStatus:
+        """Correct what the cloud only learns at the frame's next wake, which can be hours away."""
+        if (heard := self.heard_battery()) is not None:
+            status = replace(status, battery=heard)
+        if status.online is False and self._in_reach():
+            status = replace(status, online=True)
+        return status
 
     def wake_rhythm(self) -> tuple[datetime, int] | None:
         """Return the last wake and the seconds between wakes, None while no rhythm is backed."""
@@ -159,9 +178,8 @@ class FrameCoordinator(DataUpdateCoordinator[FrameStatus]):
             # Budget, network or a vendor error code: one line when the state changes, no traceback.
             raise UpdateFailed(str(err)) from err
         async_clear_clock_skew(self.hass)
-        if (heard := self.heard_battery()) is not None:
-            # The cloud repeats the level of the frame's last wake, which can be hours old.
-            status = replace(status, battery=heard)
+        self.cloud_online = status.online
+        status = self._with_bluetooth(status)
         if self._readings is not None and status.battery is not None:
             self._readings.record_poll(self.frame.device_id, status.battery, status.observed_at)
         await self._refresh_cache(status)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from bleak.exc import BleakError
 from homeassistant.core import HomeAssistant
@@ -130,15 +130,39 @@ async def test_the_battery_is_heard_without_connecting(
     key.assert_not_awaited()
 
 
-async def test_bluetooth_is_used_only_where_home_assistant_has_it(hass: HomeAssistant) -> None:
+async def test_bluetooth_is_used_only_where_home_assistant_has_it(
+    hass: HomeAssistant, ha: Any
+) -> None:
     queue = SimpleNamespace(bluetooth=None)
-    coordinator = SimpleNamespace(heard_battery=None)
+    coordinator = SimpleNamespace(use_bluetooth=Mock())
     runtime: Any = SimpleNamespace(
-        queues={"AA0000000001": queue}, coordinators={"AA0000000001": coordinator}, app=None
+        queues={"AA0000000001": queue},
+        coordinators={"AA0000000001": coordinator},
+        frames={"AA0000000001": SimpleNamespace(fetches_on_wake=True)},
+        app=object(),
     )
     await _start_bluetooth(hass, runtime)
     assert queue.bluetooth is None
+    coordinator.use_bluetooth.assert_not_called()
     hass.config.components.add("bluetooth")
     await _start_bluetooth(hass, runtime)
     assert isinstance(queue.bluetooth, bluetooth_client.FrameBluetooth)
-    assert coordinator.heard_battery == queue.bluetooth.battery
+    battery, in_reach = coordinator.use_bluetooth.call_args.args
+    assert (battery(), in_reach()) == (84, True)
+
+
+@pytest.mark.parametrize(("app", "fetches"), [(None, True), (object(), False)])
+async def test_bluetooth_that_cannot_bring_a_picture_makes_no_frame_online(
+    hass: HomeAssistant, ha: Any, app: Any, fetches: bool
+) -> None:
+    coordinator = SimpleNamespace(use_bluetooth=Mock())
+    runtime: Any = SimpleNamespace(
+        queues={"AA0000000001": SimpleNamespace(bluetooth=None)},
+        coordinators={"AA0000000001": coordinator},
+        frames={"AA0000000001": SimpleNamespace(fetches_on_wake=fetches)},
+        app=app,
+    )
+    hass.config.components.add("bluetooth")
+    await _start_bluetooth(hass, runtime)
+    battery, in_reach = coordinator.use_bluetooth.call_args.args
+    assert (battery(), in_reach()) == (84, False)

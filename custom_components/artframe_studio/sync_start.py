@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine
-from typing import Any
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.importlib import async_import_module
 
 from .const import DOMAIN
 from .runtime import ArtFrameConfigEntry, ArtFrameRuntime
+
+if TYPE_CHECKING:
+    from .bluetooth_client import FrameBluetooth
 
 
 async def _start_syncs(
@@ -35,8 +39,15 @@ async def _start_bluetooth(hass: HomeAssistant, runtime: ArtFrameRuntime) -> Non
         return
     client = await async_import_module(hass, f"{__package__}.bluetooth_client")
     for device_id, queue in runtime.queues.items():
-        queue.bluetooth = client.FrameBluetooth(hass, device_id, runtime.app)
-        runtime.coordinators[device_id].heard_battery = queue.bluetooth.battery
+        queue.bluetooth = link = client.FrameBluetooth(hass, device_id, runtime.app)
+        fetches = runtime.app is not None and runtime.frames[device_id].fetches_on_wake
+        runtime.coordinators[device_id].use_bluetooth(
+            link.battery, partial(_reaches, link) if fetches else bool
+        )
+
+
+def _reaches(link: FrameBluetooth) -> bool:
+    return link.reachable
 
 
 async def _repair_then_merge(

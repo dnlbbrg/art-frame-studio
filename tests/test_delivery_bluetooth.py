@@ -144,6 +144,59 @@ async def test_a_restart_after_the_request_knows_the_picture(make: Any) -> None:
     assert env.get(done).phase is DeliveryPhase.SHOWN
 
 
+@pytest.mark.parametrize("late", [False, True])
+async def test_the_panel_shows_the_new_picture_once_it_is_on_the_frame(
+    make: Any, late: bool
+) -> None:
+    env, link = await offline(make)
+    before = env.coordinator.cached_key
+    show = link.frame._answer
+
+    def answer(command: str) -> bytes:
+        if command.startswith("0f7a02"):  # the cloud learns it from the frame, or a poll later
+            key = env.frame.album[0]["key"]
+            if late:
+                env.frame.pending.append([1, key])
+            else:
+                env.frame.displayed = key
+        return show(command)
+
+    link.frame._answer = answer  # type: ignore[method-assign]
+    polls = env.frame.status_calls
+    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    assert env.coordinator.cached_key == env.frame.album[0]["key"] != before
+    assert env.coordinator.data.reported is not None
+    assert env.coordinator.data.reported.shown_since is not None
+    assert env.frame.status_calls - polls <= 3
+
+
+async def test_a_cloud_that_never_reports_it_does_not_hold_the_delivery(make: Any) -> None:
+    env, _link = await offline(make)
+    polls = env.frame.status_calls
+    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    assert env.frame.status_calls - polls <= 3
+
+
+async def test_a_frame_in_reach_is_online_but_not_for_the_cloud(make: Any) -> None:
+    env, _link = await offline(make)
+    coordinator = env.coordinator
+    assert (coordinator.data.online, coordinator.data.battery) == (False, 80)
+    assert coordinator.data.offline_since is not None
+    polls, near = env.frame.status_calls, True
+    coordinator.use_bluetooth(lambda: 42, lambda: near)
+    # At once, without asking the cloud again.
+    assert env.frame.status_calls == polls
+    assert (coordinator.data.online, coordinator.data.battery) == (True, 42)
+    assert coordinator.data.offline_since is None
+    await coordinator.async_refresh()
+    assert coordinator.data.online is True
+    assert env.queue.sync.online is False
+    near = False
+    await coordinator.async_refresh()
+    assert coordinator.data.online is False
+    assert coordinator.data.offline_since is not None
+
+
 async def test_the_level_heard_over_bluetooth_replaces_the_one_of_the_cloud(make: Any) -> None:
     env = await make(1, 3)
     assert env.coordinator.data.battery == 80

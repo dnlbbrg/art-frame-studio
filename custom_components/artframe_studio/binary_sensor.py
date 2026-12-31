@@ -40,7 +40,7 @@ async def async_setup_entry(
 
 
 class Online(ArtFrameEntity, BinarySensorEntity):
-    """Whether the vendor cloud reports the frame online."""
+    """Whether a picture can reach the frame: the cloud calls it online or Bluetooth reaches it."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 

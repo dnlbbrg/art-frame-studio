@@ -32,6 +32,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # Seconds before each look for the upload in the album.
 ALBUM_LOOKS = (2, 5, 10)
+# Seconds before each look for the new picture in the cloud's report, which the panel shows.
+REPORT_LOOKS = (0, 10)
 
 
 async def _pause(seconds: float) -> None:
@@ -97,6 +99,7 @@ class BluetoothMixin:
         delivery = self._deliveries[delivery.id]
         if outcome is Outcome.SHOWN:
             self._coordinator.note_on_frame(entry.album_id)
+            await self._see_report(delivery)
             delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
             await self._finish(delivery, DeliveryPhase.SHOWN)
             return True
@@ -105,6 +108,15 @@ class BluetoothMixin:
             await self._finish(delivery, DeliveryPhase.UNCONFIRMED, MEMORY_FULL)
             return True
         return False
+
+    async def _see_report(self, delivery: Delivery) -> None:
+        """Read the status once the frame shows the picture, or the panel keeps the old one."""
+        before = self._ctx[delivery.id].get("baseline_key")
+        for seconds in REPORT_LOOKS:
+            await _pause(seconds)
+            status = await self._coordinator.poll(confirm=True)
+            if status is not None and status.reported and status.reported.object_key != before:
+                return
 
     async def _fetch_entry(
         self, link: FrameBluetooth, delivery: Delivery, entry: AlbumEntry
