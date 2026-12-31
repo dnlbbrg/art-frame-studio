@@ -21,7 +21,8 @@ class BluetoothFrame:
         self.shown = stored[-1] if stored else 0
         self.gcm = gcm
         self.nonce = bytes(range(12 if gcm else 16))
-        self.script = [1, 1, 2]  # the download states after a request
+        self.script = [1, 1, 2]  # the download states after each request
+        self.playing: list[int] = []
         self.state = 0
         self.fetching: int | None = None
         self.commands: list[str] = []
@@ -67,8 +68,8 @@ class BluetoothFrame:
             slots = self.listed + [0] * (10 - len(self.listed))
             return bytes([80, 15, 1, 0, self.shown, len(self.listed), *slots])
         if command == "0f7b00":
-            if self.fetching is not None and self.script:
-                self.state = self.script.pop(0)
+            if self.fetching is not None and self.playing:
+                self.state = self.playing.pop(0)
                 if self.state == 2:
                     self.listed.append(self.fetching)
                     self.on_stored(self.fetching)
@@ -76,6 +77,7 @@ class BluetoothFrame:
             return bytes([0x35, 0x31, self.state, 1, *([0] * 10), 40])
         if command.startswith("0f7a0101"):
             self.fetching = int(command[8:], 16)
+            self.playing = list(self.script)
         elif command.startswith("0f7a0102"):
             self.listed.remove(int(command[8:], 16))
         elif command == "0f7a00":

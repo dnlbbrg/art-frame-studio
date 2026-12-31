@@ -269,3 +269,22 @@ def test_an_unknown_key_reply_is_an_error_without_its_text(reply: object) -> Non
     with pytest.raises(ApiError) as err:
         parse_key(reply)
     assert "secret" not in str(err.value)
+
+
+async def test_a_frame_that_lists_a_deleted_picture_a_little_longer() -> None:
+    frame = BluetoothFrame(tuple(range(1, 11)))
+    answer, looks = frame._answer, 0
+
+    def slow(command: str) -> bytes:
+        nonlocal looks
+        if command == "0f7a010202":
+            return b""
+        if command == "02" and frame.deletes:
+            looks += 1
+            if looks == 4:
+                frame.listed.remove(2)
+        return answer(command)
+
+    frame._answer = slow  # type: ignore[method-assign]
+    assert await fetch(frame, spare=names(2)) is Outcome.SHOWN
+    assert frame.deletes == [2]

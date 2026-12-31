@@ -105,6 +105,7 @@ class BatteryReadings:
         if heard is not None or device_id in self._cloud:
             level = self._one_source(device_id, level, at, heard)
             if level is None:
+                self._last_poll[device_id] = at
                 self._schedule_save()
                 return rows[-1].level if rows else None
         if level is None:

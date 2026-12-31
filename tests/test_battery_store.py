@@ -217,3 +217,10 @@ async def test_wakes_are_read_from_the_cloud_also_while_the_battery_is_heard(
     now = T0 + timedelta(hours=6)
     assert alone.wake_rhythm(DEVICE, now) == both.wake_rhythm(DEVICE, now)
     assert both.wake_rhythm(DEVICE, now) is not None
+
+
+async def test_a_poll_counts_also_while_the_level_is_held(hass: HomeAssistant) -> None:
+    readings = BatteryReadings(hass)
+    readings.record_poll(DEVICE, 86, T0, heard=84)
+    readings.record_poll(DEVICE, 86, T0 + HOUR)
+    assert readings.last_poll(DEVICE) == T0 + HOUR

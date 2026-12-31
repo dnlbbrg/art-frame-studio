@@ -7,6 +7,7 @@ from datetime import datetime
 import logging
 from typing import TYPE_CHECKING, Any
 
+from .delivery_late import LateReportMixin
 from .frame_sync_copy import FrameSyncError
 from .models import Delivery, DeliveryPhase, FrameInfo, log_id
 
@@ -21,7 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 _REACHED_FRAME = (DeliveryPhase.SHOWN, DeliveryPhase.UNCONFIRMED, DeliveryPhase.REPLACED)
 
 
-class ShowMixin:
+class ShowMixin(LateReportMixin):
     """Reads and notes the restore token of a delivery queue."""
 
     _coordinator: FrameCoordinator
@@ -113,15 +114,17 @@ class ShowMixin:
         """
         if not delivery.temporary_seconds:
             return
-        key = self._coordinator.cached_key
+        named = key = self._coordinator.cached_key
+        if late := self._is_late(named):
+            key = self._last_shown()["bluetooth_key"]
         if (token := self._restore_token) and token["image_id"]:
             # The way back of a running show stays. The note an ended show left holds only while
             # the frame may still report that temporary picture.
             if token.get("due") or not token.get("shown_key") or key in (None, token["shown_key"]):
                 return
             self._clear_restore()
-        image_id = self.sync.image_for_key(key)
-        if image_id is None and key is not None:
+        image_id = self.sync.image_for_key(named)
+        if image_id is None and named is not None:
             # The copy of a new report is made in the background: finish it now (no request).
             try:
                 await self.sync.import_current()
@@ -130,6 +133,7 @@ class ShowMixin:
                 _LOGGER.warning(
                     "Could not keep the picture of %s: %s", log_id(self.frame.device_id), err
                 )
-            image_id = self.sync.image_for_key(key)
-        if image_id is not None:
+            image_id = self.sync.image_for_key(named)
+        # A late report: the last picture this queue delivered is on display, not that one.
+        if image_id is not None and not late:
             self._ctx[delivery.id].update(previous=image_id, previous_fit=self._fit_of(image_id))

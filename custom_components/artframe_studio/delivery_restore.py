@@ -112,7 +112,7 @@ class RestoreMixin(ShowMixin):
             if not show["image_id"] and previous and previous != delivery.image_id:
                 fit = noted["previous_fit"] if noted.get("previous") else self._shown_fit
                 show.update(image_id=previous, fit=fit)
-            show.update(self._shown_keys(delivery))
+            show["shown_key"] = self._shown_key(delivery)
             show["strays"] = show["tries"] = 0
             if self._manual_choice_pending():
                 # A manual choice submitted while this show was on its way already replaced it.
@@ -124,23 +124,18 @@ class RestoreMixin(ShowMixin):
         elif delivery.source == SOURCE_TURN:
             # The same picture in another shape: a temporary show goes on with the key now reported.
             if (token := self._restore_token) is not None:
-                token.update(self._shown_keys(delivery))
+                token["shown_key"] = self._shown_key(delivery)
         elif self._restore_delivery() is None and (
             self._ends_show(delivery) or not (self._restore_token or {}).get("due")
         ):
             # A restore still waiting was asked for after this picture: it keeps the token.
             self._clear_restore()
 
-    def _shown_keys(self, delivery: Delivery) -> dict[str, str | None]:
-        """Return the report that belongs to this picture, and one that is merely late.
-
-        A picture seen on the frame over Bluetooth can end before the cloud reports it: until
-        then the cloud names the one before, and neither means that somebody changed the frame.
-        """
+    def _shown_key(self, delivery: Delivery) -> str | None:
+        """Return the picture the cloud names for this delivery, now or once it catches up."""
+        own: str | None = self._ctx.get(delivery.id, {}).get("bluetooth_key")
         reported = self._coordinator.data.reported if self._coordinator.data else None
-        key = reported.object_key if reported else None
-        own = self._ctx.get(delivery.id, {}).get("bluetooth_key") or key
-        return {"shown_key": own, "late_key": key if key != own else None}
+        return own or (reported.object_key if reported else None)
 
     def _ends_show(self, delivery: Delivery) -> bool:
         """Return True for a newer picture for good: nothing older comes back after it.
@@ -235,7 +230,6 @@ class RestoreMixin(ShowMixin):
             "fit": token.get("fit", "cover"),
             "due": token["due"],
             "shown_key": token.get("shown_key"),
-            "late_key": token.get("late_key"),
             "strays": token.get("strays", 0),
             "tries": token.get("tries", 0),
         }
@@ -309,7 +303,8 @@ class RestoreMixin(ShowMixin):
             if (
                 status is not None
                 and status.reported is not None
-                and status.reported.object_key not in (token["shown_key"], token.get("late_key"))
+                and status.reported.object_key != token["shown_key"]
+                and not self._is_late(status.reported.object_key)
             ):
                 # Other content: somebody else changed the frame since. One stray report is no
                 # proof (Gen 1 points at another album picture for a poll): look again soon.

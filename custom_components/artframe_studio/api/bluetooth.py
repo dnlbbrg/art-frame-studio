@@ -49,6 +49,8 @@ CONNECT_TRIES = 3
 START_SECONDS = 15
 # How long a full frame has, with its Wi-Fi on, to carry out a delete the cloud holds for it.
 LET_GO_SECONDS = 25
+# How long the frame may go on listing a picture after the delete of it.
+DELETE_SECONDS = 20
 MOST_REQUESTS = 2
 
 # Reply codes that mean done; 6 also says that the battery is low.
@@ -256,7 +258,7 @@ class PictureFetch:
         self._over = over
         self._spare = spare
         self._woken_at: float | None = None
-        self._deleted = False
+        self._deleted_at: float | None = None
         self._limit = asyncio.timeout(REACH_TIMEOUT)
         self._requests = 0
         self._started = False
@@ -341,11 +343,14 @@ class PictureFetch:
             return None
         if time.monotonic() - self._woken_at < LET_GO_SECONDS:
             return None
-        index = await self._spare(memory) if self._spare and not self._deleted else None
+        if self._deleted_at is not None:
+            # Never a second one, also when the reply to the first is lost.
+            late = time.monotonic() - self._deleted_at >= DELETE_SECONDS
+            return Outcome.FULL if late else None
+        index = await self._spare(memory) if self._spare else None
         if index is None or index not in memory.stored - memory.twice - {memory.shown}:
             return Outcome.FULL
-        # Never a second one, also when the reply to this is lost.
-        self._deleted = True
+        self._deleted_at = time.monotonic()
         await link.delete(index)
         return None
 

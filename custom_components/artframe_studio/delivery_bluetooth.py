@@ -18,7 +18,8 @@ from .api.app_frame import FrameStorage
 from .api.bluetooth import FrameMemory, Outcome
 from .api.errors import ApiError
 from .api.openapi import object_key
-from .const import CONFIRM_STEP_TIMEOUT_SECONDS
+from .const import CONFIRM_STEP_TIMEOUT_SECONDS, PRIORITY_MANUAL
+from .delivery_late import LateReportMixin
 from .delivery_resend import RESEND_WITHIN
 from .frame_delete import FrameRemoval, RemovalError
 from .imaging import InvalidImageError
@@ -39,6 +40,8 @@ REPORT_LOOKS = (0, 10)
 # After these looks for the cloud's way, in seconds, a frame Bluetooth missed is tried once more:
 # it can be out of reach for a moment, while it uses its Wi-Fi or talks to a phone.
 AGAIN_AFTER = (30, 90)
+# A picture asked for may also have arrived after the last look.
+_WORTH_ANOTHER = frozenset({Outcome.UNREACHED, Outcome.FAILED})
 
 
 async def _pause(seconds: float) -> None:
@@ -46,11 +49,15 @@ async def _pause(seconds: float) -> None:
     await asyncio.sleep(seconds)
 
 
-class BluetoothMixin:
+class BluetoothMixin(LateReportMixin):
     """Has a frame in reach fetch and show the upload of a delivery."""
 
     # Set once Home Assistant's Bluetooth runs (sync_start); None: everything goes via the cloud.
     bluetooth: FrameBluetooth | None = None
+    # The delivery whose upload went out since the start; any other one was cut off by a restart.
+    _uploaded_now: str | None = None
+    # The album entry of the delivery at work, so that a new try lists nothing again.
+    _entry_of: tuple[str, AlbumEntry] | None = None
 
     _app: AppClient | None
     _coordinator: FrameCoordinator
@@ -82,19 +89,23 @@ class BluetoothMixin:
         link = self.bluetooth
         if link is None or self._app is None or not self.frame.fetches_on_wake:
             return False
+        started = self._ctx[delivery.id].get("confirm_started")
+        # Not the first try, or a restart cut it off: the picture may not be wanted any more.
+        resumed = bool(started) or self._uploaded_now != delivery.id
+        if not started:
+            since = (delivery.work_started_at or delivery.updated_at) if resumed else None
+            started = (since or dt_util.utcnow()).isoformat()
+            # Saved in any case: it also keeps an old picture from being uploaded once more.
+            await self._note(delivery, confirm_started=started)
         if not link.reachable:
             await self._note(delivery, bluetooth_missed=True)
             return False
-        # Set: a restart cut this confirmation off, so the picture may not be wanted any more.
-        resumed = self._ctx[delivery.id].get("confirm_started")
-        if resumed and not self._still_next(resumed):
+        if resumed and not self._still_next(started):
             return False
-        t0 = datetime.fromisoformat(resumed) if resumed else dt_util.utcnow()
-        if not resumed or delivery.phase is not DeliveryPhase.CONFIRMING:
+        t0 = datetime.fromisoformat(started)
+        if delivery.phase is not DeliveryPhase.CONFIRMING:
             delivery = await self._set(
-                delivery,
-                phase=DeliveryPhase.CONFIRMING,
-                ctx={"confirming": True, "confirm_started": t0.isoformat()},
+                delivery, phase=DeliveryPhase.CONFIRMING, ctx={"confirming": True}
             )
         self._coordinator.expect(variant)
         try:
@@ -110,13 +121,13 @@ class BluetoothMixin:
             # Whatever breaks here, the cloud can still bring the picture.
             _LOGGER.exception("Bluetooth of %s failed", log_id(self.frame.device_id))
             return False
-        await self._note(delivery, bluetooth_missed=outcome is Outcome.UNREACHED)
+        await self._note(delivery, bluetooth_missed=outcome in _WORTH_ANOTHER)
         if outcome is not Outcome.SHOWN:
             return False
         self._coordinator.note_on_frame(entry.album_id)
-        await self._note(delivery, bluetooth_key=object_key(entry.main_url))
         delivery = self._deliveries[delivery.id]
         await self._see_report(delivery)
+        await self._note(delivery, **self._late_after(object_key(entry.main_url)))
         delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
         await self._finish(delivery, DeliveryPhase.SHOWN)
         return True
@@ -139,8 +150,9 @@ class BluetoothMixin:
         status = self._coordinator.data
         if status is None or not self._coordinator.last_update_success:
             return False
-        key = status.reported.object_key if status.reported else None
-        return key in (self._ctx[delivery.id].get("baseline_key"), object_key(entry.main_url))
+        key = self._reported_key()
+        known = (self._ctx[delivery.id].get("baseline_key"), object_key(entry.main_url))
+        return key in known or self._known_key(key)
 
     async def _see_report(self, delivery: Delivery) -> None:
         """Read the status once the frame shows the picture, or the panel keeps the old one."""
@@ -187,7 +199,8 @@ class BluetoothMixin:
         made room in the album, and its copy in the library was just proven undamaged.
         """
         assert self._app is not None
-        album = self._coordinator.album or []
+        # Listed now: only an entry that is really gone lets a picture go.
+        album = await self._list_album()
         sync_map = self.sync.map
         storage = FrameStorage(memory.shown, memory.stored, memory.twice)
         removal = FrameRemoval(self._app, self.sync, self.frame)
@@ -215,6 +228,11 @@ class BluetoothMixin:
 
     async def _uploaded_entry(self, delivery: Delivery, variant: bytes) -> AlbumEntry | None:
         """Return the album entry of this upload; the cloud lists it a few seconds later."""
+        if self._entry_of is not None and self._entry_of[0] == delivery.id:
+            return self._entry_of[1]
+        assert self._app is not None
+        if not (self._app.calls_to_spare or delivery.priority >= PRIORITY_MANUAL):
+            return None
         before = self._ctx[delivery.id].get("newest_before") or 0
         for seconds in ALBUM_LOOKS:
             await _pause(seconds)
@@ -227,5 +245,6 @@ class BluetoothMixin:
                 _LOGGER.debug("Upload on %s not found: %s", log_id(self.frame.device_id), err)
                 continue
             if entry is not None and entry.album_id > before:
+                self._entry_of = (delivery.id, entry)
                 return entry
         return None

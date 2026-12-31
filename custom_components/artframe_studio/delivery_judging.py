@@ -13,6 +13,7 @@ from .api.errors import ApiError
 from .capabilities import reported_may_lag
 from .const import CONFIRM_POLL_TIMEOUT_SECONDS, CONFIRM_STEP_TIMEOUT_SECONDS, FRAME_ALBUM_LIMIT
 from .coordinator import fetch_bytes
+from .delivery_late import LateReportMixin
 from .imaging import InvalidImageError
 from .imaging_compare import matching_turn
 from .library_errors import LibraryError
@@ -51,7 +52,7 @@ _UPLOADED_PHASES = frozenset(
 )
 
 
-class JudgeMixin:
+class JudgeMixin(LateReportMixin):
     """Compares the picture a frame reports, or holds in its album, with a delivery's variant."""
 
     _hass: HomeAssistant
@@ -171,6 +172,8 @@ class JudgeMixin:
         """
         if status is None or status.reported is None or status.reported.object_key == baseline:
             return None
+        if self._known_key(status.reported.object_key):
+            return None  # the cloud only now names what the frame got over Bluetooth before
         raw = self._coordinator.cached
         if raw is None:
             return None

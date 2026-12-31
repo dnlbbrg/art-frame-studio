@@ -126,6 +126,7 @@ class ConfirmMixin(ArrivalMixin, BluetoothMixin, ResendMixin, JudgeMixin):
         next try. An answer that leaves it open keeps it True: a restart then only confirms.
         """
         left_open: ApiUnclearError | None = None
+        self._uploaded_now, self._entry_of = delivery.id, None
         for pause in (*UPLOAD_RETRY_PAUSES, None):
             try:
                 await self._openapi.upload(self.frame.device_id, variant)
@@ -330,6 +331,7 @@ class ConfirmMixin(ArrivalMixin, BluetoothMixin, ResendMixin, JudgeMixin):
     @callback
     def _on_refresh(self) -> None:
         """Look at a regular refresh once for a picture that arrived after its delivery gave up."""
+        self._see_caught_up()
         if self._late_task is not None and not self._late_task.done():
             return
         if self._late_candidate() is None:
