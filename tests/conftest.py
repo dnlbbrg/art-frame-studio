@@ -32,6 +32,20 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Enable loading custom integrations in every test."""
 
 
+@pytest.fixture(autouse=True, scope="session")
+def no_name_service() -> Iterator[None]:
+    """Answer the host name lookup of a refused request, which Home Assistant leaves to the machine.
+
+    It is a blocking call: on a Mac with a slow name service it took 35 s for 127.0.0.1 and
+    outlived the test, which then failed for the thread it left behind.
+    """
+    with patch(
+        "homeassistant.components.http.ban.gethostbyaddr",
+        lambda address: ("localhost", [], [address]),
+    ):
+        yield
+
+
 @pytest.fixture(autouse=True)
 def no_starter_pictures(request: pytest.FixtureRequest) -> Iterator[None]:
     """Set the integration up without the starter pictures, so each test's library is its own.
