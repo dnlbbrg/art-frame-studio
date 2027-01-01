@@ -62,7 +62,19 @@ Show only for a while, pause or resume the slideshow, download the current image
 
 With an app account the panel lists the pictures stored on the frame, at most ten. A tap on one opens its library copy ("Open in the library") and the way back leads to the frame. A picture that is in the library trash but still on the frame is dimmed and marked.
 
-Administrators get a "…" menu on every picture (on a touch screen a tap on the picture opens it): "Open in the library" and "Delete from frame". Deleting is held, not tapped: keep pressing until the entry is filled. Before a picture leaves the frame, Art Frame Studio checks its copy in the library, and the copy stays there. The picture on display is never deleted ("On display right now. Send another picture first."). A frame that is asleep lets go at its next wake: the picture is dimmed with a moon until then, and the panel says so instead of claiming it is gone. When pictures lie in the trash but are still on the frame, the notice under the strip offers "Delete from the frame too", which deletes them one after the other and says how many are left if one fails. Pictures that take a place on the frame but are in no album are only counted in a notice and are never deleted. Trashing the library's copy of a frame picture offers the same, unchecked: "Delete from <frames> too".
+Administrators get a "…" menu on every picture (on a touch screen a tap on the picture opens it): "Open in the library", "Keep on this frame" and "Delete from frame". Deleting is held, not tapped: keep pressing until the entry is filled. Before a picture leaves the frame, Art Frame Studio checks its copy in the library, and the copy stays there. The picture on display is never deleted ("On display right now. Send another picture first."). A frame that is asleep lets go at its next wake: the picture is dimmed with a moon until then, and the panel says so instead of claiming it is gone. When pictures lie in the trash but are still on the frame, the notice under the strip offers "Delete from the frame too", which deletes them one after the other and says how many are left if one fails. Pictures that take a place on the frame but are in no album are only counted in a notice and are never deleted. Trashing the library's copy of a frame picture offers the same, unchecked: "Delete from <frames> too".
+
+### Keep pictures on the frame
+
+"Keep on this frame" in that menu spares a picture when room is needed for a new one. It carries a pin at all times, here and in the library, and "Allow deletion" ends it. You can also tick "Keep on this frame" when you send a picture: it is kept as soon as the frame has it.
+
+- A frame can keep seven pictures, three fewer than it holds. A frame that takes fewer pictures can keep fewer. The line above the strip counts them.
+- A kept picture is never deleted by itself, by "Delete the oldest image" or by an automation. Deleting it by hand asks a question of its own.
+- Sending a kept picture again keeps its newest copy on the frame, and the older one goes.
+- Keeping a picture that waits to be deleted cancels that.
+- A picture you delete in the SwitchBot app is no longer kept once the album has come without it twice.
+
+Keeping is for administrators and needs the app account.
 
 ## History
 

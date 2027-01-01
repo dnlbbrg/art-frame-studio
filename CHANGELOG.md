@@ -4,6 +4,12 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+### Added
+
+- Frames: keep up to seven pictures on a frame. A pin marks them and no new picture takes their place. [#19](https://github.com/dnlbbrg/art-frame-studio/issues/19)
+- Sending: tick "Keep on this frame" and the picture stays once the frame has it.
+- Actions: `keep_on_frame` keeps a picture on a frame or allows its deletion again.
+
 ## [0.7.0] · 2027-01-01
 
 ### Added

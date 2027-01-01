@@ -4,7 +4,7 @@ Actions, entities, events and examples for your automations.
 
 ## Actions
 
-Thirteen actions, all under `artframe_studio.`: `show_image`, `show_random`, `show_temporarily`, `restore`, `next`, `previous`, `import_media`, `start_rotation`, `stop_rotation`, `delete_from_frame`, `sleep`, `wake` and `tidy_library`. Every field is in the [actions reference](#actions-reference).
+Fourteen actions, all under `artframe_studio.`: `show_image`, `show_random`, `show_temporarily`, `restore`, `next`, `previous`, `import_media`, `start_rotation`, `stop_rotation`, `delete_from_frame`, `keep_on_frame`, `sleep`, `wake` and `tidy_library`. Every field is in the [actions reference](#actions-reference).
 
 ## Show an image
 
@@ -119,7 +119,7 @@ The library is also a media source in the Home Assistant media browser.
 
 ## Actions reference
 
-Every action takes a target: pick frames or devices as the action's target, or give `place_id` to address every frame of a wall place. The actions that show pictures return the created jobs as optional response data. Who may call what: `show_image` and `show_temporarily` are open to every user with a library image (`image_id`) and need an administrator for a web address or media item; `show_random`, `restore`, `next`, `previous`, `sleep` and `wake` are open to every user; `start_rotation`, `stop_rotation`, `delete_from_frame`, `import_media` and `tidy_library` are for administrators. Calls without a user (automations, scripts) are trusted.
+Every action takes a target: pick frames or devices as the action's target, or give `place_id` to address every frame of a wall place. The actions that show pictures return the created jobs as optional response data. Who may call what: `show_image` and `show_temporarily` are open to every user with a library image (`image_id`) and need an administrator for a web address or media item; `show_random`, `restore`, `next`, `previous`, `sleep` and `wake` are open to every user; `start_rotation`, `stop_rotation`, `delete_from_frame`, `keep_on_frame`, `import_media` and `tidy_library` are for administrators. Calls without a user (automations, scripts) are trusted.
 
 `fit` is `cover` (the picture is cropped to fill the frame) or `contain` (the whole picture with a border), `cover` by default.
 
@@ -149,8 +149,11 @@ Every action takes a target: pick frames or devices as the action's target, or g
 | | `quiet_hours_start`, `quiet_hours_end` | no | Deprecated: use sleep times. Both or none. |
 | `stop_rotation` | `place_id` | no | Pauses the slideshow, its settings are kept. |
 | `delete_from_frame` | `place_id` | no | As above. |
-| | `which` | no | `oldest`, `newest` or `random`. Give either this or `image_id`. |
-| | `image_id` | no | The library picture to delete from the frame. Needs the app account. Its copy is verified first, and the picture on display is refused. |
+| | `which` | no | `oldest`, `newest` or `random`, kept pictures are passed over. Give either this or `image_id`. |
+| | `image_id` | no | The library picture to delete from the frame. Needs the app account. Its copy is verified first, and the picture on display or a kept one is refused. |
+| `keep_on_frame` | `place_id` | no | As above. |
+| | `image_id` | yes | The library picture to keep. It must be on the frame. Needs the app account. |
+| | `keep` | no | `true` keeps it, `false` allows its deletion again, `true` by default. |
 | `sleep` | `place_id` | no | Without any target the whole home sleeps. |
 | | `until` | no | When the frames wake, at most a year ahead. Empty: until woken. |
 | `wake` | `place_id` | no | Ends every sleep hold that reaches these frames. Weekly sleep times and the pause while nobody is home stay. |

@@ -26,7 +26,7 @@ Art Frame Studio ist eine Integration für Home Assistant. Sie steuert den Switc
 - **Eine Wand statt einer Liste.** Zieh deine Rahmen auf ein Foto deiner eigenen Wand und sieh, was jeder gerade zeigt.
 - **Ein Bildstudio.** Schneide jedes Bild für Hochformat und Querformat zu, begradige es und passe Licht und Farbe an. Das Original bleibt unverändert.
 - **Diashows im passenden Takt.** Jede Stunde, jedes zweite Wochenende oder passend zur Jahreszeit. Nachts ist Ruhe, auf Wunsch auch, solange niemand zu Hause ist.
-- **Gemacht für Automationen.** Entitäten für jeden Rahmen, dreizehn Aktionen, fünf Ereignisse und ein Auslöser, bevor ein Akku leer wird.
+- **Gemacht für Automationen.** Entitäten für jeden Rahmen, vierzehn Aktionen, fünf Ereignisse und ein Auslöser, bevor ein Akku leer wird.
 
 <table align="center"><tr>
 <td align="center" valign="top"><img width="440" alt="Die Bibliothek: links Alben und Quellen, rechts das Raster der Bilder mit Suche und Filtern" src="images/de/library.png"><br><sub>Bibliothek</sub></td>
@@ -82,6 +82,7 @@ Das App-Konto ist freiwillig. Das Passwort dient nur der Anmeldung und wird nich
 | Bibliothek, Senden, Diashows, Ruhezeiten, Wand | ja | ja |
 | Bilder sehen, die auf dem Rahmen liegen | nein | ja |
 | Voller Rahmen (zehn Bilder) | nimmt nichts mehr an | das älteste Bild wird gesichert und macht Platz |
+| Bilder auf dem Rahmen behalten | nein | ja, bis zu sieben |
 | Rahmen der 1. Generation | zeigt Neues erst, wenn er von selbst aufwacht | wird nach dem Senden geweckt |
 
 Konten mit Bestätigungscode (Zwei-Faktor-Anmeldung) lassen sich nicht verbinden.
@@ -100,6 +101,12 @@ Ein Rahmen der 1. Generation holt ein neues Bild erst, wenn er geweckt wird. Hö
 Meist erscheint das Bild in unter einer Minute. Schläft der Rahmen, dauert es länger. Unter **Aktivität** siehst du, wie weit es ist.
 
 <p align="center"><img width="720" alt="Die Seite Rahmen: vier Rahmen mit Bild, nächstem Wechsel und Akkustand, rechts die Bibliothek" src="images/de/frames.png"><br><sub>Alle Rahmen auf einen Blick</sub></p>
+
+### Bilder auf dem Rahmen behalten
+
+Soll ein Bild auf dem Rahmen bleiben? Wähle in seinem Menü **Auf diesem Rahmen behalten** oder setz beim Senden das gleichnamige Häkchen. Es trägt dann immer eine Stecknadel und macht keinem neuen Bild Platz. Mit **Löschen erlauben** endet das.
+
+Ein Rahmen kann sieben Bilder behalten. Löschst du ein behaltenes Bild von Hand, fragt das Panel vorher eigens nach. Dafür brauchst du das App-Konto und Administratorrechte.
 
 [Mehr zu Wand und Rahmen](https://alles-automatisch.de/lernen/art-frame-studio-wand-rahmen) · [Mehr zum Senden](https://alles-automatisch.de/lernen/art-frame-studio-bilder-senden)
 
@@ -188,6 +195,7 @@ actions:
 | `start_rotation`, `stop_rotation` | eine Diashow starten oder pausieren |
 | `sleep`, `wake` | Rahmen schlafen legen oder wecken |
 | `delete_from_frame` | ein Bild vom Rahmen löschen |
+| `keep_on_frame` | ein Bild auf dem Rahmen behalten oder sein Löschen wieder erlauben |
 | `import_media`, `tidy_library` | Bilder in die Bibliothek holen, Bibliothek aufräumen |
 
 Alle [Felder](guide/automations.md#actions-reference) und [Ereignisse](guide/automations.md#events-and-triggers) stehen in der englischen Referenz, fertige Beispiele auf [alles-automatisch.de](https://alles-automatisch.de/lernen/art-frame-studio-automationen).
@@ -198,7 +206,7 @@ Alle [Felder](guide/automations.md#actions-reference) und [Ereignisse](guide/aut
 |---|---|
 | Token oder Secret wird abgelehnt | Beide neu aus der App kopieren. Wer sich in der App abmeldet, bekommt ein neues Token. |
 | Bild gesendet, aber nicht zu sehen | Unter **Aktivität** steht der Grund. Prüf, ob der Rahmen online ist und Platz hat. |
-| Rahmen ist voll | App-Konto verbinden oder in der SwitchBot-App ein Bild löschen. |
+| Rahmen ist voll | App-Konto verbinden oder in der SwitchBot-App ein Bild löschen. Sollen alle Bilder dort bleiben, erlaube bei einem das Löschen. |
 | Rahmen ist offline | Akku und WLAN prüfen, dann **Erneut prüfen**. Das Bild erscheint, sobald er sich wieder meldet. Bei einem Rahmen der 1. Generation hilft [Bluetooth](#bluetooth). |
 | Diashow wechselt nicht | Ruhezeiten, Zeitplan und Bedingungen unter **Nur wenn** ansehen. |
 | Bild steht auf dem Kopf | Am Rahmen: in der SwitchBot-App den Montagewinkel einstellen und neu senden. Nur in der Vorschau: auf der Seite des Rahmens **Umdrehen** wählen. |

@@ -26,7 +26,7 @@ Art Frame Studio is a Home Assistant integration for the SwitchBot AI Art Frame 
 - **A wall instead of a list.** Drag your frames onto a photo of your own wall and see what each one shows.
 - **An image studio.** Crop, straighten and adjust each picture for portrait and landscape frames. The original stays untouched.
 - **Slideshows with a rhythm.** Every hour, every second weekend or whatever fits the season, with quiet nights and a pause while nobody is home.
-- **Made for automations.** Entities for every frame, thirteen actions, five events and a trigger before a battery runs out.
+- **Made for automations.** Entities for every frame, fourteen actions, five events and a trigger before a battery runs out.
 
 <table align="center"><tr>
 <td align="center" valign="top"><img width="440" alt="The library: albums on the left, a grid of pictures on the right, a search field and filters" src="https://raw.githubusercontent.com/dnlbbrg/art-frame-studio/main/docs/images/library.png"><br><sub>Library</sub></td>

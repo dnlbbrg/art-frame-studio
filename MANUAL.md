@@ -122,7 +122,8 @@ One-way migrations (an older version cannot read the result):
 | `/config/.storage/artframe_studio.frame_settings` | Per-frame settings | truth |
 | `/config/.storage/artframe_studio.app_tokens` | App account tokens (no password) | truth (secret) |
 | `/config/.storage/artframe_studio.limiter` | Request counters, seven days | derived (statistics) |
-| `/config/.storage/artframe_studio.deliveries_<frame>`, `.frame_sync_<frame>`, `.frame_sync_downloads`, `.shown_since`, `.offline_since`, `.battery_readings`, `.frame_dedupe`, `.presence` | Delivery history, frame backup map, shown-since and offline-since times, battery readings, picture matches of frame copies, since when counted persons are away | derived or history |
+| `/config/.storage/artframe_studio.frame_sync_<frame>` | Frame backup map, and the pictures a person keeps on the frame (`kept`, `wanted` for those on their way) | derived from the next listings, except `kept` and `wanted`, which only this file holds |
+| `/config/.storage/artframe_studio.deliveries_<frame>`, `.frame_sync_downloads`, `.shown_since`, `.offline_since`, `.battery_readings`, `.frame_dedupe`, `.presence` | Delivery history, daily downloads, shown-since and offline-since times, battery readings, picture matches of frame copies, since when counted persons are away | derived or history |
 | `/config/.storage/core.config_entries` | SwitchBot token and secret, options such as the daily share | truth (secret) |
 
 ## 7. Backup and restore drill
