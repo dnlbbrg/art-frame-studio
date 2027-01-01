@@ -12,6 +12,8 @@ export type DeleteTarget = { album_id: number } | { image_id: string } | { which
 export interface DeleteJob {
   device_id: string;
   target: DeleteTarget;
+  /** A kept picture, and the person was asked. */
+  kept?: boolean;
 }
 /** `left`: pictures still on the frame that no wake will take (the failed one and those after it), `error`: the reason that stopped the run. */
 export interface DeleteRun {
@@ -49,7 +51,7 @@ export async function deleteEach(store: Store, jobs: readonly DeleteJob[], onSte
       break;
     }
     try {
-      const res = await store.actions.deleteOnFrame(job.device_id, job.target);
+      const res = await store.actions.deleteOnFrame(job.device_id, job.target, job.kept);
       if (res?.state === "pending") run.pending += 1;
       else run.done += 1;
       onStep?.(i + 1);

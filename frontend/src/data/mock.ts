@@ -77,7 +77,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
   let deliveries: DeliveryEntry[] = structuredClone(data.bootstrap.deliveries);
   let backgrounds: BackgroundEntry[] = structuredClone(data.bootstrap.backgrounds);
   let frameSync = structuredClone(data.bootstrap.frame_sync);
-  const frameAlbums = mockFrameAlbums({ frames: () => frames, images: () => images, fixture: options.fixture, scale });
+  const frameAlbums = mockFrameAlbums({ frames: () => frames, images: () => images, fixture: options.fixture, scale, changed: (entry) => emit({ type: "frame", entry: structuredClone(entry) }) });
   // Home Assistant's per-user frontend data; one mock is one user, in memory like everything else
   const userData = new Map<string, unknown>();
   // Only the battery fixture has readings; every other fixture is a frame without history.
@@ -339,8 +339,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
       frames = frames.map((f) => (f.info.device_id === device_id ? next : f));
       return { ...next, turn_resend: current.current_image_id && current.info.mounting % 180 !== info.mounting % 180 ? info.orientation : null }; // delivery_turn
     },
-    "artframe_studio/frame/album": frameAlbums.album,
-    "artframe_studio/frame/delete": frameAlbums.remove,
+    ...frameAlbums,
     "artframe_studio/frame_sync/retry": ({ device_id }) => {
       // A retry finds nothing new in the mock: the frames it covers report done right away.
       for (const [id, status] of Object.entries(frameSync)) {

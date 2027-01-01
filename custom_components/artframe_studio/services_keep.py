@@ -11,7 +11,6 @@ import probatio
 
 from .const import DOMAIN
 from .frame_keep import async_set_kept
-from .runtime import async_notify_changed
 from .service_schemas import TARGET
 from .services_frames import each_frame
 
@@ -39,7 +38,6 @@ def async_setup_keep_service(hass: HomeAssistant, addressed: Addressed) -> None:
             result = await async_set_kept(
                 runtime, device_id, image_id=call.data["image_id"], keep=call.data["keep"]
             )
-            async_notify_changed(hass, "frames", {"device_id": device_id})
             return {"device_id": device_id, **result}
 
         return {"frames": await each_frame(runtime, device_ids, keep)}

@@ -17,6 +17,7 @@ import "../../components/af-segmented";
 import "../../components/af-list-item";
 import "../../components/af-sheet";
 import { cropBox, cropStyles } from "./lib-crop";
+import { fullReason, keeps, keepsNoMore } from "./kept";
 import { leftPage } from "./selection-entries";
 import { sendStyles } from "./lib-send-styles";
 import "./note-strings";
@@ -46,6 +47,8 @@ export class LibSend extends AfElement {
   @state() private picked: string[] = [];
   @state() private fit: "cover" | "contain" = "cover";
   @state() private temporary = false;
+  /** The pictures stay on their frames: nothing else makes room with them. */
+  @state() private keep = false;
   @state() private duration = "3600";
   @state() private busy = false;
   /** Pictures already queued by a send that failed part way; they leave the dialog. A new set per opening. */
@@ -61,6 +64,7 @@ export class LibSend extends AfElement {
       this.picked = this.preselect.length ? this.preselect : frames.length === 1 ? [frames[0]!.info.device_id] : [];
       this.fit = this.defaultFit;
       this.temporary = false;
+      this.keep = false;
       this.busy = false;
       this.sent = new Set();
       this.gone = new Set();
@@ -138,6 +142,9 @@ export class LibSend extends AfElement {
     const store = this.store.value;
     const temporarySeconds = this.temporary ? (this.duration === "midnight" ? secondsUntilMidnight(new Date()) : Number(this.duration)) : null;
     const fit = this.fit;
+    const choice = this.keepChoice(plan.pairs);
+    // the choice is named both ways: an open "keep" of an earlier send of the same picture ends with an empty box
+    const keep = choice && !choice.already ? { keep: this.keep && !choice.reason } : {};
     // One picture goes to all its frames in one command. Several go one pair each: the command sends every picture to every target.
     const commands = images.length === 1 ? [{ image_ids: [images[0]!.id], targets: plan.pairs.map((p) => p.deviceId) }] : plan.pairs.map((p) => ({ image_ids: [p.imageId], targets: [p.deviceId] }));
     const opening = this.sent;
@@ -145,7 +152,7 @@ export class LibSend extends AfElement {
     this.busy = true;
     try {
       for (const command of commands) {
-        await store.actions.send({ ...command, fit, temporary_seconds: temporarySeconds });
+        await store.actions.send({ ...command, fit, temporary_seconds: temporarySeconds, ...keep });
         queued += 1;
       }
       emit(this, "lib-sent", { count: plan.pairs.length });
@@ -164,6 +171,31 @@ export class LibSend extends AfElement {
       store.toast((err as { code?: string }).code === "budget_exhausted" ? budgetExhaustedText() : t("lib.send.failed", { reason: errorReason(err) }), { tone: "red" });
       return false;
     }
+  }
+
+  /** What the box "keep" can do for these pairs; null hides it: not an administrator, or a frame that can keep nothing. */
+  private keepChoice(pairs: readonly { imageId: string; deviceId: string }[]): { already: boolean; reason: string } | null {
+    const all = pairs.map((p) => ({ ...p, frame: this.store.value.frame(p.deviceId) }));
+    if (!all.length || !this.store.value.state.isAdmin || all.some((p) => !p.frame?.kept?.most)) return null;
+    const open = all.filter((p) => !keeps(p.frame!, p.imageId));
+    const full = open.find((p) => keepsNoMore(p.frame!));
+    return { already: !open.length, reason: full ? fullReason(full.frame!) : "" };
+  }
+
+  private renderKeep(pairs: readonly { imageId: string; deviceId: string }[]): TemplateResult | typeof nothing {
+    const choice = this.keepChoice(pairs);
+    if (!choice) return nothing;
+    const note = choice.already ? t("lib.send.keepAlready") : choice.reason || t("lib.send.keepNote");
+    return html`<div class="block">
+      <af-checkbox
+        class="keep"
+        label=${t("lib.send.keep", { n: pairs.length })}
+        description=${note}
+        ?checked=${choice.already || (this.keep && !choice.reason)}
+        ?disabled=${choice.already || !!choice.reason}
+        @af-change=${(e: CustomEvent<boolean>) => (this.keep = e.detail)}
+      ></af-checkbox>
+    </div>`;
   }
 
   private toggle(id: string, on: boolean): void {
@@ -332,7 +364,7 @@ export class LibSend extends AfElement {
             : html`${gone}${allOffline ? this.renderAllOffline(frames) : nothing}
                 <div class="cols ${narrow ? "narrow" : ""}">
                   ${picture}
-                  <div class="col">${list}${temporary}</div>
+                  <div class="col">${list}${this.renderKeep(plan.pairs)}${temporary}</div>
                 </div>`
       }
       ${helper && !nothingLeft ? html`<div slot="footer" class="grow ${narrow ? "alone" : ""}">${helper}</div>` : nothing}

@@ -10,7 +10,6 @@ import probatio
 
 from .const import DOMAIN
 from .frame_keep import async_set_kept
-from .runtime import async_notify_changed
 from .websocket_common import Connection, _require_frame, _rt
 
 
@@ -42,5 +41,4 @@ async def ws_frame_keep(hass: HomeAssistant, connection: Connection, msg: dict[s
         image_id=msg.get("image_id"),
         keep=msg["keep"],
     )
-    async_notify_changed(hass, "frames", {"device_id": device_id})
     connection.send_result(msg["id"], result)

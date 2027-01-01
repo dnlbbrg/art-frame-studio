@@ -76,6 +76,12 @@ export const albumStyles = css`
     background: var(--af-surface-raised);
     color: var(--af-text-2);
   }
+  /* kept on the frame: always there, in the corner no other mark and no menu uses */
+  .pin {
+    top: auto;
+    bottom: var(--af-space-1);
+    color: var(--af-text);
+  }
   .thumb {
     position: relative;
     aspect-ratio: 3 / 4;

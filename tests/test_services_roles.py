@@ -28,6 +28,7 @@ ADMIN_SAMPLES: dict[str, dict[str, Any]] = {
     "start_rotation": {"place_id": "missing", "album_id": "missing"},
     "stop_rotation": {"place_id": "missing"},
     "delete_from_frame": {"device_id": "missing", "which": "oldest"},
+    "keep_on_frame": {"device_id": "missing", "image_id": "missing"},
     "import_media": {"url": "https://example.com/a.png"},
     "tidy_library": {"action": "check"},
 }

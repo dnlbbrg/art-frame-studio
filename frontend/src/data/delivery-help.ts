@@ -23,7 +23,7 @@ export function deliveryHelp(phase: string, error: string | null = null): HelpKe
     case "cancelled":
       return "help.send.cancel";
     case "failed":
-      if (error === "frame_full") return "help.repair.frameFull";
+      if (error === "frame_full" || error === "only_kept") return "help.repair.frameFull";
       if (error === "variant_too_large") return "help.send.tooLarge";
       if (error === "disk_full") return "help.repair.storageLow";
       return "help.send.notShown";

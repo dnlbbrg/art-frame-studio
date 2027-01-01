@@ -16,6 +16,7 @@ import "../../components/af-menu";
 import "../../components/af-resize-handle";
 import type { MenuItem } from "../../components/af-menu";
 import { sheetHoldsKey } from "../../components/af-sheet";
+import { keptItems, keptText } from "./kept";
 import { cropStyles } from "./lib-crop";
 import { renderFit } from "./viewer-fit";
 import { creditLine } from "./lib-credit";
@@ -200,6 +201,7 @@ export class LibViewer extends AfElement {
 
   private moreItems(image: ImageEntry): MenuItem[] {
     const items: MenuItem[] = [{ id: "download", label: t("lib.menu.download"), icon: "download" }];
+    if (!this.trashed && this.admin) items.push(...keptItems(this.frames, image));
     if (!this.trashed && this.admin && trashable(image)) items.push({ id: "trash", label: t("lib.menu.trash"), icon: "trash", destructive: true });
     return items;
   }
@@ -292,6 +294,7 @@ export class LibViewer extends AfElement {
           <!-- its own line, not the field's helper: the inline field hangs out of the column, and the count stands on the text edge -->
           <div class="count" aria-live="polite">${this.typed !== null && this.typed >= TITLE_MAX - TITLE_NOTICE ? t("lib.viewer.titleCount", { n: this.typed, max: TITLE_MAX }) : nothing}</div>
           <div class="meta">${meta}</div>
+          ${keptText(this.frames, image.id) ? html`<div class="meta kept"><af-icon name="pin" size="16"></af-icon> ${keptText(this.frames, image.id)}</div>` : nothing}
           ${image.credit ? html`<div class="meta credit">${creditLine(image.credit)}</div>` : nothing}
         </div>
         ${

@@ -105,6 +105,7 @@ class StoredMixin(KeptMixin):
         """Return what the frame held when last read, for the diagnostics. Numbers, no serials."""
         return {
             **self._stored_data(),
+            "wanted": len(self.wanted),
             "read_at": self.storage_at and self.storage_at.isoformat(),
             "on_frame": sum(1 for r in self.entries.values() if r.get("on_frame")),
         }

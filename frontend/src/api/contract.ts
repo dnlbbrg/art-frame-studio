@@ -8,6 +8,7 @@
  */
 import type { RecipeV2 } from "../editor/recipe";
 import type { EditReply } from "./contract-edit";
+import { FRAME_COMMANDS, type FrameAlbum, type FrameCommands } from "./contract-frames";
 import { INSIGHTS_COMMANDS, type FitReason, type InsightsCommands, type InsightsState } from "./contract-insights";
 import type { ConditionCandidates, NobodyHome, RotationStatus } from "./contract-conditions";
 import type { Rotation, RotationDraft, RotationFrameResult, RotationPreview, RotationSave, RotationSource } from "./contract-rotation";
@@ -21,6 +22,7 @@ export type * from "./contract-conditions";
 export type * from "./contract-sleep";
 export type * from "./contract-walls";
 import type { BackgroundBox, BackgroundEntry, BackgroundMeasure, Place, Placement } from "./contract-walls";
+export type * from "./contract-frames";
 export type * from "./contract-tidy";
 export type * from "./contract-insights";
 export type * from "./contract-hass";
@@ -304,6 +306,8 @@ export interface FrameEntry {
   reported_may_lag: boolean;
   /** Why a fitting slideshow sent its last picture; it speaks for the frame only while `image_id` is the picture shown. Optional for fixtures and an older backend. */
   shown_reason?: { image_id: string; reason: FitReason } | null;
+  /** The library images kept on the frame, the places taken (with those on their way) and how many there are; null when it can keep none. */
+  kept?: { image_ids: string[]; taken: number; most: number } | null;
 }
 
 export interface Usage {
@@ -391,13 +395,6 @@ interface LibraryPage {
   total: number;
 }
 
-export interface FrameAlbum {
-  /** `image_id`: library copy (null while not copied); `in_trash`: that copy is trashed; `pending`: gone at the frame's next wake; `deletable`: "on_display" never goes. Older backends omit new fields. */
-  entries: (AlbumEntry & { proxied_thumb_url: string; image_id?: string | null; in_trash?: boolean; pending?: boolean; deletable?: "yes" | "on_display" })[];
-  capacity: number;
-  unknown_stored?: number;
-}
-
 /** Live updates pushed by `artframe_studio/subscribe`. */
 export type LiveEvent =
   | { type: "frame"; entry: FrameEntry }
@@ -433,9 +430,11 @@ export interface SendRequest {
   targets: string[];
   fit: "cover" | "contain";
   temporary_seconds?: number | null;
+  /** Keep the pictures on their frames (admin); left out, an earlier choice for the picture stays. */
+  keep?: boolean;
 }
 
-export interface CommandMap extends InsightsCommands {
+export interface CommandMap extends InsightsCommands, FrameCommands {
   "artframe_studio/bootstrap": { req: Record<string, never>; res: Bootstrap };
   "artframe_studio/library/list": {
     req: { cursor?: string | null; limit?: number; album?: string | null; query?: string | null; view?: "all" | "imports" | "trash"; frame?: string | null };
@@ -492,11 +491,6 @@ export interface CommandMap extends InsightsCommands {
   };
   /** `fresh: false` (panel extension) signs the album the backend already holds anew, without an app request. */
   "artframe_studio/frame/album": { req: { device_id: string; fresh?: boolean }; res: FrameAlbum };
-  /** Panel extension: delete one picture on the frame after its verified backup (admin), named by exactly one key. */
-  "artframe_studio/frame/delete": {
-    req: { device_id: string } & ({ album_id: number } | { image_id: string } | { which: "oldest" | "newest" | "random" });
-    res: { deleted_index: number | null; remaining: number | null; state?: "done" | "pending" };
-  };
   /** Copy the frames' pictures again now, after a failure or a reached daily limit (admin). */
   "artframe_studio/frame_sync/retry": { req: { device_id?: string }; res: { frame_sync: Record<string, FrameSyncStatus> } };
   /** `placements` store the wall with its frames in one step: a failure leaves no empty wall. */
@@ -568,7 +562,7 @@ export const COMMANDS = [
   "artframe_studio/frame/command",
   "artframe_studio/frame/update",
   "artframe_studio/frame/album",
-  "artframe_studio/frame/delete",
+  ...FRAME_COMMANDS,
   "artframe_studio/frame_sync/retry",
   "artframe_studio/place/create",
   "artframe_studio/place/update",

@@ -43,7 +43,7 @@ import { isProtectedCopy, trashable, type TileChip } from "./copies";
 import { confirmCopyOf, type Confirm } from "./confirm-copy";
 import { alsoOnFrames, deleteBehind, frameJobs } from "./trash-copy-frames";
 import { guideAction } from "./guide-help";
-import { downloadAlbum, downloadImage } from "./downloads";
+import { downloadAlbum, runPictureItem } from "./downloads";
 import { keepEntries, stillHere } from "./selection-entries";
 import { fadeInParts, fadeOutParts } from "./scope-fade";
 import { clampScopeScroll, findScroller } from "./scope-scroll";
@@ -1114,8 +1114,8 @@ export class AfViewLibrary extends AfElement {
     if (id === "send") void this.sendPicture([image.id]);
     else if (id === "edit") this.navigate(this.keepWay(studioHref(this.basePath, image.id)));
     else if (id === "album") this.pickAlbum = [image.id];
-    else if (id === "download") downloadImage(image);
     else if (id === "trash") void this.trash([image.id]);
+    else void runPictureItem(this.store.value, id, image);
   }
 
   /** The album ZIP is an admin download; the server sends its signed links with the system info to admins only. */

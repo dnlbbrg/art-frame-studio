@@ -9,8 +9,11 @@ import "../../components/af-progress-line";
 
 type Entry = FrameAlbum["entries"][number];
 
+/** The picture on display. `on_frame` only says that the frame has fetched it: it decides on an older backend alone. */
+export const showing = (e: Entry): boolean => (e.deletable ? e.deletable === "on_display" : e.on_frame);
+
 /** The picture the menu or the button may take off the frame: not the one on display, not one that already waits for the frame. */
-export const goes = (e: Entry): boolean => e.deletable !== "on_display" && !e.on_frame && !e.pending;
+export const goes = (e: Entry): boolean => !showing(e) && !e.pending;
 
 /**
  * The question and the run of "Vom Rahmen löschen" in the album: one picture from its menu, or every picture whose
@@ -57,7 +60,7 @@ export class AlbumDelete implements ReactiveController {
     this.host.requestUpdate();
     const run = await deleteEach(
       store,
-      entries.map((e) => ({ device_id: this.env.device(), target: { album_id: e.album_id } })),
+      entries.map((e) => ({ device_id: this.env.device(), target: { album_id: e.album_id }, kept: e.kept })),
       (n) => {
         this.finished = n;
         this.host.requestUpdate();
@@ -74,11 +77,14 @@ export class AlbumDelete implements ReactiveController {
   render(frame: string): TemplateResult {
     const entries = this.shown;
     const n = entries.length;
+    const keeps = entries.filter((e) => e.kept).length;
+    const kept = n === 1 && !!keeps;
+    const some = n > 1 && keeps ? ` ${t("frames.album.deleteSomeKept", { k: formatNumber(keeps), n: keeps })}` : "";
     return html`<af-confirm
       ?open=${!!this.ask}
       ?busy=${this.busy}
-      heading=${n > 1 ? t("frames.album.deleteMany", { n: formatNumber(n), frame }) : t("frames.album.deleteOne", { frame })}
-      text=${t(n > 1 ? "frames.album.deleteTextMany" : "frames.album.deleteText")}
+      heading=${kept ? t("frames.album.deleteKept") : n > 1 ? t("frames.album.deleteMany", { n: formatNumber(n), frame }) : t("frames.album.deleteOne", { frame })}
+      text=${kept ? t("frames.album.deleteKeptText", { frame }) : t(n > 1 ? "frames.album.deleteTextMany" : "frames.album.deleteText") + some}
       confirm-label=${t("frames.delete.confirm")}
       irreversible
       @af-cancel=${() => this.cancel()}

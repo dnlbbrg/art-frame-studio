@@ -34,7 +34,7 @@ describe("mock and contract", () => {
           expect(f.info.area_id === null || known.has(f.info.area_id as string), name).toBe(true);
         }
       }
-      for (const f of data.bootstrap.frames) expect(sorted(f), name).toEqual(FRAME_ENTRY_KEYS.filter((k) => k !== "shown_reason" || f.shown_reason !== undefined).sort());
+      for (const f of data.bootstrap.frames) expect(sorted(f), name).toEqual(FRAME_ENTRY_KEYS.filter((k) => (k !== "shown_reason" && k !== "kept") || f[k] !== undefined).sort());
       // `credit` is optional: the fixtures predate it (their hashes are pinned) and hold no starter pictures
       for (const i of data.images) expect(sorted(i), name).toEqual(IMAGE_ENTRY_KEYS.filter((k) => k !== "credit" || i.credit !== undefined).sort());
       // `wait_until` and `work_started_at` are optional: the fixtures predate them (their hashes are pinned)

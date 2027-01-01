@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -9,6 +10,7 @@ from homeassistant.exceptions import ServiceValidationError
 import pytest
 
 from custom_components.artframe_studio.frame_keep import async_set_kept
+from custom_components.artframe_studio.frame_kept import WISH_LASTS
 
 from .frame_sync_support import (
     frame_counted_fetch,  # noqa: F401
@@ -154,3 +156,47 @@ async def test_what_cannot_be_kept_is_refused(rig: Removal, why: str) -> None:
     assert err.value.translation_key == (
         "delete_needs_app" if why == "no app" else "delete_not_found"
     )
+
+
+async def test_a_sent_picture_is_kept_once_the_frame_has_it(rig: Removal) -> None:
+    rig.fill(3)
+    await rig.know()
+    image_id = rig.map.entries[1]["image_id"]
+    await rig.map.want(image_id)
+    rig.map.follow_kept()
+    assert rig.map.kept == set()  # the older copy on the frame is not the one that was sent
+    await rig.reload()
+    await rig.map.record(4, "backup", "k4", 99)
+    assert rig.map.kept == set()
+    await rig.map.repoint("backup", image_id)
+    assert (rig.map.kept, rig.map.wanted) == ({4}, {})
+
+
+async def test_a_wish_follows_a_merge_and_ends_after_a_day(
+    rig: Removal, freezer: FrozenDateTimeFactory
+) -> None:
+    await rig.map.want("loser")
+    await rig.map.repoint("loser", "keeper")
+    assert list(rig.map.wanted) == ["keeper"]
+    freezer.tick(WISH_LASTS + timedelta(seconds=1))
+    rig.map.follow_kept()
+    assert rig.map.wanted == {}
+
+
+async def test_pictures_on_their_way_count_toward_the_limit(rig: Removal) -> None:
+    rig.fill(9)
+    await rig.know()
+    for album_id in range(1, 7):
+        await keep(rig, album_id)
+    assert rig.map.can_want(["new"])
+    assert not rig.map.can_want(["new", "other"])
+    await rig.map.want("new")
+    assert rig.map.can_want(["new"])
+    # One that is kept already takes no place of its own when it is sent again.
+    assert rig.map.can_want([rig.map.entries[1]["image_id"]])
+    with pytest.raises(ServiceValidationError) as err:
+        await keep(rig, 7)
+    assert err.value.translation_key == "keep_limit"
+    await rig.map.unwant(["new"])
+    await keep(rig, 7)
+    assert not rig.map.can_want(["new"])

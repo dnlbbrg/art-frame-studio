@@ -169,6 +169,9 @@ export const libGridStyles = css`
     margin-left: auto;
     pointer-events: auto;
   }
+  .foot af-tooltip + af-tooltip {
+    margin-left: 0;
+  }
   .chip.lock {
     width: var(--af-chip-height);
     padding: 0;

@@ -1,0 +1,128 @@
+// @vitest-environment happy-dom
+import { ContextProvider } from "@lit/context";
+import { render } from "lit";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { FrameEntry, ImageEntry } from "../../src/api/contract";
+import { sizeContext } from "../../src/data/layout";
+import { createMockTransport } from "../../src/data/mock";
+import { Store, storeContext } from "../../src/data/store";
+import { setLanguage } from "../../src/i18n";
+import type { LibSend } from "../../src/views/library/lib-send";
+import "../../src/views/library/strings";
+import { footMarks, keptItems, keptText, runKept } from "../../src/views/library/kept";
+
+beforeAll(async () => {
+  setLanguage("en");
+  await import("../../src/views/library/lib-send");
+});
+afterEach(() => document.body.replaceChildren());
+
+type Kept = FrameEntry["kept"];
+const frame = (id: string, name: string, kept: Kept): FrameEntry => ({ info: { device_id: id, name }, kept }) as unknown as FrameEntry;
+const origin = (device_id: string, extra: object = {}) => ({ device_id, album_id: 5, removed_at: null, ...extra });
+const picture = (id: string, origins: object[] = [], isProtected = false): ImageEntry => ({ id, title: "Hills", origins, protected: isProtected }) as unknown as ImageEntry;
+const room = (ids: string[], taken = ids.length, most = 7): Kept => ({ image_ids: ids, taken, most });
+
+describe("kept pictures in the library", () => {
+  it("names the frames that keep a picture", () => {
+    const frames = [frame("a", "Living room", room(["x"])), frame("b", "Hall", room([])), frame("c", "Study", null)];
+    expect(keptText(frames, "x")).toBe("Kept on Living room");
+    expect(keptText(frames, "y")).toBe("");
+  });
+
+  it("offers to keep a picture only on frames it is on, and always allows deletion again", () => {
+    const frames = [frame("a", "Living room", room(["x"])), frame("b", "Hall", room([])), frame("c", "Study", null), frame("d", "Attic", room([], 7)), frame("e", "Loft", room([]))];
+    const image = picture("x", [origin("a"), origin("b"), origin("c"), origin("d"), origin("e", { removed_at: "2026-12-01" })]);
+    expect(keptItems(frames, image)).toMatchObject([
+      { id: "allow:a", label: "Allow deletion on Living room" },
+      { id: "keep:b", label: "Keep on Hall", disabled: false },
+      { id: "keep:d", disabled: true, hint: "Attic keeps 7 pictures already. Allow deletion of one first." },
+    ]);
+  });
+
+  it("shows the pin next to the lock, each with its words", () => {
+    const at = document.createElement("div");
+    render(
+      footMarks(picture("x", [], true), "Kept on Hall", () => undefined),
+      at,
+    );
+    expect([...at.querySelectorAll(".chip")].map((c) => [c.querySelector("af-icon")!.getAttribute("name"), c.getAttribute("aria-label")])).toEqual([
+      ["pin", "Kept on Hall"],
+      ["lock", expect.any(String)],
+    ]);
+  });
+
+  it("sends the choice of the menu and says why it failed", async () => {
+    const keepOnFrame = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("No more."));
+    const toast = vi.fn();
+    const store = { actions: { keepOnFrame }, toast } as unknown as Store;
+    await runKept(store, "keep:AA:BB", picture("x"));
+    expect(keepOnFrame).toHaveBeenLastCalledWith("AA:BB", { image_id: "x" }, true);
+    await runKept(store, "allow:b", picture("x"));
+    expect(keepOnFrame).toHaveBeenLastCalledWith("b", { image_id: "x" }, false);
+    expect(toast).toHaveBeenCalledTimes(1);
+    await runKept(store, "trash", picture("x"));
+    expect(keepOnFrame).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("keep when sending", () => {
+  async function open(kept: Kept, admin = true) {
+    const store = new Store();
+    await store.start(createMockTransport({ delayScale: 0 }));
+    store.state = { ...store.state, isAdmin: admin };
+    const target = store.state.frames.find((f) => f.info.capabilities.upload === "supported")!;
+    store.applyFrame({ ...target, kept });
+    const send = vi.spyOn(store.actions, "send").mockResolvedValue([]);
+    const host = document.createElement("div");
+    new ContextProvider(host, { context: storeContext, initialValue: store });
+    new ContextProvider(host, { context: sizeContext, initialValue: "wide" });
+    const el = document.createElement("lib-send") as LibSend;
+    el.images = [{ id: "x", title: "Hills", focal: [0.5, 0.5], width: 1200, height: 1600, thumb_url: "" } as unknown as ImageEntry];
+    el.preselect = [target.info.device_id];
+    host.append(el);
+    document.body.append(host);
+    el.open = true;
+    await el.updateComplete;
+    const box = (): (HTMLElement & { checked: boolean; disabled: boolean; label: string; description: string }) | null => el.shadowRoot!.querySelector("af-checkbox.keep");
+    const submit = (): Promise<unknown> => (el.shadowRoot!.querySelector("af-button.submit") as unknown as { action: () => Promise<unknown> }).action();
+    return { el, box, submit, sent: () => send.mock.calls.at(-1)![0] };
+  }
+
+  it("sends the choice, ticked or not", async () => {
+    const { el, box, submit, sent } = await open(room([]));
+    expect([box()!.label, box()!.description, box()!.checked]).toEqual(["Keep on this frame", "It won't be removed to make room.", false]);
+    await submit();
+    expect(sent()).toMatchObject({ keep: false });
+    box()!.dispatchEvent(new CustomEvent("af-change", { detail: true }));
+    (el as unknown as { busy: boolean }).busy = false;
+    await el.updateComplete;
+    await submit();
+    expect(sent()).toMatchObject({ keep: true });
+  });
+
+  it("says before sending that no more can be kept, the picture itself still goes", async () => {
+    const { box, submit, sent } = await open(room(["a", "b", "c", "d", "e", "f"], 7));
+    expect(box()!.disabled).toBe(true);
+    expect(box()!.description).toContain("keeps 7 pictures already");
+    await submit();
+    expect(sent()).toMatchObject({ keep: false });
+  });
+
+  it("shows a kept picture as kept and leaves it so", async () => {
+    const { box, submit, sent } = await open(room(["x"]));
+    expect([box()!.checked, box()!.disabled, box()!.description]).toEqual([true, true, "This picture is kept there already."]);
+    await submit();
+    expect(sent()).not.toHaveProperty("keep");
+  });
+
+  it.each([
+    ["without the app account", null, true],
+    ["to someone who is no administrator", room([]), false],
+  ])("is not offered %s", async (_, kept, admin) => {
+    const { box, submit, sent } = await open(kept, admin);
+    expect(box()).toBeNull();
+    await submit();
+    expect(sent()).not.toHaveProperty("keep");
+  });
+});

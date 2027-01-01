@@ -23,6 +23,7 @@ from .battery_model import Status
 from .battery_what_if import sleep_gain
 from .capabilities import reported_may_lag
 from .const import DOMAIN, WAKE_WAIT_CAP_SECONDS
+from .frame_keep import kept_entry
 from .library_errors import LibraryError
 from .library_hints import FALLBACK_COLOR
 from .models import Delivery, DeliveryPhase, FrameInfo, FrameStatus, LibraryImage
@@ -240,6 +241,7 @@ def frame_entry(runtime: ArtFrameRuntime, device_id: str, sign: Signer) -> dict[
         "reported_may_lag": reported_may_lag(
             frame.generation, status.display_mode if status is not None else None
         ),
+        "kept": kept_entry(runtime, device_id),
     }
 
 

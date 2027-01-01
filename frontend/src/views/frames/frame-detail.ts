@@ -42,7 +42,7 @@ import { frameDetailLowStyles } from "./frame-detail-low-styles";
 import { frameDetailSectionStyles } from "./frame-detail-sections";
 import { frameDetailStyles } from "./frame-detail-styles";
 import { NoticeFocus, SheetReturn } from "./frame-detail-focus";
-import { goes } from "./album-delete";
+import { goes, showing } from "./album-delete";
 import { doomedStyles, renderDeleteOldest } from "./frame-doomed";
 import { oldestEntry } from "./logic";
 import { deleteEach, toastRun } from "../../data/frame-delete";
@@ -538,18 +538,18 @@ export class AfFrameDetail extends AfElement {
     const device = this.deviceId;
     try {
       const res = await store.actions.frameAlbum(device, fresh);
-      if (device === this.deviceId) this.album = { status: "ready", entries: res.entries, capacity: res.capacity, unknown: res.unknown_stored ?? 0 };
+      if (device === this.deviceId) this.album = { status: "ready", entries: res.entries, capacity: res.capacity, unknown: res.unknown_stored ?? 0, mostKept: res.most_kept };
     } catch (err) {
       if (device === this.deviceId && fresh) this.album = { status: "error", code: err instanceof ApiError ? err.code : "unknown" };
     }
   }
 
   /** `quiet`: read the album again behind the strip that is shown (after a delete), no skeleton in between. */
-  private retryAlbum(quiet = false): void {
+  private retryAlbum(quiet = false, fresh = true): void {
     const entry = this.store.value.frame(this.deviceId);
     if (!entry) return;
     if (!quiet) this.album = { status: "loading" };
-    void this.loadAlbum(entry);
+    void this.loadAlbum(entry, fresh);
   }
 
   private async command(command: "next" | "previous" | "restore" | "resume_schedule" | "recheck"): Promise<boolean | void> {
@@ -638,9 +638,9 @@ export class AfFrameDetail extends AfElement {
     }
   }
 
-  /** The oldest picture that may leave the frame: never the one on display or one that already waits for the frame. */
+  /** The oldest picture that may leave the frame: never the one on display, a kept one or one that already waits for the frame. */
   private get oldest(): FrameAlbum["entries"][number] | undefined {
-    return this.album.status === "ready" ? oldestEntry(this.album.entries.filter(goes)) : undefined;
+    return this.album.status === "ready" ? oldestEntry(this.album.entries.filter((e) => goes(e) && !e.kept)) : undefined;
   }
 
   private async confirmDelete(): Promise<void> {
@@ -1035,7 +1035,7 @@ export class AfFrameDetail extends AfElement {
               device-id=${info.device_id}
               from=${this.here}
               @af-retry=${() => this.retryAlbum()}
-              @af-album-changed=${() => this.retryAlbum(true)}
+              @af-album-changed=${(e: CustomEvent<{ marks?: boolean } | undefined>) => this.retryAlbum(true, !e.detail?.marks)}
             ></af-frame-album>
             ${albumSlots}
           </section>`
@@ -1165,7 +1165,7 @@ export class AfFrameDetail extends AfElement {
     const pause = pausableRotation(info.device_id, store.state.places, store.state.rotations, isAdmin);
     const running = store.dockDeliveries().some((d) => d.device_id === info.device_id && !FINAL_PHASES.has(d.phase));
     const sections = (): TemplateResult | typeof nothing => (this.settled ? this.renderSections(entry, historyFor(store.state.deliveries, info.device_id, HISTORY_ROWS), running) : nothing);
-    const gallery = this.album.status === "ready" ? this.album.entries.find((e) => e.on_frame)?.title : null;
+    const gallery = this.album.status === "ready" ? this.album.entries.find(showing)?.title : null;
     const picture = entry.current_title ?? (offers(info, "gallery_titles") ? gallery : null) ?? null;
     const gate = deleteGate(info, isAdmin, store.state.appAuthFailed);
     const deletable = this.oldest;

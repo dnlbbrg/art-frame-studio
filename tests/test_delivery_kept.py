@@ -1,0 +1,102 @@
+"""Making room on a full frame whose owner keeps some of its pictures."""
+
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from custom_components.artframe_studio.const import PRIORITY_MANUAL
+from custom_components.artframe_studio.models import DeliveryPhase
+
+from .delivery_bluetooth_support import bluetooth_no_waits  # noqa: F401
+from .delivery_support import Env, delivery_fast_sleep  # noqa: F401
+from .eviction_support import album_ids, eviction_env, index_of, send_one  # noqa: F401
+from .fakes import pattern
+from .test_delivery_bluetooth_full import full
+
+
+@pytest.fixture(autouse=True)
+def no_pause() -> Any:
+    """The clock stands still, so a pause between two copies would never end."""
+    with patch("custom_components.artframe_studio.frame_sync._pause", AsyncMock()):
+        yield
+
+
+async def know(env: Env, *kept: int, strict: bool = True) -> None:
+    """Copy the album into the library, so the owner can keep pictures of it."""
+    sync = env.queue.sync
+    album = await env.queue._app.list_album(env.info.device_id)
+    await sync.import_entries(album, strict=strict)
+    sync.map.kept = set(kept) or sync.map.kept
+
+
+@pytest.mark.parametrize("generation", [1, 2])
+async def test_the_oldest_picture_nobody_keeps_goes(make: Any, generation: int) -> None:
+    env = await make(generation)
+    await know(env, 1, 2, 4)
+    assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    assert album_ids(env) == [1, 2, *range(4, 12)]
+    assert env.frame.public_deletes == 0
+    assert env.queue.sync.map.kept == {1, 2, 4}
+
+
+@pytest.mark.parametrize("generation", [1, 2])
+async def test_nothing_is_sent_when_every_picture_is_kept(make: Any, generation: int) -> None:
+    """Fewer places than before can leave a frame with more kept pictures than it allows now."""
+    env = await make(generation)
+    await know(env, *range(1, 11))
+    done = await send_one(env)
+    assert (done.phase, done.error) == (DeliveryPhase.FAILED, "only_kept")
+    assert album_ids(env) == list(range(1, 11))
+    assert env.frame.public_deletes == 0
+
+
+@pytest.mark.parametrize("generation", [1, 2])
+async def test_the_public_delete_is_never_asked_while_one_is_kept(
+    make: Any, generation: int
+) -> None:
+    """It always takes the oldest picture, whoever keeps it."""
+    env = await make(generation)
+    await know(env, 1)
+    for _ in range(3):
+        await send_one(env)
+    assert 1 in album_ids(env)
+    assert env.frame.public_deletes == 0
+
+
+async def test_over_bluetooth_a_kept_picture_keeps_its_place(make: Any) -> None:
+    env, link, oldest = await full(make)
+    await know(env, 1)
+    done = await send_one(env)
+    assert (done.phase, done.error) == (DeliveryPhase.SHOWN, None)
+    assert oldest in link.frame.listed
+    assert oldest == index_of(env, 1)
+    assert len(link.frame.deletes) == 1
+
+
+async def test_a_kept_picture_sent_again_stays_kept_as_its_newest_entry(make: Any) -> None:
+    env = await make(1, 4)
+    first = await send_one(env)
+    await know(env, 5, strict=False)
+    assert env.queue.sync.map.entries[5]["image_id"] == first.image_id
+    again = await env.queue.submit(first.image_id, priority=PRIORITY_MANUAL, source="panel")
+    await env.settle()
+    assert env.get(again).phase is DeliveryPhase.SHOWN
+    newest = max(album_ids(env))
+    assert newest > 5
+    await know(env, strict=False)
+    assert env.queue.sync.map.kept == {newest}
+
+
+async def test_a_picture_sent_to_be_kept_is_kept_when_it_arrives(make: Any) -> None:
+    env = await make(1, 4)
+    image = await env.library.add(pattern(7, (90, 120)), title="Hills", source="test")
+    sync_map = env.queue.sync.map
+    await know(env, strict=False)
+    await sync_map.want(image.id)
+    await env.queue.submit(image.id, priority=PRIORITY_MANUAL, source="panel")
+    await env.settle()
+    await know(env, strict=False)
+    assert (sync_map.kept, sync_map.wanted) == ({max(album_ids(env))}, {})
