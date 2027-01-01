@@ -42,6 +42,8 @@ REPORT_LOOKS = (0, 10)
 AGAIN_AFTER = (30, 90)
 # A picture asked for may also have arrived after the last look.
 _WORTH_ANOTHER = frozenset({Outcome.UNREACHED, Outcome.FAILED})
+# Lists in a row without a picture before its number is free: a single one can be incomplete.
+GONE_LISTS = 2
 
 
 async def _pause(seconds: float) -> None:
@@ -184,19 +186,19 @@ class BluetoothMixin(LateReportMixin):
                 await self._note(delivery, bluetooth_freed=found)
             return found
 
-        given_back = False
+        gone = 0
 
         async def on_memory(memory: FrameMemory) -> None:
-            nonlocal given_back
+            nonlocal gone
             freed = self._ctx[delivery.id].get("bluetooth_freed")
-            if given_back or freed in (None, index) or freed in memory.stored:
+            if freed is None or freed == index or freed in memory.stored:
+                gone = 0
                 return
-            given_back = True
-            if self.sync.map.holders(freed):
-                _LOGGER.info("Freed a slot of %s over Bluetooth", log_id(self.frame.device_id))
-                await self.sync.map.free_index(freed)
+            gone += 1
+            if gone == GONE_LISTS:
+                await self._give_back(freed)
 
-        return await link.fetch_and_show(
+        outcome = await link.fetch_and_show(
             index,
             known=entry.on_frame or asked_before,
             on_request=on_request,
@@ -204,6 +206,16 @@ class BluetoothMixin(LateReportMixin):
             spare=spare,
             on_memory=on_memory,
         )
+        if outcome in (Outcome.SHOWN, Outcome.TAKEN) and 0 < gone < GONE_LISTS:
+            # That list has the new picture, so it is complete.
+            await self._give_back(self._ctx[delivery.id]["bluetooth_freed"])
+        return outcome
+
+    async def _give_back(self, index: int) -> None:
+        """Forget the picture that had this number: the frame lists it no more."""
+        if self.sync.map.holders(index):
+            _LOGGER.info("Freed a slot of %s over Bluetooth", log_id(self.frame.device_id))
+            await self.sync.map.free_index(index)
 
     async def _may_go(self, memory: FrameMemory) -> int | None:
         """Return the oldest stored picture that is not wanted any more, None for none.

@@ -76,6 +76,8 @@ class BluetoothFrame:
                     self.fetching = None
             return bytes([0x35, 0x31, self.state, 1, *([0] * 10), 40])
         if command.startswith("0f7a0101"):
+            if len(self.listed) >= 10:
+                return b""  # a full frame has nowhere to put it
             self.fetching = int(command[8:], 16)
             self.playing = list(self.script)
         elif command.startswith("0f7a0102"):

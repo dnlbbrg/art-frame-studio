@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.artframe_studio.api.bluetooth import BluetoothError
+from custom_components.artframe_studio.api.bluetooth import BluetoothError, FrameMemory, Outcome
 from custom_components.artframe_studio.models import DeliveryPhase
 
 from .bluetooth_support import BluetoothFrame
@@ -110,3 +110,88 @@ async def test_a_number_freed_after_the_first_request_is_given_back(make: Any) -
     assert env.get(sent).phase is DeliveryPhase.SHOWN
     assert (len(frame.requests), frame.deletes) == (2, [oldest])
     assert not env.queue.sync.map.holders(oldest)
+
+
+@pytest.mark.parametrize("empty", [False, True])
+async def test_one_short_list_gives_no_number_back(make: Any, empty: bool) -> None:
+    """The frame never hears the delete, and its next list is incomplete just once."""
+    env, link = await full(make)
+    frame = link.frame
+    stored, oldest = list(frame.listed), frame.listed[0]
+    frame.drop_on = [f"0f7a0102{oldest:02x}"]
+    answer = frame._answer
+    short = 0
+
+    def answers(command: str) -> bytes:
+        nonlocal short
+        if command != "02" or frame.drop_on or short:
+            return answer(command)
+        short += 1
+        frame.listed = [] if empty else stored[1:]
+        reply = answer(command)
+        frame.listed = list(stored)
+        assert env.queue.sync.map.holders(oldest)
+        return reply
+
+    frame._answer = answers  # type: ignore[method-assign]
+    give_back = env.queue.sync.map.free_index
+    given: list[bool] = []
+
+    async def gives(index: int) -> None:
+        given.append(index in frame.listed)
+        await give_back(index)
+
+    env.queue.sync.map.free_index = gives  # type: ignore[method-assign]
+    sent = await env.send(1)
+    await env.settle()
+    assert (env.get(sent).phase, short) == (DeliveryPhase.SHOWN, 1)
+    assert set(frame.deletes) == {oldest}
+    assert given == [False]  # once, and not while the frame still holds the picture
+    assert not env.queue.sync.map.holders(oldest)
+
+
+GONE, THERE = False, True
+
+
+@pytest.mark.parametrize(
+    ("lists", "outcome", "given"),
+    [
+        ([GONE], Outcome.FAILED, 0),
+        ([GONE, THERE, GONE], Outcome.FAILED, 0),
+        ([GONE, GONE, GONE], Outcome.FAILED, 1),
+        ([THERE], Outcome.SHOWN, 0),
+        ([GONE, GONE], Outcome.SHOWN, 1),
+        # A list with the new picture is complete, so one is enough.
+        ([GONE], Outcome.SHOWN, 1),
+        ([GONE], Outcome.TAKEN, 1),
+    ],
+)
+@pytest.mark.parametrize("own", [False, True])
+async def test_when_a_number_is_given_back(
+    make: Any, lists: list[bool], outcome: Outcome, given: int, own: bool
+) -> None:
+    """Two lists in a row without the picture, and never the number the new picture has."""
+    env, _link = await full(make)
+    sent = await env.send(1)
+    await env.settle()
+    newest = env.coordinator.album[0]
+    freed = env.coordinator.album[-1].image_index
+    if own:
+        freed = newest.image_index
+    env.queue._ctx[sent.id] = {"bluetooth_freed": freed}
+    back: list[int] = []
+
+    async def free_index(index: int) -> None:
+        back.append(index)
+
+    env.queue.sync.map.free_index = free_index  # type: ignore[method-assign]
+    env.queue.sync.map.holders = lambda _index: [1]  # type: ignore[method-assign]
+
+    class Lists:
+        async def fetch_and_show(self, _index: int, *, on_memory: Any, **_kwargs: Any) -> Outcome:
+            for there in lists:
+                await on_memory(FrameMemory(1, (1, freed) if there else (1,)))
+            return outcome
+
+    assert await env.queue._fetch_entry(Lists(), sent, newest) is outcome  # type: ignore[arg-type]
+    assert back == ([] if own else [freed] * given)
