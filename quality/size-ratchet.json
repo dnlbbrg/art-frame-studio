@@ -2,7 +2,7 @@
   "_doc": "Hand-written source files over the limit with their line count. check-size.mjs fails when one grows or a new file crosses the limit; --update records shrinking.",
   "limit": 400,
   "files": {
-    "custom_components/artframe_studio/__init__.py": 437,
+    "custom_components/artframe_studio/__init__.py": 436,
     "custom_components/artframe_studio/config_flow.py": 425,
     "custom_components/artframe_studio/delivery.py": 517,
     "custom_components/artframe_studio/frame_sync.py": 414,

@@ -87,7 +87,7 @@ from .shown import ShownSinceStore
 from .starter import async_seed_starter
 from .storage import VersionedStore
 from .store_removal import _async_remove_stores
-from .sync_start import _start_syncs
+from .sync_start import _resume_queues, _start_syncs
 from .texts import async_load_texts
 
 _LOGGER = logging.getLogger(__name__)
@@ -329,8 +329,7 @@ async def _start_workers(
         await runtime.places.ensure_defaults(
             list(runtime.frames.values()), lambda d: area_name_of(hass, entry, d)
         )
-        for queue in runtime.queues.values():
-            await queue.resume_after_restart()
+        await _resume_queues(hass, runtime)
         await _start_syncs(hass, entry, runtime)
         # Last: a tick before the queues loaded their deliveries could submit into the load.
         runtime.scheduler.start()

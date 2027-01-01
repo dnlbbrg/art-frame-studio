@@ -23,6 +23,7 @@ from .const import (
     WAKE_WAIT_CAP_SECONDS,
 )
 from .delivery_arrival import CLOUD_ONLY, ArrivalMixin
+from .delivery_bluetooth import AGAIN_AFTER, BluetoothMixin
 from .delivery_judging import JudgeMixin
 from .delivery_resend import ResendMixin
 from .imaging import InvalidImageError
@@ -76,7 +77,7 @@ def wake_wait_end(started: datetime, rhythm: tuple[datetime, int] | None) -> dat
     return min(cap, first + timedelta(seconds=every))
 
 
-class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
+class ConfirmMixin(ArrivalMixin, BluetoothMixin, ResendMixin, JudgeMixin):
     """Polls for the uploaded picture and ends the delivery as shown, replaced or unconfirmed."""
 
     _hass: HomeAssistant
@@ -125,6 +126,7 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
         next try. An answer that leaves it open keeps it True: a restart then only confirms.
         """
         left_open: ApiUnclearError | None = None
+        self._uploaded_now, self._entry_of = delivery.id, None
         for pause in (*UPLOAD_RETRY_PAUSES, None):
             try:
                 await self._openapi.upload(self.frame.device_id, variant)
@@ -165,12 +167,16 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
         return landed is not False
 
     async def _confirm_and_finish(self, delivery: Delivery, variant: bytes) -> None:
+        resumed = bool(self._ctx[delivery.id].get("confirm_started"))
+        if await self._shown_over_bluetooth(delivery, variant):
+            return
         t0 = dt_util.utcnow()
         ctx = self._ctx[delivery.id]
         # The deadline survives a restart: the persisted start counts, not the resume.
         started = ctx.get("confirm_started")
         started_at = datetime.fromisoformat(started) if started else t0
-        deadline = started_at + timedelta(seconds=CONFIRM_DEADLINE_SECONDS)
+        # Time spent on Bluetooth just now takes nothing from the cloud's.
+        deadline = (started_at if resumed else t0) + timedelta(seconds=CONFIRM_DEADLINE_SECONDS)
         delivery = await self._set(
             delivery,
             phase=DeliveryPhase.CONFIRMING,
@@ -186,20 +192,11 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
             previous = offset
             await _sleep(min(wait, remaining))
             outcome = await self._confirm_poll(variant, baseline)
-            if outcome is True:
-                shown = await self._arrived(delivery)
-                if shown or self._why_unproven(delivery) == CLOUD_ONLY:
-                    # Without the app account more looks would tell nothing more.
-                    delivery = await self._set(
-                        delivery, timings=self._timing(delivery, "confirm", t0)
-                    )
-                    await self._finish(
-                        delivery,
-                        DeliveryPhase.SHOWN if shown else DeliveryPhase.UNCONFIRMED,
-                        None if shown else CLOUD_ONLY,
-                    )
-                    return
+            if outcome is True and await self._ended_selected(delivery, t0):
+                return
             others = others + 1 if outcome is False else 0
+            if offset in AGAIN_AFTER and await self._again_over_bluetooth(delivery, variant):
+                return
             if dt_util.utcnow() >= deadline:
                 break
         if again := await self._resend(delivery, variant, started_at):
@@ -221,6 +218,20 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
                 return
         delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
         await self._finish_unseen(delivery, variant, others)
+
+    async def _ended_selected(self, delivery: Delivery, t0: datetime) -> bool:
+        """End a delivery whose picture the cloud reports; False while the frame may lack it."""
+        shown = await self._arrived(delivery)
+        if not shown and self._why_unproven(delivery) != CLOUD_ONLY:
+            return False
+        # Without the app account more looks would tell nothing more.
+        delivery = await self._set(delivery, timings=self._timing(delivery, "confirm", t0))
+        await self._finish(
+            delivery,
+            DeliveryPhase.SHOWN if shown else DeliveryPhase.UNCONFIRMED,
+            None if shown else CLOUD_ONLY,
+        )
+        return True
 
     async def _finish_unseen(self, delivery: Delivery, variant: bytes, others: int) -> None:
         """End a delivery whose picture the frame was never seen to show."""
@@ -320,6 +331,7 @@ class ConfirmMixin(ArrivalMixin, ResendMixin, JudgeMixin):
     @callback
     def _on_refresh(self) -> None:
         """Look at a regular refresh once for a picture that arrived after its delivery gave up."""
+        self._see_caught_up()
         if self._late_task is not None and not self._late_task.done():
             return
         if self._late_candidate() is None:

@@ -27,6 +27,7 @@
         'area_id': '**REDACTED**',
         'arrivals': list([
         ]),
+        'bluetooth': None,
         'capabilities': dict({
           'album_list': 'supported',
           'battery': 'supported',
@@ -107,6 +108,7 @@
         'area_id': '**REDACTED**',
         'arrivals': list([
         ]),
+        'bluetooth': None,
         'capabilities': dict({
           'album_list': 'supported',
           'battery': 'supported',
@@ -169,6 +171,7 @@
         'area_id': '**REDACTED**',
         'arrivals': list([
         ]),
+        'bluetooth': None,
         'capabilities': dict({
           'album_list': 'supported',
           'battery': 'supported',
@@ -231,6 +234,7 @@
         'area_id': '**REDACTED**',
         'arrivals': list([
         ]),
+        'bluetooth': None,
         'capabilities': dict({
           'album_list': 'supported',
           'battery': 'supported',

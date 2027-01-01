@@ -4,6 +4,11 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 
 ## [Unreleased]
 
+### Added
+
+- Bluetooth: a first generation frame near Home Assistant fetches and shows a picture at once, also while the cloud calls it offline. Needs the app account. [#11](https://github.com/dnlbbrg/art-frame-studio/issues/11)
+- Bluetooth: the battery level of a first generation frame comes from the frame itself where Home Assistant hears it.
+
 ## [0.6.0] · 2026-12-31
 
 ### Added

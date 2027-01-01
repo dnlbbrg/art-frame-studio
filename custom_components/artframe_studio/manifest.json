@@ -1,7 +1,7 @@
 {
   "domain": "artframe_studio",
   "name": "Art Frame Studio",
-  "after_dependencies": ["switchbot_cloud", "recorder", "logbook", "ai_task"],
+  "after_dependencies": ["bluetooth", "switchbot_cloud", "recorder", "logbook", "ai_task"],
   "codeowners": ["@dnlbbrg"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "media_source", "panel_custom", "websocket_api"],

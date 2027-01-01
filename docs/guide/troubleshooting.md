@@ -53,7 +53,7 @@ After the upload Art Frame Studio asks the frame what it shows at 10, 20, 30, 45
 
 A first generation AI Art Frame (13.3 inch and others) needs one more step: SwitchBot reports a picture as selected before the frame has fetched it. Art Frame Studio therefore wakes the frame after the upload, looks into its memory and says shown only when the picture is there. The activity row names what is missing:
 
-- The frame has not fetched it: it was offline or slept through the wake calls. The picture appears at its next wake. Bring the frame closer to the router or charge it when this happens often.
+- The frame has not fetched it: it was offline or slept through the wake calls. The picture appears at its next wake. Bring the frame closer to the router or charge it when this happens often. A Bluetooth adapter or proxy near the frame helps as well, see [Bluetooth for first generation frames](sending.md#bluetooth-for-first-generation-frames).
 - The memory is full: delete a picture from the frame.
 - No app account: without it nothing can wake the frame or look into its memory. Connect the account in the options of the integration.
 
@@ -85,7 +85,7 @@ On the frame itself: set the mounting angle in the SwitchBot app and send the pi
 
 ## Frame is offline
 
-The cloud reports the frame offline. Check the power or battery and the Wi-Fi, then use Check again. After a day offline a repair in Home Assistant names the frame. A picture you send meanwhile still goes to the cloud. The frame shows it as soon as it checks in. A first generation frame may only be asleep, so with the app account Art Frame Studio tries to wake it up to twice per picture. When the cloud stores a picture you sent without selecting it, it is sent once more first.
+The cloud reports the frame offline. A first generation frame can read offline between two pictures although it works; when Bluetooth reaches it, a new picture still arrives. Otherwise check the power or battery and the Wi-Fi, then use Check again. After a day offline a repair in Home Assistant names the frame. A picture you send meanwhile still goes to the cloud. The frame shows it as soon as it checks in. A first generation frame may only be asleep, so with the app account Art Frame Studio tries to wake it up to twice per picture. When the cloud stores a picture you sent without selecting it, it is sent once more first.
 
 ## HEIC is refused
 

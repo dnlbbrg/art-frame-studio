@@ -28,6 +28,27 @@ async def _start_syncs(
     )
 
 
+async def _resume_queues(hass: HomeAssistant, runtime: ArtFrameRuntime) -> None:
+    """Load the deliveries. Bluetooth comes first: one that a restart cut off may need it."""
+    await _start_bluetooth(hass, runtime)
+    for queue in runtime.queues.values():
+        await queue.resume_after_restart()
+
+
+async def _start_bluetooth(hass: HomeAssistant, runtime: ArtFrameRuntime) -> None:
+    """Give first generation frames their Bluetooth when Home Assistant has some.
+
+    Only their commands and the layout of what they send out are known.
+    """
+    if "bluetooth" not in hass.config.components:
+        return
+    client = await async_import_module(hass, f"{__package__}.bluetooth_client")
+    for device_id, queue in runtime.queues.items():
+        if runtime.frames[device_id].fetches_on_wake:
+            queue.bluetooth = client.FrameBluetooth(hass, device_id, runtime.app)
+            runtime.coordinators[device_id].heard_battery = queue.bluetooth.battery
+
+
 async def _repair_then_merge(
     hass: HomeAssistant, runtime: ArtFrameRuntime, merge: Callable[..., Coroutine[Any, Any, int]]
 ) -> None:

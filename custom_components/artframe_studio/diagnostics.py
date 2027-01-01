@@ -82,6 +82,7 @@ async def async_get_config_entry_diagnostics(
         status = getattr(coordinator, "data", None)
         current = queue.current() if queue else None
         sync = runtime.syncs.get(device_id)
+        link = getattr(queue, "bluetooth", None)
         frames.append(
             {
                 **frame.to_dict(),
@@ -91,6 +92,9 @@ async def async_get_config_entry_diagnostics(
                 "frame_sync": sync.status().to_dict() if sync else None,
                 "memory": sync.map.memory() if sync else None,
                 "arrivals": queue.arrivals() if queue else [],
+                "bluetooth": {"reachable": link.reachable, "last_outcome": link.last_outcome}
+                if link
+                else None,
             }
         )
     data = {

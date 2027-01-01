@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .api.errors import ApiError, FrameFullError
 from .const import CONFIRM_STEP_TIMEOUT_SECONDS, PRIORITY_MANUAL
+from .delivery_late import LateReportMixin
 from .frame_delete import FrameRemoval, RemovalError
 from .frame_sync_copy import FrameSyncError
 from .imaging import InvalidImageError
@@ -35,7 +36,7 @@ RESEND_WITHIN = timedelta(minutes=15)
 type _Found = tuple[FrameRemoval, AlbumEntry, list[AlbumEntry], FrameStorage]
 
 
-class ResendMixin:
+class ResendMixin(LateReportMixin):
     """Takes an upload the cloud passed over out of the album and sends it a second time."""
 
     _app: AppClient | None
@@ -75,6 +76,8 @@ class ResendMixin:
             and (self.sync.online or delivery.priority >= PRIORITY_MANUAL)
             and not self.sync.map.quiet
             and not ctx.get("resent")
+            # Asked for over Bluetooth, the frame may hold the first upload by now.
+            and ctx.get("bluetooth_index") is None
             and not self._cloud_selected(delivery)
             and self._nothing_selected_since(ctx.get("baseline_key"))
             # A frame turned meanwhile gets its picture again in the new shape anyway.
@@ -92,7 +95,8 @@ class ResendMixin:
         status = self._coordinator.data
         if not self._coordinator.last_update_success or status is None:
             return False
-        return (status.reported.object_key if status.reported else None) == baseline
+        key = status.reported.object_key if status.reported else None
+        return key == baseline or self._known_key(key)
 
     async def _resend(
         self, delivery: Delivery, variant: bytes, started_at: datetime

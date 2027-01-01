@@ -9,6 +9,7 @@ runtime estimate sees how long a level really held and how often the frame chang
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import itertools
 import logging
@@ -36,6 +37,21 @@ WAKE_MIN_GAPS = 3
 # and the last change is not older than this many gaps (else the frame stopped waking as it did).
 WAKE_GAP_SPREAD = 0.5
 WAKE_STALE_GAPS = 4
+# A frame not heard over Bluetooth for this long gets its level from the cloud again.
+HEARD_HOLD = timedelta(days=1)
+
+
+@dataclass(slots=True)
+class _CloudLevel:
+    """What the cloud says about a frame whose level is heard over Bluetooth."""
+
+    rows: list[Sample]
+    heard_at: datetime
+
+    def counts(self, at: datetime) -> bool:
+        """Return True when Bluetooth is gone and the cloud has a level from after that."""
+        since = self.rows[-1].at if self.rows else self.heard_at
+        return since > self.heard_at and at - self.heard_at >= HEARD_HOLD
 
 
 class BatteryReadings:
@@ -50,6 +66,8 @@ class BatteryReadings:
         self._tally: dict[str, dict[str, int]] = {}
         self._backfilled: set[str] = set()
         self._last_poll: dict[str, datetime] = {}
+        # Frames whose rows hold the level heard over Bluetooth.
+        self._cloud: dict[str, _CloudLevel] = {}
         self._trimmed: datetime | None = None
 
     async def load(self, device_ids: Iterable[str]) -> None:
@@ -57,6 +75,7 @@ class BatteryReadings:
         raw = await self._store.async_load()
         known = set(device_ids)
         self._rows, self._tally, self._backfilled, self._last_poll = {}, {}, set(), {}
+        self._cloud = {}
         data = raw.get("devices") if isinstance(raw, dict) else None
         for device_id, item in (data if isinstance(data, dict) else {}).items():
             if device_id not in known or not isinstance(item, dict):
@@ -66,22 +85,59 @@ class BatteryReadings:
             self._tally[device_id] = _parse_tally(item.get("refreshes"))
             if rows and rows[-1].until is not None:
                 self._last_poll[device_id] = rows[-1].until
+            if (cloud := _parse_cloud(item.get("cloud"))) is not None:
+                self._cloud[device_id] = cloud
         backfilled = raw.get("backfilled") if isinstance(raw, dict) else None
         if isinstance(backfilled, list):
             self._backfilled = {d for d in backfilled if d in known}
         self.trim(dt_util.utcnow())
 
-    def record_poll(self, device_id: str, level: int, at: datetime) -> None:
-        """Note a successful poll: the level held until now, or a new row starts."""
-        self._last_poll[device_id] = at
+    def record_poll(
+        self, device_id: str, level: int | None, at: datetime, *, heard: int | None = None
+    ) -> int | None:
+        """Note a successful poll: the level held until now, or a new row starts.
+
+        ``level`` is the cloud's, ``heard`` the one the frame sent out over Bluetooth. The cloud
+        repeats the level of the last wake, so in between two heard levels it would read as a
+        charge and a drain. Returns the level that counts.
+        """
         rows = self._rows.setdefault(device_id, [])
-        if rows and rows[-1].level == level and rows[-1].until is not None:
-            rows[-1] = Sample(rows[-1].at, level, at)
-        else:
-            rows.append(Sample(at, level, at))
+        if heard is not None or device_id in self._cloud:
+            level = self._one_source(device_id, level, at, heard)
+            if level is None:
+                self._last_poll[device_id] = at
+                self._schedule_save()
+                return rows[-1].level if rows else None
+        if level is None:
+            return None
+        self._last_poll[device_id] = at
+        _note_level(rows, level, at)
         if self._trimmed is None or at - self._trimmed >= TRIM_EVERY:
             self.trim(at)
         self._schedule_save()
+        return level
+
+    def _one_source(
+        self, device_id: str, level: int | None, at: datetime, heard: int | None
+    ) -> int | None:
+        """Return the level to record for a frame heard over Bluetooth, None for none."""
+        rows = self._rows[device_id]
+        cloud = self._cloud.get(device_id)
+        if cloud is None:
+            # Up to now the rows are the cloud's.
+            cloud = self._cloud[device_id] = _CloudLevel(list(rows), at)
+        if level is not None:
+            _note_level(cloud.rows, level, at)
+            cloud.rows = [s for s in cloud.rows[:-1] if at - s.at <= WAKE_WINDOW] + cloud.rows[-1:]
+        if heard is not None:
+            cloud.heard_at = at
+            return heard
+        if level is None or (rows and rows[-1].level == level):
+            return level
+        if not cloud.counts(at):
+            return None
+        del self._cloud[device_id]
+        return level
 
     def record_refresh(self, device_id: str, at: datetime) -> None:
         """Count one image refresh in its hour."""
@@ -115,7 +171,10 @@ class BatteryReadings:
         on Gen 1, so battery level changes are the only trace of a wake; upgrade when the vendor
         reports one. Gaps that do not agree are noise, then no time is promised.
         """
-        starts = [s.at for s in self._rows.get(device_id, []) if now - s.at <= WAKE_WINDOW]
+        # A level heard over Bluetooth changes at any time: then only the cloud's shows the wakes.
+        cloud = self._cloud.get(device_id)
+        rows = cloud.rows if cloud else self._rows.get(device_id, [])
+        starts = [s.at for s in rows if now - s.at <= WAKE_WINDOW]
         gaps = sorted(
             int((b - a).total_seconds())
             for a, b in itertools.pairwise(starts)
@@ -169,16 +228,40 @@ class BatteryReadings:
         return {
             "devices": {
                 d: {
-                    "rows": [
-                        [s.level, s.at.isoformat(), s.until.isoformat() if s.until else None]
-                        for s in self._rows.get(d, [])
-                    ],
+                    "rows": _dump_rows(self._rows.get(d, [])),
                     "refreshes": dict(self._tally.get(d, {})),
                 }
+                | (
+                    {"cloud": {"rows": _dump_rows(c.rows), "heard_at": c.heard_at.isoformat()}}
+                    if (c := self._cloud.get(d))
+                    else {}
+                )
                 for d in devices
             },
             "backfilled": sorted(self._backfilled),
         }
+
+
+def _note_level(rows: list[Sample], level: int, at: datetime) -> None:
+    """Extend the last row while the level holds, else start one."""
+    if rows and rows[-1].level == level and rows[-1].until is not None:
+        rows[-1] = Sample(rows[-1].at, level, at)
+    else:
+        rows.append(Sample(at, level, at))
+
+
+def _dump_rows(rows: list[Sample]) -> list[list[Any]]:
+    return [[s.level, s.at.isoformat(), s.until.isoformat() if s.until else None] for s in rows]
+
+
+def _parse_cloud(raw: Any) -> _CloudLevel | None:
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return _CloudLevel(_parse_rows(raw.get("rows")), datetime.fromisoformat(raw["heard_at"]))
+    except KeyError, TypeError, ValueError:
+        _LOGGER.debug("Ignoring an unreadable cloud level")
+        return None
 
 
 def _parse_rows(raw: Any) -> list[Sample]:

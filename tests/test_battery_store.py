@@ -16,6 +16,7 @@ from custom_components.artframe_studio.const import DOMAIN
 DEVICE = "AA0000000001"
 KEY = f"{DOMAIN}.battery_readings"
 T0 = datetime(2026, 12, 11, 8, 0, tzinfo=UTC)
+HOUR = timedelta(hours=1)
 
 
 async def _store(hass: HomeAssistant) -> BatteryReadings:
@@ -167,3 +168,59 @@ async def test_wake_rhythm_is_none_when_the_last_change_is_long_gone(hass: HomeA
         readings.record_poll(DEVICE, level, T0 + timedelta(minutes=minutes))
     assert readings.wake_rhythm(DEVICE, T0 + timedelta(minutes=46 + 15 * 4 + 5)) is None
     assert readings.wake_rhythm(DEVICE, T0 + timedelta(minutes=46 + 15 * 3)) is not None
+
+
+async def test_a_frame_missed_for_two_polls_reads_as_no_charge(hass: HomeAssistant) -> None:
+    """Bluetooth says 84, the cloud repeats 86 from the last wake (review of #15)."""
+    readings = BatteryReadings(hass)
+    quarter = timedelta(minutes=15)
+    assert readings.record_poll(DEVICE, 86, T0) == 86
+    heard = [84, None, None, 84, 83]
+    counted = [
+        readings.record_poll(DEVICE, 86, T0 + quarter * (i + 1), heard=level)
+        for i, level in enumerate(heard)
+    ]
+    assert counted == [84, 84, 84, 84, 83]
+    assert [s.level for s in readings.readings(DEVICE)] == [86, 84, 83]
+
+
+async def test_the_source_survives_a_restart(hass: HomeAssistant) -> None:
+    readings = BatteryReadings(hass)
+    now = dt_util.utcnow()
+    readings.record_poll(DEVICE, 86, now, heard=84)
+    await readings.async_flush()
+    again = BatteryReadings(hass)
+    await again.load([DEVICE])
+    assert again.record_poll(DEVICE, 86, now + timedelta(minutes=15)) == 84
+    assert [s.level for s in again.readings(DEVICE)] == [84]
+
+
+async def test_the_cloud_takes_over_when_bluetooth_is_gone(hass: HomeAssistant) -> None:
+    readings = BatteryReadings(hass)
+    readings.record_poll(DEVICE, 86, T0, heard=84)
+    day = timedelta(days=1)
+    # The same old level is no news, however long ago; a new one is.
+    assert readings.record_poll(DEVICE, 86, T0 + 3 * day) == 84
+    assert readings.record_poll(DEVICE, 80, T0 + 3 * day + HOUR) == 80
+    assert readings.record_poll(DEVICE, 79, T0 + 3 * day + 2 * HOUR) == 79
+
+
+async def test_wakes_are_read_from_the_cloud_also_while_the_battery_is_heard(
+    hass: HomeAssistant,
+) -> None:
+    alone, both = BatteryReadings(hass), BatteryReadings(hass)
+    for i in range(6):
+        for quarter in range(4):
+            at = T0 + timedelta(hours=i, minutes=15 * quarter)
+            alone.record_poll(DEVICE, 90 - i, at)
+            both.record_poll(DEVICE, 90 - i, at, heard=90 - i - quarter % 2)
+    now = T0 + timedelta(hours=6)
+    assert alone.wake_rhythm(DEVICE, now) == both.wake_rhythm(DEVICE, now)
+    assert both.wake_rhythm(DEVICE, now) is not None
+
+
+async def test_a_poll_counts_also_while_the_level_is_held(hass: HomeAssistant) -> None:
+    readings = BatteryReadings(hass)
+    readings.record_poll(DEVICE, 86, T0, heard=84)
+    readings.record_poll(DEVICE, 86, T0 + HOUR)
+    assert readings.last_poll(DEVICE) == T0 + HOUR

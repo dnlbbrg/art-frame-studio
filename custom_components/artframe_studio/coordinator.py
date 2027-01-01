@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 import logging
 import time
@@ -115,6 +116,8 @@ class FrameCoordinator(DataUpdateCoordinator[FrameStatus]):
         self._expected: bytes | None = None
         # A changed key whose start waits for the same_image check, with its first poll.
         self._held: tuple[str, datetime] | None = None
+        # Reads the level the frame sends out over Bluetooth (sync_start), None while not heard.
+        self.heard_battery: Callable[[], int | None] = lambda: None
 
     def wake_rhythm(self) -> tuple[datetime, int] | None:
         """Return the last wake and the seconds between wakes, None while no rhythm is backed."""
@@ -155,8 +158,14 @@ class FrameCoordinator(DataUpdateCoordinator[FrameStatus]):
             # Budget, network or a vendor error code: one line when the state changes, no traceback.
             raise UpdateFailed(str(err)) from err
         async_clear_clock_skew(self.hass)
-        if self._readings is not None and status.battery is not None:
-            self._readings.record_poll(self.frame.device_id, status.battery, status.observed_at)
+        heard = self.heard_battery()
+        if self._readings is not None:
+            level = self._readings.record_poll(
+                self.frame.device_id, status.battery, status.observed_at, heard=heard
+            )
+            status = replace(status, battery=level)
+        elif heard is not None:
+            status = replace(status, battery=heard)
         await self._refresh_cache(status)
         status = await self._with_shown_since(status)
         status = self._with_offline_since(status)
