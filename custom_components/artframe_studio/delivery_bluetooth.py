@@ -175,24 +175,35 @@ class BluetoothMixin(LateReportMixin):
         asked_before = ctx.get("bluetooth_index") == index
 
         async def spare(memory: FrameMemory) -> int | None:
-            if self._ctx[delivery.id].get("bluetooth_freed") is not None:
-                return None  # one picture for one delivery, also when a reply was lost
-            if (found := await self._may_go(memory)) is not None:
+            found = await self._may_go(memory)
+            asked = self._ctx[delivery.id].get("bluetooth_freed")
+            if asked is not None:
+                # One picture for one delivery: only the same again, if the frame never heard it.
+                return found if found == asked else None
+            if found is not None:
                 await self._note(delivery, bluetooth_freed=found)
             return found
 
-        outcome = await link.fetch_and_show(
+        given_back = False
+
+        async def on_memory(memory: FrameMemory) -> None:
+            nonlocal given_back
+            freed = self._ctx[delivery.id].get("bluetooth_freed")
+            if given_back or freed in (None, index) or freed in memory.stored:
+                return
+            given_back = True
+            if self.sync.map.holders(freed):
+                _LOGGER.info("Freed a slot of %s over Bluetooth", log_id(self.frame.device_id))
+                await self.sync.map.free_index(freed)
+
+        return await link.fetch_and_show(
             index,
             known=entry.on_frame or asked_before,
             on_request=on_request,
             over=ctx.get("bluetooth_over") if asked_before else None,
             spare=spare,
+            on_memory=on_memory,
         )
-        freed = self._ctx[delivery.id].get("bluetooth_freed")
-        if freed is not None and outcome is Outcome.SHOWN:
-            _LOGGER.info("Freed a slot of %s over Bluetooth", log_id(self.frame.device_id))
-            await self.sync.map.free_index(freed)
-        return outcome
 
     async def _may_go(self, memory: FrameMemory) -> int | None:
         """Return the oldest stored picture that is not wanted any more, None for none.

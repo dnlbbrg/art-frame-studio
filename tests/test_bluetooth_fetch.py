@@ -160,8 +160,29 @@ async def test_a_frame_that_stays_full_loses_the_one_named() -> None:
 async def test_a_lost_reply_to_a_delete_never_costs_a_second_picture(heard: bool) -> None:
     frame = BluetoothFrame(tuple(range(1, 11)))
     frame.drop_on, frame.heard = ["0f7a010202"], heard
-    assert await fetch(frame, spare=names(2)) is (Outcome.SHOWN if heard else Outcome.FULL)
-    assert frame.deletes == [2]
+    assert await fetch(frame, spare=names(2)) is Outcome.SHOWN
+    # Unheard, the same one is asked for again.
+    assert frame.deletes == ([2] if heard else [2, 2])
+    assert frame.listed == [1, *range(3, 11), 75]
+
+
+async def test_after_a_lost_delete_no_other_picture_is_named() -> None:
+    frame = BluetoothFrame(tuple(range(1, 11)))
+    frame.drop_on, frame.heard = ["0f7a010202"], False
+    named = iter((2, 3))
+
+    async def spare(_memory: FrameMemory) -> int | None:
+        return next(named)
+
+    assert await fetch(frame, spare=spare) is Outcome.FULL
+    assert (frame.deletes, frame.listed) == ([2], [*range(1, 11)])
+
+
+async def test_a_delete_that_does_nothing_is_asked_twice_at_most() -> None:
+    frame = BluetoothFrame(tuple(range(1, 11)))
+    frame.drop_on, frame.heard = ["0f7a010202"] * 5, False
+    assert await fetch(frame, spare=names(2)) is Outcome.FULL
+    assert len(frame.drop_on) == 3
 
 
 async def test_a_frame_out_of_reach_was_asked_for_nothing() -> None:

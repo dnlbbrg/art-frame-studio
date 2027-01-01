@@ -39,11 +39,18 @@ class Link:
         on_request: Any,
         over: int | None = None,
         spare: Any = None,
+        on_memory: Any = None,
     ) -> Any:
         if self.error is not None:
             raise self.error
         return await PictureFetch(
-            self.frame.connect, index, known=known, on_request=on_request, over=over, spare=spare
+            self.frame.connect,
+            index,
+            known=known,
+            on_request=on_request,
+            over=over,
+            spare=spare,
+            on_memory=on_memory,
         ).run()
 
 

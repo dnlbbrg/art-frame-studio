@@ -242,6 +242,7 @@ class PictureFetch:
         on_request: Callable[[int], Awaitable[None]],
         over: int | None = None,
         spare: Callable[[FrameMemory], Awaitable[int | None]] | None = None,
+        on_memory: Callable[[FrameMemory], Awaitable[None]] | None = None,
     ) -> None:
         """Prepare the fetch of album picture ``index``.
 
@@ -249,7 +250,8 @@ class PictureFetch:
         it, a number it already lists is an older picture's. ``on_request`` runs before the first
         request with the picture on display, so a restart knows that the number is this picture's
         from then on, and hands that display back as ``over``: another one is a newer choice.
-        ``spare`` names a picture that a full frame may lose, None for none.
+        ``spare`` names a picture that a full frame may lose, None for none. ``on_memory`` hears
+        every list the frame gives.
         """
         self._connect = connect
         self._index = index
@@ -257,8 +259,11 @@ class PictureFetch:
         self._on_request = on_request
         self._over = over
         self._spare = spare
+        self._on_memory = on_memory
         self._woken_at: float | None = None
-        self._deleted_at: float | None = None
+        self._deleted: int | None = None
+        self._deleted_at = 0.0
+        self._deletes = 0
         self._limit = asyncio.timeout(REACH_TIMEOUT)
         self._requests = 0
         self._started = False
@@ -305,6 +310,8 @@ class PictureFetch:
         Only the frame's own list proves that a picture arrived, never the download state.
         """
         memory = await link.memory()
+        if self._on_memory is not None:
+            await self._on_memory(memory)
         if self._over is not None and memory.shown not in (self._over, self._index):
             return Outcome.CHANGED
         if self._index in memory.stored:
@@ -343,14 +350,17 @@ class PictureFetch:
             return None
         if time.monotonic() - self._woken_at < LET_GO_SECONDS:
             return None
-        if self._deleted_at is not None:
-            # Never a second one, also when the reply to the first is lost.
-            late = time.monotonic() - self._deleted_at >= DELETE_SECONDS
-            return Outcome.FULL if late else None
+        if self._deletes and time.monotonic() - self._deleted_at < DELETE_SECONDS:
+            return None
+        if self._deletes >= MOST_REQUESTS:
+            return Outcome.FULL
         index = await self._spare(memory) if self._spare else None
         if index is None or index not in memory.stored - memory.twice - {memory.shown}:
             return Outcome.FULL
-        self._deleted_at = time.monotonic()
+        if self._deleted not in (None, index):
+            return Outcome.FULL  # never a second one, only the same again when it went unheard
+        self._deleted, self._deleted_at = index, time.monotonic()
+        self._deletes += 1
         await link.delete(index)
         return None
 
