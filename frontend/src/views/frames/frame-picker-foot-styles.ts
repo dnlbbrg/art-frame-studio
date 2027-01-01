@@ -2,6 +2,10 @@
 import { css } from "lit";
 
 export const pickerFootStyles = css`
+  /* the reason why it cannot be ticked can take two lines beside the box */
+  .keep {
+    text-align: start;
+  }
   /* ------------------------------------------------------------ footer */
   .foot {
     display: flex;

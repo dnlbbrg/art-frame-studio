@@ -10,7 +10,7 @@ import "../../components/af-tooltip";
 import { plainName } from "../../data/house";
 import { errorReason, type Store } from "../../data/store";
 import { formatNumber, t } from "../../i18n";
-import { joinList } from "./logic";
+import { joinList, sendAction } from "./logic";
 import "./note-strings";
 
 export const keeps = (f: FrameEntry, imageId: string): boolean => !!f.kept?.image_ids.includes(imageId);
@@ -36,25 +36,31 @@ export function footMarks(image: ImageEntry, kept: string, open: (e: MouseEvent)
   return html`${kept ? mark("pin", kept) : nothing}${image.protected ? mark("lock", t("lib.protectedHint")) : nothing}`;
 }
 
-/** One item for each frame the picture is on, for administrators. */
+/**
+ * One item for each frame the picture is on, for administrators. With a single frame the library sends at once, with no
+ * dialog to tick "keep" in, so there the menu also offers to send the picture and keep it.
+ */
 export function keptItems(frames: readonly FrameEntry[], image: ImageEntry): MenuItem[] {
   const on = new Set((image.origins ?? []).filter((o) => !o.removed_at && o.album_id !== null).map((o) => o.device_id));
+  const only = sendAction(frames).direct;
   return frames.flatMap((f): MenuItem[] => {
     const id = f.info.device_id;
     if (keeps(f, image.id)) return [{ id: `allow:${id}`, label: t("lib.kept.allow", { frame: plainName(f) }), icon: "pin-off" }];
-    if (!f.kept?.most || !on.has(id)) return [];
+    if (!f.kept?.most || !(on.has(id) || f === only)) return [];
     const full = keepsNoMore(f);
+    if (!on.has(id)) return [{ id: `send:${id}`, label: t("lib.kept.send", { frame: plainName(f) }), icon: "pin", disabled: full, hint: full ? fullReason(f) : undefined }];
     return [{ id: `keep:${id}`, label: t("lib.kept.keep", { frame: plainName(f) }), icon: "pin", disabled: full, hint: full ? fullReason(f) : undefined }];
   });
 }
 
-/** Keep a picture on a frame or allow its deletion, as its menu item says (`keep:<device>`, `allow:<device>`). */
+/** Keep a picture on a frame or allow its deletion, as its menu item says (`keep:<device>`, `allow:<device>`, `send:<device>`). */
 export async function runKept(store: Store, item: string, image: ImageEntry): Promise<void> {
   const [what, device] = item.split(/:(.*)/s);
-  if (!device || (what !== "keep" && what !== "allow")) return;
+  if (!device || !["keep", "allow", "send"].includes(what!)) return;
   try {
-    await store.actions.keepOnFrame(device, { image_id: image.id }, what === "keep");
+    if (what === "send") await store.actions.send({ image_ids: [image.id], targets: [device], fit: "cover", temporary_seconds: null, keep: true });
+    else await store.actions.keepOnFrame(device, { image_id: image.id }, what === "keep");
   } catch (err) {
-    store.toast(t("lib.kept.failed", { reason: errorReason(err).replace(/\.$/, "") }), { tone: "red" });
+    store.toast(t(what === "send" ? "lib.send.failed" : "lib.kept.failed", { reason: errorReason(err).replace(/\.$/, "") }), { tone: "red" });
   }
 }

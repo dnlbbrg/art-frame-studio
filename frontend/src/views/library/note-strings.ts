@@ -21,6 +21,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   "lib.send.keepAlready": ["Dieses Bild bleibt dort schon.", "This picture is kept there already."],
   "lib.kept.on": ["Bleibt auf {frames}", "Kept on {frames}"],
   "lib.kept.keep": ["Auf {frame} behalten", "Keep on {frame}"],
+  "lib.kept.send": ["An {frame} senden und dort behalten", "Send to {frame} and keep it there"],
   "lib.kept.allow": ["Löschen auf {frame} erlauben", "Allow deletion on {frame}"],
   "lib.kept.full": ["{frame} behält schon {max} Bilder. Erlaube zuerst, dass eines gelöscht wird.", "{frame} keeps {max} pictures already. Allow deletion of one first."],
   "lib.kept.failed": ["Nicht gespeichert: {reason}", "Not saved: {reason}"],

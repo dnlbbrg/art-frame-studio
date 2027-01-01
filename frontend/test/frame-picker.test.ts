@@ -170,7 +170,7 @@ describe("frame picker (DIALOGS-3)", () => {
     const p = await picker(r, undefined, (el) => (el.temporary = true));
     $$(p, ".tile")[0]!.click();
     await settle(p);
-    expect($<HTMLElement & { checked: boolean }>(p, ".dock af-checkbox")!.checked).toBe(true);
+    expect($<HTMLElement & { checked: boolean }>(p, ".dock af-checkbox:not(.keep)")!.checked).toBe(true);
   });
 
   it("narrow: says why Senden waits while nothing is chosen, and drops the line once a picture is", async () => {

@@ -18,7 +18,7 @@ beforeAll(async () => {
 afterEach(() => document.body.replaceChildren());
 
 type Kept = FrameEntry["kept"];
-const frame = (id: string, name: string, kept: Kept): FrameEntry => ({ info: { device_id: id, name }, kept }) as unknown as FrameEntry;
+const frame = (id: string, name: string, kept: Kept): FrameEntry => ({ info: { device_id: id, name, capabilities: { upload: "supported" } }, kept }) as unknown as FrameEntry;
 const origin = (device_id: string, extra: object = {}) => ({ device_id, album_id: 5, removed_at: null, ...extra });
 const picture = (id: string, origins: object[] = [], isProtected = false): ImageEntry => ({ id, title: "Hills", origins, protected: isProtected }) as unknown as ImageEntry;
 const room = (ids: string[], taken = ids.length, most = 7): Kept => ({ image_ids: ids, taken, most });
@@ -38,6 +38,17 @@ describe("kept pictures in the library", () => {
       { id: "keep:b", label: "Keep on Hall", disabled: false },
       { id: "keep:d", disabled: true, hint: "Attic keeps 7 pictures already. Allow deletion of one first." },
     ]);
+  });
+
+  it("with a single frame, which gets no send dialog, offers to send the picture and keep it there", async () => {
+    const single = { info: { device_id: "a", name: "Hall", capabilities: { upload: "supported" } }, kept: room([]) } as unknown as FrameEntry;
+    expect(keptItems([single], picture("x"))).toMatchObject([{ id: "send:a", label: "Send to Hall and keep it there", disabled: false }]);
+    expect(keptItems([{ ...single, kept: room([], 7) }], picture("x"))).toMatchObject([{ id: "send:a", disabled: true, hint: "Hall keeps 7 pictures already. Allow deletion of one first." }]);
+    expect(keptItems([{ ...single, kept: null }], picture("x"))).toEqual([]);
+    expect(keptItems([single, frame("b", "Study", room([]))], picture("x"))).toEqual([]);
+    const send = vi.fn().mockResolvedValue([]);
+    await runKept({ actions: { send }, toast: vi.fn() } as unknown as Store, "send:a", picture("x"));
+    expect(send).toHaveBeenCalledWith({ image_ids: ["x"], targets: ["a"], fit: "cover", temporary_seconds: null, keep: true });
   });
 
   it("shows the pin next to the lock, each with its words", () => {

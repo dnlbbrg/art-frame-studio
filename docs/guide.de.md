@@ -104,7 +104,7 @@ Meist erscheint das Bild in unter einer Minute. Schläft der Rahmen, dauert es l
 
 ### Bilder auf dem Rahmen behalten
 
-Soll ein Bild auf dem Rahmen bleiben? Wähle in seinem Menü **Auf diesem Rahmen behalten** oder setz beim Senden das gleichnamige Häkchen. Es trägt dann immer eine Stecknadel und macht keinem neuen Bild Platz. Mit **Löschen erlauben** endet das.
+Soll ein Bild auf dem Rahmen bleiben? Wähle in seinem Menü **Auf diesem Rahmen behalten** oder setz beim Senden das gleichnamige Häkchen. Bei nur einem Rahmen sendet die Bibliothek sofort, dann findest du das Häkchen auf der Seite des Rahmens unter **Bild wählen**. Es trägt dann immer eine Stecknadel und macht keinem neuen Bild Platz. Mit **Löschen erlauben** endet das.
 
 Ein Rahmen kann sieben Bilder behalten. Löschst du ein behaltenes Bild von Hand, fragt das Panel vorher eigens nach. Dafür brauchst du das App-Konto und Administratorrechte.
 

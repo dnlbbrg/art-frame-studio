@@ -17,7 +17,7 @@ import "../../components/af-segmented";
 import "../../components/af-list-item";
 import "../../components/af-sheet";
 import { cropBox, cropStyles } from "./lib-crop";
-import { fullReason, keeps, keepsNoMore } from "./kept";
+import { keepBox, keepField } from "./keep-box";
 import { leftPage } from "./selection-entries";
 import { sendStyles } from "./lib-send-styles";
 import "./note-strings";
@@ -142,9 +142,7 @@ export class LibSend extends AfElement {
     const store = this.store.value;
     const temporarySeconds = this.temporary ? (this.duration === "midnight" ? secondsUntilMidnight(new Date()) : Number(this.duration)) : null;
     const fit = this.fit;
-    const choice = this.keepChoice(plan.pairs);
-    // the choice is named both ways: an open "keep" of an earlier send of the same picture ends with an empty box
-    const keep = choice && !choice.already ? { keep: this.keep && !choice.reason } : {};
+    const keep = keepField(store, plan.pairs, this.keep);
     // One picture goes to all its frames in one command. Several go one pair each: the command sends every picture to every target.
     const commands = images.length === 1 ? [{ image_ids: [images[0]!.id], targets: plan.pairs.map((p) => p.deviceId) }] : plan.pairs.map((p) => ({ image_ids: [p.imageId], targets: [p.deviceId] }));
     const opening = this.sent;
@@ -171,31 +169,6 @@ export class LibSend extends AfElement {
       store.toast((err as { code?: string }).code === "budget_exhausted" ? budgetExhaustedText() : t("lib.send.failed", { reason: errorReason(err) }), { tone: "red" });
       return false;
     }
-  }
-
-  /** What the box "keep" can do for these pairs; null hides it: not an administrator, or a frame that can keep nothing. */
-  private keepChoice(pairs: readonly { imageId: string; deviceId: string }[]): { already: boolean; reason: string } | null {
-    const all = pairs.map((p) => ({ ...p, frame: this.store.value.frame(p.deviceId) }));
-    if (!all.length || !this.store.value.state.isAdmin || all.some((p) => !p.frame?.kept?.most)) return null;
-    const open = all.filter((p) => !keeps(p.frame!, p.imageId));
-    const full = open.find((p) => keepsNoMore(p.frame!));
-    return { already: !open.length, reason: full ? fullReason(full.frame!) : "" };
-  }
-
-  private renderKeep(pairs: readonly { imageId: string; deviceId: string }[]): TemplateResult | typeof nothing {
-    const choice = this.keepChoice(pairs);
-    if (!choice) return nothing;
-    const note = choice.already ? t("lib.send.keepAlready") : choice.reason || t("lib.send.keepNote");
-    return html`<div class="block">
-      <af-checkbox
-        class="keep"
-        label=${t("lib.send.keep", { n: pairs.length })}
-        description=${note}
-        ?checked=${choice.already || (this.keep && !choice.reason)}
-        ?disabled=${choice.already || !!choice.reason}
-        @af-change=${(e: CustomEvent<boolean>) => (this.keep = e.detail)}
-      ></af-checkbox>
-    </div>`;
   }
 
   private toggle(id: string, on: boolean): void {
@@ -338,6 +311,7 @@ export class LibSend extends AfElement {
       </div>
       ${assumed ? html`<p class="assumed">${t(this.store.value.state.isAdmin ? "frames.assumed" : "frames.assumedViewer", { n: assumed })}</p>` : nothing}
     </div>`;
+    const keep = keepBox(this.store.value, plan.pairs, this.keep, (on) => (this.keep = on));
     const temporary = html`<div class="block">
       <af-checkbox description=${t("lib.send.temporaryNote")} ?checked=${this.temporary} @af-change=${(e: CustomEvent<boolean>) => (this.temporary = e.detail)}>${t("term.temporary")}</af-checkbox>
       ${
@@ -364,7 +338,7 @@ export class LibSend extends AfElement {
             : html`${gone}${allOffline ? this.renderAllOffline(frames) : nothing}
                 <div class="cols ${narrow ? "narrow" : ""}">
                   ${picture}
-                  <div class="col">${list}${this.renderKeep(plan.pairs)}${temporary}</div>
+                  <div class="col">${list}${keep === nothing ? nothing : html`<div class="block">${keep}</div>`}${temporary}</div>
                 </div>`
       }
       ${helper && !nothingLeft ? html`<div slot="footer" class="grow ${narrow ? "alone" : ""}">${helper}</div>` : nothing}

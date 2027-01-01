@@ -66,7 +66,7 @@ Administrators get a "…" menu on every picture (on a touch screen a tap on the
 
 ### Keep pictures on the frame
 
-"Keep on this frame" in that menu spares a picture when room is needed for a new one. It carries a pin at all times, here and in the library, and "Allow deletion" ends it. You can also tick "Keep on this frame" when you send a picture: it is kept as soon as the frame has it.
+"Keep on this frame" in that menu spares a picture when room is needed for a new one. It carries a pin at all times, here and in the library, and "Allow deletion" ends it. You can also tick "Keep on this frame" when you send a picture: it is kept as soon as the frame has it. With a single frame the library sends at once without asking, so there the tick is under "Choose image" on the frame's page, and the picture's menu in the library has "Send to … and keep it there".
 
 - A frame can keep seven pictures, three fewer than it holds. A frame that takes fewer pictures can keep fewer. The line above the strip counts them.
 - A kept picture is never deleted by itself, by "Delete the oldest image" or by an automation. Deleting it by hand asks a question of its own.
