@@ -16,7 +16,7 @@ An offline or sleeping frame does not hold a job back: the cloud takes the pictu
 
 ## Bluetooth for first generation frames
 
-A first generation AI Art Frame fetches a picture over Wi-Fi, but it has to be woken for that, and the cloud wakes it only while it calls it online. When Home Assistant has Bluetooth (an adapter or a proxy that can connect) and hears the frame, Art Frame Studio wakes it over Bluetooth instead, tells it which picture to fetch and shows it. On the frame this was tested with (13.3 inch, firmware 1.5) it took under a minute. It needs the app account, because SwitchBot keeps the frame's Bluetooth key there, and no other SwitchBot integration. Close the SwitchBot app meanwhile, it can hold the frame's Bluetooth connection.
+A first generation AI Art Frame fetches a picture over Wi-Fi, but it has to be woken for that, and the cloud wakes it only while it calls it online. When Home Assistant has Bluetooth (an adapter or a proxy that can connect) and hears the frame, Art Frame Studio wakes it over Bluetooth instead, tells it which picture to fetch and shows it. On the frame this was tested with (13.3 inch, firmware 1.5) it took between 40 seconds and a little over three minutes. It needs the app account, because SwitchBot keeps the frame's Bluetooth key there, and no other SwitchBot integration. Close the SwitchBot app meanwhile, it can hold the frame's Bluetooth connection.
 
 When the frame is full, its Wi-Fi is switched on first, so that it can carry out a delete the cloud holds for it. If it stays full, Art Frame Studio removes one picture from it over Bluetooth: only one that has already left the album, is not on display and has an undamaged copy in the library.
 
