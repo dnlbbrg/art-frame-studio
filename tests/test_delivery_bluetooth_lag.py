@@ -90,6 +90,39 @@ async def test_a_cloud_that_caught_up_is_news_again(
     assert await comes_back(env, freezer) is None
 
 
+async def test_the_list_follows_the_cloud(make: Any) -> None:
+    env, link = await offline(make)
+    await env.queue.resume_after_restart()
+    old, other = env.coordinator.cached_key, env.frame.album[-1]["key"]
+    assert old is not None
+    _first, first_key = await shown(env, link, 1)
+    _second, own = await shown(env, link, 2)
+
+    def listed() -> Any:
+        return env.queue._last_shown()["bluetooth_late"]
+
+    assert listed() == [old, first_key, own]
+    await names(env, other)
+    env.coordinator.async_update_listeners()  # the same report once more: still one
+    assert listed() == [old, first_key, own]
+    await names(env, first_key)
+    assert listed() == [first_key, own]
+    await names(env, own)
+    await names(env, other)
+    assert listed() == [own]
+    await names(env, other)
+    assert listed() == []
+
+
+async def test_a_cloud_that_stands_still_does_not_make_the_list_grow(make: Any) -> None:
+    env, _link = await offline(make)
+    old = env.coordinator.cached_key
+    many = {"bluetooth_key": "key 39", "bluetooth_late": [old, *(f"key {n}" for n in range(40))]}
+    with patch.object(env.queue, "_last_shown", return_value=many):
+        late = env.queue._late_after("new")["bluetooth_late"]
+    assert late == [old, *(f"key {n}" for n in range(30, 40)), "new"]
+
+
 @pytest.mark.parametrize("cut", [False, True])
 async def test_a_late_report_of_the_last_picture_does_not_end_the_next(
     make: Any, cut: bool

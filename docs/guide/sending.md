@@ -20,7 +20,7 @@ A first generation AI Art Frame fetches a picture over Wi-Fi, but it has to be w
 
 When the frame is full, its Wi-Fi is switched on first, so that it can carry out a delete the cloud holds for it. If it stays full, Art Frame Studio removes one picture from it over Bluetooth: only one that has already left the album, is not on display and has an undamaged copy in the library.
 
-There is nothing to set up. Without Bluetooth, or when it fails, the picture goes the way described below.
+There is nothing to set up. Bluetooth is looked up when Art Frame Studio starts: after you add the first adapter or proxy, reload the integration once. Without Bluetooth, or when it fails, the picture goes the way described below. One step is left out then: once the frame was asked for the picture over Bluetooth, it is not sent a second time, because the frame may already hold it.
 
 ## The phases of a job
 

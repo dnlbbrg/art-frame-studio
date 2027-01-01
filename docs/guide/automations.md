@@ -84,7 +84,7 @@ The integration has no YAML. It creates devices, one per frame plus one for the 
 |---|---|---|
 | Online | Binary sensor | Whether the SwitchBot cloud reports the frame online. |
 | Asleep | Binary sensor | On while a sleep time, away or the sleep switch holds the frame. Attributes: `reason`, `plan_ids`, `until`. Works without the cloud. |
-| Battery | Sensor, % | Battery level. On a first generation frame it comes from the frame itself where Home Assistant hears its Bluetooth, otherwise from the cloud. The last level heard is kept for a day before the cloud takes over. |
+| Battery | Sensor, % | Battery level. On a first generation frame it comes from the frame itself where Home Assistant hears its Bluetooth, otherwise from the cloud. After the last level heard, the cloud takes over once a day has passed and its own level has changed. |
 | Battery runtime | Sensor, days | The forecast. Attribute `status`: `estimate`, `lower_bound`, `collecting`, `rising`, `not_draining`, `stale` or `no_history`. |
 | Images on frame | Sensor | How many pictures the frame stores. Needs the app account. |
 | Last image change | Sensor, timestamp | When the shown picture last changed. |

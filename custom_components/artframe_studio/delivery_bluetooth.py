@@ -173,11 +173,12 @@ class BluetoothMixin(LateReportMixin):
 
         ctx = self._ctx[delivery.id]
         asked_before = ctx.get("bluetooth_index") == index
-        freed: list[int] = []
 
         async def spare(memory: FrameMemory) -> int | None:
+            if self._ctx[delivery.id].get("bluetooth_freed") is not None:
+                return None  # one picture for one delivery, also when a reply was lost
             if (found := await self._may_go(memory)) is not None:
-                freed.append(found)
+                await self._note(delivery, bluetooth_freed=found)
             return found
 
         outcome = await link.fetch_and_show(
@@ -187,9 +188,10 @@ class BluetoothMixin(LateReportMixin):
             over=ctx.get("bluetooth_over") if asked_before else None,
             spare=spare,
         )
-        if freed and outcome is Outcome.SHOWN:
+        freed = self._ctx[delivery.id].get("bluetooth_freed")
+        if freed is not None and outcome is Outcome.SHOWN:
             _LOGGER.info("Freed a slot of %s over Bluetooth", log_id(self.frame.device_id))
-            await self.sync.map.free_index(freed[0])
+            await self.sync.map.free_index(freed)
         return outcome
 
     async def _may_go(self, memory: FrameMemory) -> int | None:

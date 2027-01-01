@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from custom_components.artframe_studio.api.bluetooth import BluetoothError
 from custom_components.artframe_studio.models import DeliveryPhase
 
 from .bluetooth_support import BluetoothFrame
@@ -148,3 +149,25 @@ async def test_a_picture_without_an_undamaged_copy_stays_on_the_frame(make: Any)
         done = await send_one(env)
     assert done.phase is DeliveryPhase.UNCONFIRMED
     assert (link.frame.deletes, len(link.frame.listed)) == ([], 10)
+
+
+async def test_a_number_freed_by_an_earlier_try_is_given_back(make: Any) -> None:
+    """The connection is lost for good right after the delete, and the next try gets through."""
+    env, link, oldest = await full(make)
+    write = link.frame.write_gatt_char
+    lost = 0
+
+    async def drops(uuid: str, data: bytes, response: bool) -> None:
+        nonlocal lost
+        if 0 < lost < 3:
+            lost += 1
+            raise BluetoothError("dropped")
+        await write(uuid, data, response)
+        if link.frame.deletes and not lost:
+            lost = 1
+            raise BluetoothError("dropped")
+
+    link.frame.write_gatt_char = drops  # type: ignore[method-assign]
+    done = await send_one(env)
+    assert (done.phase, link.frame.deletes, lost) == (DeliveryPhase.SHOWN, [oldest], 3)
+    assert not env.queue.sync.map.holders(oldest)
