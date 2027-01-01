@@ -187,7 +187,7 @@ async def ws_frame_album(hass: HomeAssistant, connection: Connection, msg: dict[
     marks = (
         sync.map.marks(entries)
         if sync is not None
-        else [{"pending": False, "deletable": "yes"}] * len(entries)
+        else [{"pending": False, "kept": False, "deletable": "yes"}] * len(entries)
     )
 
     def copy_of(entry: AlbumEntry) -> dict[str, Any]:
@@ -212,6 +212,7 @@ async def ws_frame_album(hass: HomeAssistant, connection: Connection, msg: dict[
         {
             "entries": result,
             "capacity": FRAME_ALBUM_LIMIT,
+            "most_kept": sync.map.most_kept if sync is not None else 0,
             "unknown_stored": len(sync.map.unknown) if sync is not None else 0,
         },
     )
@@ -226,6 +227,7 @@ async def ws_frame_album(hass: HomeAssistant, connection: Connection, msg: dict[
                 probatio.Optional("album_id"): int,
                 probatio.Optional("image_id"): str,
                 probatio.Optional("which"): probatio.In(["oldest", "newest", "random"]),
+                probatio.Optional("kept_too", default=False): bool,
             }
         ),
         probatio.ExactlyOne("album_id", "image_id", "which"),
@@ -238,7 +240,7 @@ async def ws_frame_delete(hass: HomeAssistant, connection: Connection, msg: dict
     rt = _rt(hass)
     device_id = msg["device_id"]
     _require_frame(rt, device_id)
-    pick = Pick(msg.get("album_id"), msg.get("image_id"), msg.get("which"))
+    pick = Pick(msg.get("album_id"), msg.get("image_id"), msg.get("which"), msg["kept_too"])
     try:
         removed = await async_delete_chosen(rt, device_id, pick)
     except ApiError as err:

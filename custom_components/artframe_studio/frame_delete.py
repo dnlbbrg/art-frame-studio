@@ -76,6 +76,8 @@ class FrameRemoval:
         self.seen: FrameStorage | None = None
         # The reading made right after a wake no release used up yet.
         self._woken: FrameStorage | None = None
+        # Set only for a delete that may take a kept picture too.
+        self.kept_too = False
         # True when the cloud was told to drop an entry and nothing proves whether it did.
         self.unsure = False
 
@@ -251,6 +253,7 @@ class FrameRemoval:
             raise RemovalError("delete_not_found")
         if index in self._map.on_display(storage, album):
             raise RemovalError("picture_on_display")
+        self._spare_kept([entry.album_id])
         held = storage.stored is not None and index in storage.stored
         shared = [e.image_index for e in album].count(index) > 1
         clear = index not in storage.twice and self._map.explained(index, album)
@@ -261,6 +264,10 @@ class FrameRemoval:
         for album_id in {entry.album_id, *self._map.holders(index)}:
             await self.verify(album_id)
         return held
+
+    def _spare_kept(self, album_ids: list[int]) -> None:
+        if not self.kept_too and self._map.holds_kept(album_ids):
+            raise RemovalError("picture_kept")
 
     async def _settle(self, album_id: int, *, pending: bool) -> None:
         if pending == (album_id in self._map.pending):
@@ -281,6 +288,8 @@ class FrameRemoval:
             raise RemovalError("picture_on_display")
         if index not in (storage.stored or ()):
             return True
+        # Somebody may have chosen to keep it while the frame woke up.
+        self._spare_kept(self._map.holders(index))
         if index in storage.twice:
             raise RemovalError("backup_failed")
         try:
@@ -320,6 +329,7 @@ class FrameRemoval:
         """Release a picture ``left_behind`` found. False: the frame did not let go."""
         if index in self._map.on_display(storage, album):
             raise RemovalError("picture_on_display")
+        self._spare_kept(self._map.holders(index))
         for album_id in self._map.holders(index):
             await self.verify(album_id)
         if not await self._release_gen1(index, album):

@@ -338,7 +338,8 @@ def test_every_refusal_has_a_text(language: str) -> None:
         for module in (frame_delete, frame_delete_chosen)
     )
     keys = set(re.findall(r'RemovalError\("(\w+)"\)', code))
-    assert keys == {"picture_on_display", "delete_not_found", "backup_failed", "disk_full"}
+    kept = {"picture_kept", "only_kept"}
+    assert keys - kept == {"picture_on_display", "delete_not_found", "backup_failed", "disk_full"}
     path = source.parent / "translations" / f"{language}.json"
     texts = json.loads(path.read_text(encoding="utf-8"))["exceptions"]
     assert keys <= set(texts)

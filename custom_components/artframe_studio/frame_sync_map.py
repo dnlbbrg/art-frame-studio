@@ -152,6 +152,7 @@ class SyncMap(StoredMixin):
         for record in self.entries.values():
             record["image_id"] = new if record["image_id"] == old else record["image_id"]
         self.current = {k: new if v == old else v for k, v in self.current.items()}
+        self.follow_kept()
         await self.save()
 
     async def record(
@@ -172,6 +173,7 @@ class SyncMap(StoredMixin):
             "image_index": image_index,
             "on_frame": on_frame,
         }
+        self.follow_kept()
         await self.save()
 
     async def mark_missing(self, album: list[AlbumEntry]) -> list[str]:
@@ -209,5 +211,6 @@ class SyncMap(StoredMixin):
                 image_id, self.device_id, album_id, removed=True
             ):
                 changed.append(image_id)
+        self.follow_kept(listed)
         await self.save()
         return changed

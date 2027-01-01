@@ -442,6 +442,15 @@
     "picture_on_display": {
       "message": "This image is on display right now. Send another image first."
     },
+    "picture_kept": {
+      "message": "This image is kept on the frame. Allow its deletion first."
+    },
+    "only_kept": {
+      "message": "Every image that could go is kept on the frame. Allow deletion of one first."
+    },
+    "keep_limit": {
+      "message": "{frame} can keep {most} images at most. Allow deletion of one first."
+    },
     "delete_not_found": {
       "message": "This image is not on the frame."
     },
@@ -1077,6 +1086,24 @@
         "image_id": {
           "name": "Library image",
           "description": "ID of the library image to delete from the frame. It stays in the library."
+        }
+      }
+    },
+    "keep_on_frame": {
+      "name": "Keep on frame",
+      "description": "Keep an image on the frame, so that it never makes room for a new one, or allow its deletion again. Only works with the app account.",
+      "fields": {
+        "place_id": {
+          "name": "Place",
+          "description": "Also address every frame of this place."
+        },
+        "image_id": {
+          "name": "Library image",
+          "description": "ID of the library image. It has to be on the frame."
+        },
+        "keep": {
+          "name": "Keep",
+          "description": "On: the image stays on the frame. Off: it can be deleted again."
         }
       }
     },

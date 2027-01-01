@@ -237,12 +237,13 @@ class RoomMixin:
     ) -> list[AlbumEntry]:
         """Let the public API delete the oldest picture.
 
-        It chooses itself, so when the oldest may be on display, or the copy of any picture is
-        damaged, a chosen one is dropped from the cloud instead.
+        It chooses itself, so when the oldest may be on display, the copy of any picture is
+        damaged or any is kept, a chosen one is dropped from the cloud instead.
         """
         shown = await eviction.may_show(covered, self._reported(covered))
         oldest = min(covered, key=lambda e: e.album_id)
-        if oldest.image_index in shown or not await self._all_intact(covered, eviction):
+        chosen = bool(self.sync.map.kept) or oldest.image_index in shown
+        if chosen or not await self._all_intact(covered, eviction):
             return await eviction.drop_from_cloud(covered, shown)
         # Whether the reply says one went; None when the reply was lost.
         went: bool | None = None

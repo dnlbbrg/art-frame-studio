@@ -14,6 +14,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # The wake of a release can let a waiting picture take the freed slot, so a second may have to go.
 MOST_RELEASES = 2
+# The error of a delivery that found no room because of the pictures its owner keeps.
+ONLY_KEPT = "only_kept"
 
 
 class Eviction(FrameRemoval):
@@ -92,6 +94,7 @@ class Eviction(FrameRemoval):
         self._rest = album
         storage = self._best_reading()
         held = storage.stored or frozenset()
+        kept = False
         for entry in sorted(album, key=lambda e: (e.on_frame or e.image_index in held, e.album_id)):
             if entry.image_index in shown:
                 continue
@@ -99,9 +102,10 @@ class Eviction(FrameRemoval):
                 await self._take(entry, storage, cloud_only=True)
             except RemovalError as err:
                 _LOGGER.debug("A picture of %s stays: %s", log_id(self._id), err)
+                kept = kept or err.key == "picture_kept"
             else:
                 return self._rest
-        raise ApiError("no picture could be removed from the album")
+        raise ApiError(ONLY_KEPT if kept else "no picture could be removed from the album")
 
     async def _take(
         self, entry: AlbumEntry, storage: FrameStorage, *, cloud_only: bool = False

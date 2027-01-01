@@ -27,6 +27,8 @@ class Pick:
     album_id: int | None = None
     image_id: str | None = None
     which: Literal["oldest", "newest", "random"] | None = None
+    # A person was asked and wants a kept picture gone as well.
+    kept_too: bool = False
 
 
 class _ChosenDelete(FrameRemoval):
@@ -35,6 +37,7 @@ class _ChosenDelete(FrameRemoval):
     async def run(self, pick: Pick) -> Removed:
         """Find the picked entries in a fresh listing and remove them."""
         # The numbers before the listing, which gives one up when another picture has it now.
+        self.kept_too = pick.kept_too
         indexes = {a: r.get("image_index") or 0 for a, r in self._map.entries.items()}
         album = await self.album()
         if pick.which is not None:
@@ -49,13 +52,20 @@ class _ChosenDelete(FrameRemoval):
             if not known:
                 raise RemovalError("delete_not_found")
             return await self._unlisted(max(known), indexes[max(known)], album)
+        self._spare_kept([e.album_id for e in entries])
         if len(entries) > 1:
             # A picture sent several times goes as a whole or not at all.
             storage = await self.storage()
             for entry in entries:
                 if entry.image_index in self._map.on_display(storage, album):
                     raise RemovalError("picture_on_display")
-        return await self._remove_all(entries)
+        ended = await self._map.let_go([e.album_id for e in entries])
+        try:
+            return await self._remove_all(entries)
+        except ApiError:
+            self._map.kept |= ended
+            await self._map.save()
+            raise
 
     async def _remove_all(self, entries: list[AlbumEntry]) -> Removed:
         """Remove every entry. Once one went, a refused one stays pending for the sweep."""
@@ -81,6 +91,8 @@ class _ChosenDelete(FrameRemoval):
         entries = sorted(
             (e for e in album if e.album_id not in self._map.pending), key=lambda e: e.album_id
         )
+        if entries and not (entries := [e for e in entries if e.album_id not in self._map.kept]):
+            raise RemovalError("only_kept")
         if which == "random":
             shown = self._map.on_display(await self.storage(), album)
             free = [e for e in entries if e.image_index not in shown]

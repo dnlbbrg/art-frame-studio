@@ -35,6 +35,7 @@ from .service_schemas import (
     TARGET_ONLY_SCHEMA,
 )
 from .services_frames import each_frame, nobody_home_gate, submit_images
+from .services_keep import async_setup_keep_service
 from .services_rotation import async_start_rotations
 from .services_tidy import async_setup_tidy_service
 
@@ -316,6 +317,11 @@ async def _stop_rotation(call: ServiceCall) -> dict[str, Any]:
     return {"rotations": stopped}
 
 
+async def _addressed(call: ServiceCall) -> tuple[ArtFrameRuntime, list[str]]:
+    runtime = _runtime(call.hass)
+    return runtime, (await _targets(call, runtime)).frames
+
+
 async def _delete_from_frame(call: ServiceCall) -> dict[str, Any]:
     runtime = _runtime(call.hass)
     targets = await _targets(call, runtime)
@@ -346,6 +352,7 @@ SERVICE_ROLES: dict[str, str] = {
     "start_rotation": "admin",
     "stop_rotation": "admin",
     "delete_from_frame": "admin",
+    "keep_on_frame": "admin",
     "import_media": "admin",
     "tidy_library": "admin",
 }
@@ -384,4 +391,5 @@ def async_setup_services(hass: HomeAssistant) -> None:
         async_register_admin_service(
             hass, DOMAIN, name, handler, schema=schema, supports_response=optional
         )
+    async_setup_keep_service(hass, _addressed)
     async_setup_tidy_service(hass)

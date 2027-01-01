@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.util import dt as dt_util
 
 from .api.app_frame import STORAGE_SLOTS, FrameStorage
+from .frame_kept import KeptMixin
 
 if TYPE_CHECKING:
     from .models import AlbumEntry
@@ -41,7 +42,7 @@ def _read_time(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
-class StoredMixin:
+class StoredMixin(KeptMixin):
     """The part of ``SyncMap`` about stored indexes, the display and unfinished deletes."""
 
     entries: dict[int, dict[str, Any]]
@@ -58,6 +59,7 @@ class StoredMixin:
         self.unclear: dict[int, datetime] = {}
         # Album entries whose delete the frame has not carried out yet.
         self.pending: set[int] = set()
+        self._init_kept()
         # The last selected index the frame really held: what its panel shows while a newer
         # choice is still waiting in the cloud.
         self.shown: int | None = None
@@ -85,6 +87,7 @@ class StoredMixin:
             int(i): datetime.fromisoformat(since) for i, since in data.get("unclear", {}).items()
         }
         self.pending = {int(i) for i in data.get("pending", [])}
+        self._load_kept(data)
         self.shown = data.get("shown")
         if storage := data.get("storage"):
             stored = storage["stored"]
@@ -111,6 +114,7 @@ class StoredMixin:
             "unknown": sorted(self.unknown),
             "unclear": {str(i): since.isoformat() for i, since in self.unclear.items()},
             "pending": sorted(self.pending),
+            **self._kept_data(),
             "shown": self.shown,
             "storage": self.storage
             and {
@@ -304,6 +308,7 @@ class StoredMixin:
         return [
             {
                 "pending": e.album_id in self.pending,
+                "kept": e.album_id in self.kept,
                 "deletable": "on_display" if e.image_index in shown else "yes",
             }
             for e in album

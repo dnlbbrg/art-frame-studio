@@ -442,6 +442,15 @@
     "picture_on_display": {
       "message": "Das Bild wird gerade angezeigt. Schick zuerst ein anderes Bild."
     },
+    "picture_kept": {
+      "message": "Dieses Bild soll auf dem Rahmen bleiben. Erlaube zuerst, dass es gelöscht wird."
+    },
+    "only_kept": {
+      "message": "Alle Bilder, die weichen könnten, sollen auf dem Rahmen bleiben. Erlaube zuerst, dass eines gelöscht wird."
+    },
+    "keep_limit": {
+      "message": "{frame} kann höchstens {most} Bilder behalten. Erlaube zuerst, dass eines gelöscht wird."
+    },
     "delete_not_found": {
       "message": "Dieses Bild ist nicht auf dem Rahmen."
     },
@@ -1077,6 +1086,24 @@
         "image_id": {
           "name": "Bibliotheksbild",
           "description": "ID des Bildes, das vom Rahmen gelöscht wird. In der Bibliothek bleibt es erhalten."
+        }
+      }
+    },
+    "keep_on_frame": {
+      "name": "Auf dem Rahmen behalten",
+      "description": "Ein Bild auf dem Rahmen behalten, damit es nie Platz für ein neues macht, oder sein Löschen wieder erlauben. Geht nur mit dem App-Konto.",
+      "fields": {
+        "place_id": {
+          "name": "Ort",
+          "description": "Spricht zusätzlich alle Rahmen dieses Ortes an."
+        },
+        "image_id": {
+          "name": "Bild der Bibliothek",
+          "description": "ID des Bildes in der Bibliothek. Es muss auf dem Rahmen sein."
+        },
+        "keep": {
+          "name": "Behalten",
+          "description": "An: Das Bild bleibt auf dem Rahmen. Aus: Es kann wieder gelöscht werden."
         }
       }
     },
