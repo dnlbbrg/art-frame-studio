@@ -30,6 +30,13 @@ describe("mock frame album and delete", () => {
     expect(after.entries.find((e) => e.album_id === target.album_id)?.pending).toBe(true);
   });
 
+  it("tells with the frame what it keeps, nothing is on its way", async () => {
+    const mock = createMockTransport({ delayScale: 0 });
+    const { frames: all } = await mock.call("artframe_studio/bootstrap", {});
+    const kept = all.find((f) => f.kept)!.kept!;
+    expect(kept).toEqual({ image_ids: [expect.any(String)], coming: [], taken: 1, most: 7 });
+  });
+
   it("refuses the picture on display and an unknown one", async () => {
     const { mock, gen2 } = await frames();
     const { entries } = await mock.call("artframe_studio/frame/album", { device_id: gen2 });

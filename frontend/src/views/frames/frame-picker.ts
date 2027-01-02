@@ -10,7 +10,6 @@ import { errorReason, StoreController, type LibraryCache, type LibraryQuery } fr
 import { t } from "../../i18n";
 import { AfElement, baseStyles, emit } from "../../styles/base";
 import { DUR } from "../../styles/motion";
-import { registerStrings } from "../mobile/m-common";
 import { fitTitles } from "../library/fit-title";
 import { pickerCaptionStyles } from "./picker-caption";
 import { pickerFootStyles } from "./frame-picker-foot-styles";
@@ -28,25 +27,9 @@ import "../../components/af-skeleton";
 import "../../components/af-thumb";
 import { PictureWatch } from "./picture-watch";
 import { takeDrop, UploadLine } from "./upload-all";
+import { keepBox, keepField, type KeepTick } from "../library/keep-box";
+import "./picker-strings";
 import "./strings";
-
-registerStrings({
-  "picker.sub.portrait": ["Für {frame}, hängt im Hochformat", "For {frame}, hangs in portrait"],
-  "picker.sub.landscape": ["Für {frame}, hängt im Querformat", "For {frame}, hangs in landscape"],
-  "picker.help.cover.portrait": ["Füllt den Rahmen im Hochformat, die Ränder werden beschnitten.", "Fills the frame in portrait, the edges are cropped."],
-  "picker.help.cover.landscape": ["Füllt den Rahmen im Querformat, die Ränder werden beschnitten.", "Fills the frame in landscape, the edges are cropped."],
-  "picker.help.contain.portrait": ["Zeigt das ganze Bild im Hochformat, freie Flächen bleiben einfarbig.", "Shows the whole picture in portrait, free space stays plain."],
-  "picker.help.contain.landscape": ["Zeigt das ganze Bild im Querformat, freie Flächen bleiben einfarbig.", "Shows the whole picture in landscape, free space stays plain."],
-  "picker.caption.shown": ["Wird gerade angezeigt", "Showing now"],
-  "picker.caption.onFrame": ["Auf dem Rahmen", "On the frame"],
-  "picker.summary.cover": ["{title}, füllend.", "{title}, filling the frame."],
-  "picker.summary.contain": ["{title}, eingepasst.", "{title}, fitted."],
-  "picker.usually": ["Meist {min} bis {max} s.", "Usually {min} to {max} s."],
-  "picker.preview": ["Vorschau auf {frame}", "Preview on {frame}"],
-  "picker.uploading": ["Lädt hoch …", "Uploading …"],
-  "picker.drop": ["Oder Bilder hierher ziehen.", "Or drag pictures here."],
-  "picker.dropNow": ["Loslassen zum Hochladen", "Release to upload"],
-});
 
 /** The frame hangs in portrait or landscape: its info says so, or its mounting (90 and 270 lie on the side). */
 export function orientationOf(entry: FrameEntry): "portrait" | "landscape" {
@@ -189,6 +172,8 @@ export class AfFramePicker extends AfElement {
   @state() private selected = "";
   @state() private fit: "cover" | "contain" = "cover";
   @state() private temp = false;
+  /** The picture stays on the frame: nothing else makes room with it. */
+  @state() private keep: KeepTick = null;
   @state() private sending = false;
   /** How many tiles the grid builds: none until the page is idle, FIRST_TILES until the sheet is in place. */
   @state() private tiles = 0;
@@ -237,6 +222,7 @@ export class AfFramePicker extends AfElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("open") && this.open) {
       this.temp = this.temporary;
+      this.keep = null;
       this.selected = "";
       this.fit = "cover";
       // the first frame builds only what the sheet shows while it slides in
@@ -245,6 +231,8 @@ export class AfFramePicker extends AfElement {
       // the rest once the slide (DUR.slow, often a frame or two late) and the shell's reaction to it are done
       this.tilesTimer = window.setTimeout(() => (this.tiles = Number.POSITIVE_INFINITY), DUR.slow + 160);
     }
+    // an emptied box spoke for the picture chosen before; a tick stays for the next one
+    if ((changed as Map<PropertyKey, unknown>).has("selected") && !this.keep) this.keep = null;
     // a chosen picture that went elsewhere is no choice any more: nothing to show, nothing to send
     const store = this.store.value;
     if (store)
@@ -295,6 +283,7 @@ export class AfFramePicker extends AfElement {
         targets: [this.deviceId],
         fit: this.fit,
         temporary_seconds: this.temp ? 3600 : null,
+        ...keepField(store, [{ imageId: chosen.id, deviceId: this.deviceId }], this.keep),
       });
       emit(this, "af-close");
     } catch (err) {
@@ -457,6 +446,7 @@ export class AfFramePicker extends AfElement {
     ></af-segmented>`;
     const help = html`<p class="help">${t(`picker.help.${this.fit}.${orientation}`)}</p>`;
     const temp = html`<af-checkbox label=${t("term.temporary")} ?checked=${this.temp} @af-change=${(e: CustomEvent<boolean>) => (this.temp = e.detail)}></af-checkbox>`;
+    const keep = chosen ? keepBox(store, [{ imageId: chosen.id, deviceId: this.deviceId }], this.keep, (on) => (this.keep = on), true) : nothing;
     const stats = frame.confirm_stats;
     const summary = budget
       ? html`<p class="summary reason">${t("term.budgetExhausted")}</p>`
@@ -492,7 +482,7 @@ export class AfFramePicker extends AfElement {
             chosen
               ? html`<div class="dock">
                   ${preview}
-                  <div class="opts">${fit}${help}${temp}</div>
+                  <div class="opts">${fit}${help}${keep}${temp}</div>
                 </div>`
               : nothing
           }
@@ -514,7 +504,14 @@ export class AfFramePicker extends AfElement {
       <div class="layout ${medium ? "medium" : ""} ${bare ? "bare" : ""} ${none ? "none" : ""}">
         ${medium || none ? nothing : html`<nav class="rail">${register("list")}</nav>`}
         <div class="main">${none ? nothing : html`<div class="tools">${medium ? register("inline") : nothing}${search}</div>`} ${this.renderGrid(frame, ratio)}</div>
-        ${bare ? nothing : html`<div class="side">${preview}${fit}${help}${temp}</div>`}
+        ${
+          bare
+            ? nothing
+            : html`<div class="side">
+                ${preview}${fit}${help}
+                <div class="checks">${keep}${temp}</div>
+              </div>`
+        }
       </div>
       <div class="foot" slot="footer">${summary}${cancel}${sendButton()}</div>
     </af-dialog>`;

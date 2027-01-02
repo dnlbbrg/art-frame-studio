@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { FrameAlbum, FrameEntry } from "../src/api/contract";
-import { setLanguage } from "../src/i18n";
+import { setLanguage, t } from "../src/i18n";
 import type { AfFrameAlbum } from "../src/views/frames/frame-album";
 import type { AfFrameDetail } from "../src/views/frames/frame-detail";
 import "../src/views/frames/frame-album";
@@ -298,6 +298,11 @@ describe("the oldest picture dialog", () => {
     (el as unknown as { deleteOpen: boolean }).deleteOpen = true;
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector(".doomed-title")?.textContent).toBe("Bild 1");
+    // a kept picture or the one on display can be older: the words must not promise the oldest of all
+    const ask = el.shadowRoot!.querySelector("af-confirm")!;
+    expect(ask.getAttribute("heading")).toMatch(/^Ein Bild auf .+ löschen\?$/);
+    expect(ask.getAttribute("text")).toContain("das älteste Bild entfernt, das nicht behalten und nicht angezeigt wird.");
+    expect(t("phase.evicting.text")).toBe("Ein älteres Bild wird vom Rahmen entfernt. Es bleibt in der Bibliothek.");
     await (el as unknown as { confirmDelete(): Promise<void> }).confirmDelete();
     expect(deletes(r)).toEqual([{ device_id: frame.info.device_id, album_id: 1001 }]);
   });

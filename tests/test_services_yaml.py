@@ -8,7 +8,7 @@ from typing import Any
 from homeassistant.helpers import config_validation as cv
 import yaml
 
-from custom_components.artframe_studio import services, services_tidy
+from custom_components.artframe_studio import services, services_keep, services_tidy
 from tests.test_services_combinations import ALL_SERVICES
 
 TARGET_KEYS = {str(k) for k in cv.TARGET_FIELDS}
@@ -25,6 +25,7 @@ SCHEMAS: dict[str, Any] = {
     "start_rotation": services.START_ROTATION_SCHEMA,
     "stop_rotation": services.TARGET_ONLY_SCHEMA,
     "delete_from_frame": services.DELETE_SCHEMA,
+    "keep_on_frame": services_keep.KEEP_SCHEMA,
     "tidy_library": services_tidy.TIDY_SCHEMA,
 }
 
@@ -39,7 +40,7 @@ def _schema_keys(schema: Any) -> set[str]:
 def test_services_yaml_matches_schemas() -> None:
     path = Path(services.__file__).with_name("services.yaml")
     described = yaml.safe_load(path.read_text())
-    assert sorted(described) == sorted([*ALL_SERVICES, "tidy_library"])
+    assert sorted(described) == sorted([*ALL_SERVICES, "keep_on_frame", "tidy_library"])
     mismatches: list[tuple[Any, ...]] = []
     for name, spec in described.items():
         fields = set(spec.get("fields", {}))

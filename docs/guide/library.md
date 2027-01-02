@@ -52,6 +52,10 @@ Admins can import pictures from Home Assistant media sources into the library.
 
 With an app account the pictures already on your frames are copied into the library. A picture you sent from the library is not copied again: its tile names the frame that holds it, and "From frames" lists only pictures that exist on a frame alone. Copies saved before this lie in the trash once their picture is found in the library, and their frame link moves to that picture.
 
+## Pictures kept on a frame
+
+A pin marks a picture that stays on a frame when room is needed there. The picture's menu keeps it on a frame it is on or allows its deletion again. More in [Keep pictures on the frame](wall-and-frames.md#keep-pictures-on-the-frame).
+
 ## Trash
 
 Pictures in the trash are deleted for good after 30 days.

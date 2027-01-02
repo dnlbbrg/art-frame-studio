@@ -67,7 +67,9 @@ A job that waited more than 30 minutes behind another job for the same frame exp
 
 ## Frame full or error 402 and 7301
 
-A frame holds ten pictures. To make room, Art Frame Studio deletes the oldest one that is not on display, but only with a connected app account and only after saving a copy. On a first generation frame, pictures still waiting for a place can go too. Without that, the job fails and a repair asks you to connect the app account or delete a picture in the SwitchBot app.
+A frame holds ten pictures. To make room, Art Frame Studio deletes the oldest one that is not on display and not kept, but only with a connected app account and only after saving a copy. On a first generation frame, pictures still waiting for a place can go too. Without that, the job fails and a repair asks you to connect the app account or delete a picture in the SwitchBot app.
+
+When every picture that could go is [kept on the frame](wall-and-frames.md#keep-pictures-on-the-frame), nothing is sent and the job says so. Allow deletion of one in the album of the frame.
 
 A first generation frame can stop taking pictures before it holds ten. When three wakes in a row bring nothing in, Art Frame Studio makes room before the next picture, as if the frame were full.
 

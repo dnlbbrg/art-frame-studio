@@ -175,6 +175,21 @@ delete_from_frame:
       selector:
         text:
 
+keep_on_frame:
+  target: *frame_target
+  fields:
+    place_id:
+      selector:
+        text:
+    image_id:
+      required: true
+      selector:
+        text:
+    keep:
+      default: true
+      selector:
+        boolean:
+
 sleep:
   target: *frame_target
   fields:

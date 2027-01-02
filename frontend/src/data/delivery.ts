@@ -256,7 +256,7 @@ export interface PhaseContext {
 }
 
 /** Reasons the server gives for a failure it found itself, before or without asking the cloud. */
-const LOCAL_FAILURES: ReadonlySet<string> = new Set(["variant_too_large", "disk_full", "unreachable"]);
+const LOCAL_FAILURES: ReadonlySet<string> = new Set(["variant_too_large", "disk_full", "only_kept", "unreachable"]);
 
 /**
  * The backend's machine reasons (delivery.py `_process_once`): an exact code, or a prefix before

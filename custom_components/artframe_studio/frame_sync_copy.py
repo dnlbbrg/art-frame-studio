@@ -67,6 +67,8 @@ async def land_picture(
     the checksum the library recorded.
     """
     mounting = origin.mounting
+    if strict and queue:
+        await queue.claim_upload(stored, origin.album_id)
     twin = await queue.delivered_image_for(stored) if link and queue else None
     twin = twin or await library_twin(hass, library, stored)
     if twin is not None and (link or library.backup_of(twin) is not None):

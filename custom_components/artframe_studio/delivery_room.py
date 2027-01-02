@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 from .api.errors import ApiError, ApiUnavailableError, FrameFullError
 from .api.openapi import object_key
 from .const import ALBUM_FRESHNESS_SECONDS, FRAME_ALBUM_LIMIT
-from .delivery_evict import Eviction
+from .delivery_evict import ONLY_KEPT, Eviction
 from .frame_delete import RemovalError
 from .frame_sync_copy import DiskFullSyncError, FrameSyncError
 from .models import AlbumEntry, Delivery, DeliveryPhase, FrameInfo, log_id
@@ -151,7 +151,7 @@ class RoomMixin:
         """Free a slot of a Gen 1 frame that is full although its album has room.
 
         The upload works without it, the picture then only waits longer. So nothing that goes
-        wrong here stops it.
+        wrong here stops it, except that only kept pictures could go: it would wait for good.
         """
         if self.frame.generation != 1 or (self._ctx[delivery.id].get("evicted") and not again):
             return delivery
@@ -172,6 +172,8 @@ class RoomMixin:
             if len(await eviction.make_room(entries)) < len(entries):
                 self._ctx[delivery.id]["evicted"] = True
         except ApiError as err:
+            if str(err) == ONLY_KEPT:
+                raise
             _LOGGER.debug("No slot freed on %s: %s", log_id(self.frame.device_id), err)
         return delivery
 
@@ -237,28 +239,49 @@ class RoomMixin:
     ) -> list[AlbumEntry]:
         """Let the public API delete the oldest picture.
 
-        It chooses itself, so when the oldest may be on display, or the copy of any picture is
-        damaged, a chosen one is dropped from the cloud instead.
+        It chooses itself, so when the oldest may be on display, the copy of any picture is
+        damaged or any is kept, a chosen one is dropped from the cloud instead.
         """
         shown = await eviction.may_show(covered, self._reported(covered))
         oldest = min(covered, key=lambda e: e.album_id)
-        if oldest.image_index in shown or not await self._all_intact(covered, eviction):
+        # The marks are read last: one can be set while the copies are checked.
+        chosen = oldest.image_index in shown or not await self._all_intact(covered, eviction)
+        if chosen or self.sync.map.kept:
             return await eviction.drop_from_cloud(covered, shown)
-        # Whether the reply says one went; None when the reply was lost.
-        went: bool | None = None
+        self.sync.map.going.add(oldest.album_id)
+        try:
+            after, gone = await self._delete_oldest(delivery, covered, oldest)
+            if gone:
+                self.sync.map.note_gone(oldest.album_id)
+        finally:
+            self.sync.map.going.clear()
+        if gone:
+            await self.sync.map.save()
+        return after
+
+    async def _delete_oldest(
+        self, delivery: Delivery, covered: list[AlbumEntry], oldest: AlbumEntry
+    ) -> tuple[list[AlbumEntry], bool]:
+        """Ask for the delete. Returns the album after it and whether ``oldest`` is gone."""
+        others = [e for e in covered if e is not oldest]
+        # Whether the reply says one went; it stays False when the reply was lost.
+        went = False
         try:
             _index, remaining = await self._openapi.delete(self.frame.device_id, "oldest")
-            if remaining == len(covered) - 1:
-                return [e for e in covered if e is not oldest]
+            if remaining == len(others):
+                return others, True
             went = remaining < len(covered)
         except ApiUnavailableError:
             _LOGGER.debug("Delete reply lost for %s, relisting", delivery.id)
         try:
-            return await self._list_album()
+            after = await self._list_album()
         except ApiError:
             if not went:
                 raise
-            return [e for e in covered if e is not oldest]
+            return others, True
+        # An empty listing may be a failed reply and says nothing by itself.
+        gone = all(e.album_id != oldest.album_id for e in after) if after else went
+        return after, gone
 
     @staticmethod
     async def _all_intact(covered: list[AlbumEntry], eviction: Eviction) -> bool:

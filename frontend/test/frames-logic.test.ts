@@ -131,6 +131,10 @@ describe("frame detail history", () => {
     ];
     expect(albumPosition(entries)).toEqual({ n: 2, of: 3 });
     expect(albumPosition(entries.map((e) => ({ ...e, on_frame: false })))).toBeNull();
+    // a Generation 1 frame has fetched every picture: only the one on display counts
+    const fetched = entries.map((e) => ({ ...e, on_frame: true, deletable: e.image_index === 4 ? ("on_display" as const) : ("yes" as const) }));
+    expect(albumPosition(fetched)).toEqual({ n: 3, of: 3 });
+    expect(albumPosition(fetched.map((e) => ({ ...e, deletable: "yes" as const })))).toBeNull();
   });
 });
 

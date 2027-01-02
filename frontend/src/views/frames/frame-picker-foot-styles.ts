@@ -2,6 +2,10 @@
 import { css } from "lit";
 
 export const pickerFootStyles = css`
+  /* the reason why it cannot be ticked can take two lines beside the box */
+  .keep {
+    text-align: start;
+  }
   /* ------------------------------------------------------------ footer */
   .foot {
     display: flex;
@@ -41,6 +45,11 @@ export const pickerFootStyles = css`
   }
   .dock af-frame {
     --af-frame-w: calc(var(--af-frame-scale-dock) * var(--_w) / var(--_l));
+  }
+  /* the tick boxes beside the preview: one under the other on one edge, the group itself in the middle */
+  .side .checks {
+    max-width: 100%;
+    text-align: start;
   }
   .dock .opts {
     display: grid;

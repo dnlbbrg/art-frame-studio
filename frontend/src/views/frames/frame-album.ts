@@ -24,11 +24,13 @@ import "../../components/af-progress-line";
 import "../../components/af-skeleton";
 import "../../components/af-tooltip";
 import { noHover } from "../../data/hover";
+import { errorReason } from "../../data/store-helpers";
 import { REAUTH_HREF } from "../../nav";
 import { withFrom } from "../../return-path";
 import { imageHref } from "../library/logic";
+import { keepsNoMore } from "../library/kept";
 import { AlbumDelete, goes } from "./album-delete";
-import { albumFill, deleteGate } from "./logic";
+import { albumFill, deleteGate, showing } from "./logic";
 import { navClick } from "./ui";
 import "./strings";
 
@@ -38,7 +40,7 @@ registerStrings({
   "frames.album.trashedGoing.several": ["{n} Bilder aus dem Papierkorb werden beim nächsten Aufwachen vom Rahmen entfernt.", "{n} pictures from the trash leave the frame when it next wakes."],
 });
 
-export type AlbumLoad = { status: "loading" } | { status: "ready"; entries: FrameAlbum["entries"]; capacity: number; unknown?: number } | { status: "error"; code: string };
+export type AlbumLoad = { status: "loading" } | { status: "ready"; entries: FrameAlbum["entries"]; capacity: number; unknown?: number; mostKept?: number } | { status: "error"; code: string };
 
 /**
  * "Auf dem Rahmen": the frame's own album from the SwitchBot app, as a strip of thumbnails (design
@@ -137,6 +139,13 @@ export class AfFrameAlbum extends AfElement {
   private menuItems(e: FrameAlbum["entries"][number], href: string | null): MenuItem[] {
     const items: MenuItem[] = href ? [{ id: "open", label: t("frames.album.open"), icon: "library" }] : [];
     const hint = e.pending ? t("frames.album.pending") : t("frames.album.onDisplay");
+    const most = this.mostKept();
+    // the frame's entry also counts the pictures on their way; an older backend leaves it out
+    const frame = this.store.value.frame(this.deviceId);
+    const full = frame?.kept ? keepsNoMore(frame, e.image_id) : this.keptNow() >= most;
+    if (e.kept) items.push({ id: "allow", label: t("frames.album.allow"), icon: "pin-off" });
+    else if (most)
+      items.push({ id: "keep", label: t("frames.album.keep"), icon: "pin", disabled: full, hint: full ? t("frames.album.keepLimit", { max: formatNumber(frame?.kept?.most ?? most) }) : undefined });
     items.push({ id: "delete", label: t("frames.delete.confirm"), icon: "trash", destructive: true, disabled: !goes(e), hint: goes(e) ? undefined : hint });
     return items;
   }
@@ -146,16 +155,38 @@ export class AfFrameAlbum extends AfElement {
     return this.admin ? html`<af-button size="sm" href=${href} icon=${icon ?? nothing} @click=${(e: MouseEvent) => navClick(e, this, href)}>${label}</af-button>` : nothing;
   }
 
-  private head(count: string, fill: "ok" | "almost" | "full" | null): TemplateResult {
+  /** The fill and its colour belong to the pictures on the frame, not to how many of them are kept. */
+  private head(count: string, fill: "ok" | "almost" | "full" | null, kept = ""): TemplateResult {
     const note = fill === "almost" ? `, ${t("frames.album.almostFull")}` : fill === "full" ? `, ${t("frames.album.full")}` : "";
     return html`<div class="sec-head">
       <h2 class="section-heading">${t("frames.album.title")} <af-help topic="help.frame.album" about=${t("frames.album.title")}></af-help></h2>
-      <span class="count ${fill ?? ""}">${count}${note}</span>
+      <span class="count"><span class=${fill ?? ""}>${count}${note}</span>${kept ? ` · ${kept}` : ""}</span>
     </div>`;
+  }
+
+  /** 0 on an older backend: then nothing is offered. */
+  private mostKept(): number {
+    return this.load.status === "ready" ? (this.load.mostKept ?? 0) : 0;
+  }
+
+  private keptNow(): number {
+    return this.load.status === "ready" ? this.load.entries.filter((e) => e.kept).length : 0;
+  }
+
+  /** Only a mark in Home Assistant: the album is signed again, nobody asks the cloud. */
+  private async keep(e: FrameAlbum["entries"][number], keep: boolean): Promise<void> {
+    const store = this.store.value;
+    try {
+      await store.actions.keepOnFrame(this.deviceId, { album_id: e.album_id }, keep);
+      emit(this, "af-album-changed", { marks: true });
+    } catch (err) {
+      store.toast(t("frames.album.keepFailed", { reason: errorReason(err).replace(/\.$/, "") }), { tone: "red" });
+    }
   }
 
   private chose(id: string, e: FrameAlbum["entries"][number], href: string | null): void {
     if (id === "open" && href) this.dispatchEvent(new NavigateEvent(href));
+    else if (id === "keep" || id === "allow") void this.keep(e, id === "keep");
     else this.deletion.open([e]);
   }
 
@@ -212,22 +243,36 @@ export class AfFrameAlbum extends AfElement {
     const { capacity } = load;
     const entries = load.entries.map((e) => this.current(e));
     const fill = albumFill(entries.length, capacity);
+    const keeps = this.keptNow();
     const count = t("frames.album.count", { n: formatNumber(entries.length), max: formatNumber(capacity) });
+    // pictures on their way to be kept have their places already: said, so the places taken add up
+    const coming = this.mostKept() ? (this.store.value.frame(this.deviceId)?.kept?.coming?.length ?? 0) : 0;
+    const keptCount = keeps || coming ? t("frames.album.keptCount", { n: formatNumber(keeps), max: formatNumber(this.mostKept()) }) : "";
+    const kept = coming ? `${keptCount}, ${t("frames.album.comingCount", { n: coming })}` : keptCount;
     const can = this.canDelete();
     const touch = noHover();
-    return html`${this.head(count, fill === "ok" ? null : fill)}
+    return html`${this.head(count, fill === "ok" ? null : fill, kept)}
       <div class="strip" role="list">
         ${repeat(
           entries,
           (e) => e.album_id ?? e.image_index,
           (e, i) => {
             const label = e.title ?? t("frames.album.slot", { n: i + 1 });
-            const said = [label, e.on_frame ? t("frames.album.showing") : "", e.in_trash ? t("frames.album.inTrash") : "", e.pending ? t("frames.album.pending") : ""].filter(Boolean).join(", ");
+            const said = [
+              label,
+              showing(e) ? t("frames.album.showing") : "",
+              e.kept ? t("frames.album.kept") : "",
+              e.in_trash ? t("frames.album.inTrash") : "",
+              e.pending ? t("frames.album.pending") : "",
+            ]
+              .filter(Boolean)
+              .join(", ");
             const tip = e.image_id ? `${said}. ${t("frames.album.open")}` : said;
-            const cls = `cell ${e.on_frame ? "on" : ""} ${e.in_trash ? "trashed" : ""} ${e.pending ? "pending" : ""}`;
+            const cls = `cell ${showing(e) ? "on" : ""} ${e.in_trash ? "trashed" : ""} ${e.pending ? "pending" : ""}`;
             const thumb = html`<div class="thumb">
               <af-image src=${e.proxied_thumb_url} alt="" eager></af-image>
               ${e.pending || e.in_trash ? html`<span class="mark" aria-hidden="true"><af-icon name=${e.pending ? "moon" : "trash"} size="16"></af-icon></span>` : nothing}
+              ${e.kept ? html`<span class="mark pin" aria-hidden="true"><af-icon name="pin" size="16"></af-icon></span>` : nothing}
             </div>`;
             const href = e.image_id ? withFrom(imageHref(this.basePath, e.image_id), this.from) : null;
             // the link and the menu are siblings inside the list item: a button inside a link is no valid control

@@ -5,13 +5,18 @@ export const albumStyles = css`
   :host {
     display: block;
   }
+  /* beside the heading where both fit on one line, else under it */
+  .sec-head {
+    flex-wrap: wrap;
+    row-gap: var(--af-space-1);
+  }
   .count {
     font: var(--af-type-meta);
     color: var(--af-text-2);
     font-variant-numeric: tabular-nums;
   }
-  .count.almost,
-  .count.full {
+  .count .almost,
+  .count .full {
     color: var(--af-warning-text);
   }
   /* the album as its capacity: five columns across the section, only the stored pictures, free places are said in the count, never drawn */
@@ -75,6 +80,12 @@ export const albumStyles = css`
     border-radius: var(--af-radius-xs);
     background: var(--af-surface-raised);
     color: var(--af-text-2);
+  }
+  /* kept on the frame: always there, in the corner no other mark and no menu uses */
+  .pin {
+    top: auto;
+    bottom: var(--af-space-1);
+    color: var(--af-text);
   }
   .thumb {
     position: relative;

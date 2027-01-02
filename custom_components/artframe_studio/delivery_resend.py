@@ -126,6 +126,9 @@ class ResendMixin(LateReportMixin):
                 },
             )
             if await self._take_back(*found):
+                # Read after it: somebody may have chosen to keep it until the last moment.
+                if found[1].album_id in self.sync.map.kept:
+                    await self.sync.map.taken_back(found[1].album_id, delivery.image_id)
                 await self._fetch_open_selection()
                 self._checkpoint(delivery)
                 try:
@@ -183,6 +186,8 @@ class ResendMixin(LateReportMixin):
         When the reply is lost the entry may be gone, so the picture is sent again: at worst the
         album holds it twice. Not noted as pending, or the sweep would remove one that stayed.
         """
+        # Its own upload, and the next one is the same picture: a mark to keep it moves there.
+        removal.kept_too = removal.mark_moves = True
         try:
             async with asyncio.timeout(CONFIRM_STEP_TIMEOUT_SECONDS):
                 await removal.take(entry, album, storage, evicting=True)

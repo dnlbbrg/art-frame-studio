@@ -20,6 +20,7 @@ export const FRAME_ENTRY_KEYS = [
   "poll_interval_s",
   "reported_may_lag",
   "shown_reason",
+  "kept",
 ] as const satisfies readonly (keyof FrameEntry)[];
 export const IMAGE_ENTRY_KEYS = [
   "id",

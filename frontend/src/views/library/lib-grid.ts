@@ -38,6 +38,7 @@ import {
 } from "./logic";
 import { noHover } from "../../data/hover";
 import { trashable, type TileChip } from "./copies";
+import { footMarks, keptItems, keptText } from "./kept";
 import { reached } from "./selection-reach";
 import { fitSendButtons } from "./send-fit";
 import { changesNoTitle, fitTitles } from "./fit-title";
@@ -598,6 +599,7 @@ export class LibGrid extends AfElement {
       ...(send ? [{ id: "send", label: send, icon: "send", disabled: this.sending.has(image.id) }] : []),
       { id: "edit", label: t("lib.menu.edit"), icon: "pencil" },
       { id: "album", label: t("lib.menu.toAlbum"), icon: "album" },
+      ...(this.canTrash ? keptItems(this.frames, image, this.sending.has(image.id)) : []),
     ];
     if (this.canDownload) items.push({ id: "download", label: t("lib.menu.download"), icon: "download" });
     if (this.canTrash && trashable(image)) items.push({ id: "trash", label: t("lib.menu.trash"), icon: "trash", destructive: true });
@@ -668,7 +670,8 @@ export class LibGrid extends AfElement {
     const title = image.title || t("common.untitled");
     const selecting = this.selecting || this.selected.size > 0;
     const hint = this.trash ? "" : cropHint(trueAspect(image), this.frames);
-    const name = [title, chip?.hint, hint, image.protected ? t("lib.protectedHint") : ""].filter(Boolean).join(", ");
+    const kept = this.trash ? "" : keptText(this.frames, image.id);
+    const name = [title, chip?.hint, kept, hint, image.protected ? t("lib.protectedHint") : ""].filter(Boolean).join(", ");
     return html`<div
       class="cell ${selected ? "selected" : ""} ${hover ? "hover" : ""} ${this.highlight === item.key ? "pulse" : ""} ${selecting ? "selecting" : ""} ${image.protected && cell.w < TIGHT_CELL ? "tight" : ""}"
       role="gridcell"
@@ -696,19 +699,13 @@ export class LibGrid extends AfElement {
           @dragstart=${(e: DragEvent) => e.preventDefault()}
         ></af-thumb>
         ${
-          chip || hint || image.protected
+          chip || hint || kept || image.protected
             ? html`<div class="foot">
                 <span class="words">
                   ${this.renderCropHint(hint, cell)}
                   ${chip ? html`<span class="chip frame ${this.trash && trashDaysLeft(image.trashed_at, this.now) < 7 ? "warn" : ""}" title=${chip.hint ?? nothing}>${this.miniFrame(this.chipFrames.get(image.id))}<span class="name">${(this.narrow || cell.w < SLIM_CELL) && chip.short ? chip.short : chip.text}</span></span>` : nothing}
                 </span>
-                ${
-                  image.protected
-                    ? html`<af-tooltip text=${t("lib.protectedHint")} @click=${(e: MouseEvent) => this.onTileClick(e, item)}
-                        ><span class="chip lock" role="img" aria-label=${t("lib.protectedHint")}><af-icon name="lock"></af-icon></span
-                      ></af-tooltip>`
-                    : nothing
-                }
+                ${footMarks(image, kept, (e) => this.onTileClick(e, item))}
               </div>`
             : nothing
         }

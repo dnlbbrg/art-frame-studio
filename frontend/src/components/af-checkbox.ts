@@ -90,8 +90,12 @@ export class AfCheckbox extends AfElement {
         outline-offset: var(--af-focus-offset);
       }
       :host([disabled]) .row {
-        opacity: var(--af-disabled-opacity);
         cursor: not-allowed;
+      }
+      /* the description stays at full strength: it says why the box cannot be ticked */
+      :host([disabled]) .box,
+      :host([disabled]) .name {
+        opacity: var(--af-disabled-opacity);
       }
     `,
   ];

@@ -1,0 +1,1 @@
+function f(t,s,n,r=false){const e=s[t];return!e||e==="deleted"?e==="deleted":r!==(n?!!n.trashed_at:e==="trashed")}function o(t,s,n,r){const e=[...t].filter(a=>!f(a,s,n(a),r));return e.length===t.size?t:new Set(e)}function c(t,s,n){const r=new Map;for(const e of s){const a=n(e)??t.get(e);a&&r.set(e,a)}return r}export{f as n,o as r,c as t};

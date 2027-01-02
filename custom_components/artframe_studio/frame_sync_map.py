@@ -16,6 +16,7 @@ from .coordinator import ALBUM_REFRESH_SECONDS
 from .frame_stored import MISSING_LISTINGS, StoredMixin
 from .library_errors import LibraryError
 from .models import AlbumEntry
+from .runtime import async_notify_changed
 from .storage import VersionedStore
 from .store_data import stored_dict
 
@@ -31,6 +32,7 @@ class SyncMap(StoredMixin):
 
     def __init__(self, hass: HomeAssistant, library: Library, device_id: str) -> None:
         """Create the map; ``load`` reads it."""
+        self._hass = hass
         self._library = library
         self.device_id = device_id
         slug = re.sub(r"[^a-z0-9]+", "_", device_id.lower())
@@ -41,6 +43,7 @@ class SyncMap(StoredMixin):
         # "on_frame"} (older records have no index until the next listing)
         self.entries: dict[int, dict[str, Any]] = {}
         self._init_stored()
+        self._told_kept = self.kept_state()
         # object key of a reported picture -> library image id
         self.current: dict[str, str] = {}
         self.synced_at: datetime | None = None
@@ -56,6 +59,7 @@ class SyncMap(StoredMixin):
         self.synced_at = datetime.fromisoformat(synced) if synced else None
         self.mounting_repaired = bool(data.get("mounting_repaired"))
         self._load_stored(data)
+        self._told_kept = self.kept_state()
 
     async def save(self) -> None:
         """Write the map."""
@@ -68,6 +72,9 @@ class SyncMap(StoredMixin):
                 **self._stored_data(),
             }
         )
+        if (kept := self.kept_state()) != self._told_kept:
+            self._told_kept = kept
+            async_notify_changed(self._hass, "frames", {"device_id": self.device_id})
 
     async def adopt(self, imported: dict[str, str]) -> None:
         """Take over the album map the delivery queue kept before this sync existed."""
@@ -152,6 +159,8 @@ class SyncMap(StoredMixin):
         for record in self.entries.values():
             record["image_id"] = new if record["image_id"] == old else record["image_id"]
         self.current = {k: new if v == old else v for k, v in self.current.items()}
+        self.wanted = {new if i == old else i: w for i, w in self.wanted.items()}
+        self.follow_kept()
         await self.save()
 
     async def record(
@@ -172,6 +181,7 @@ class SyncMap(StoredMixin):
             "image_index": image_index,
             "on_frame": on_frame,
         }
+        self.follow_kept()
         await self.save()
 
     async def mark_missing(self, album: list[AlbumEntry]) -> list[str]:
@@ -209,5 +219,6 @@ class SyncMap(StoredMixin):
                 image_id, self.device_id, album_id, removed=True
             ):
                 changed.append(image_id)
+        self.follow_kept(listed)
         await self.save()
         return changed

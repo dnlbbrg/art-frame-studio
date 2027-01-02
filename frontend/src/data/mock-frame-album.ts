@@ -11,9 +11,13 @@ import { ApiError } from "./transport";
 type Album = CommandMap["artframe_studio/frame/album"]["res"];
 type Entry = FrameAlbum["entries"][number];
 type Deleted = CommandMap["artframe_studio/frame/delete"];
+type Kept = CommandMap["artframe_studio/frame/keep"];
 
-export function mockFrameAlbums(deps: { frames: () => FrameEntry[]; images: () => ImageEntry[]; fixture: string | undefined; scale: number }) {
-  const { frames, images, fixture, scale } = deps;
+/** Like the backend: a picture on display, one on its way and one that makes room are never kept. */
+const MOST_KEPT = 7;
+
+export function mockFrameAlbums(deps: { frames: () => FrameEntry[]; images: () => ImageEntry[]; fixture: string | undefined; scale: number; changed: (frame: FrameEntry) => void }) {
+  const { frames, images, fixture, scale, changed } = deps;
   const gone = new Set<string>();
   // the fifth picture of a Generation 1 frame waits for the frame to wake
   const pending = new Set<string>(
@@ -21,6 +25,8 @@ export function mockFrameAlbums(deps: { frames: () => FrameEntry[]; images: () =
       .filter((f) => f.info.generation === 1)
       .map((f) => `${f.info.device_id}:1004`),
   );
+  // the sixth picture of every frame is kept
+  const kept = new Set<string>(frames().map((f) => `${f.info.device_id}:1005`));
   const key = (device: string, albumId: number): string => `${device}:${albumId}`;
 
   const entriesOf = (device: string): Entry[] => {
@@ -45,27 +51,57 @@ export function mockFrameAlbums(deps: { frames: () => FrameEntry[]; images: () =
         image_id: list[i]?.id ?? null,
         in_trash: i === 2 || (gen1 && i === 6) || !!list[i]?.trashed_at,
         pending: pending.has(key(device, 1000 + i)),
+        kept: kept.has(key(device, 1000 + i)),
         deletable: on ? "on_display" : "yes",
       };
     }).filter((e) => !gone.has(key(device, e.album_id)));
   };
 
+  /** What the library and the send screen know about it; a frame without the app account can keep nothing. */
+  const note = (f: FrameEntry): void => {
+    const ids = entriesOf(f.info.device_id).flatMap((e) => (e.kept && e.image_id ? [e.image_id] : []));
+    f.kept = f.info.capabilities.delete === "supported" ? { image_ids: ids, coming: [], taken: ids.length, most: MOST_KEPT } : null;
+  };
+  frames().forEach(note);
+  const noted = (device: string): void => {
+    const frame = frames().find((f) => f.info.device_id === device);
+    if (!frame) return;
+    note(frame);
+    changed(frame);
+  };
+
   return {
-    album: ({ device_id }: { device_id: string }): Album => {
+    "artframe_studio/frame/album": ({ device_id }: { device_id: string }): Album => {
       const gen1 = frames().find((f) => f.info.device_id === device_id)?.info.generation === 1;
       const unknown_stored = gen1 && fixture === "unknown" ? 4 : 0;
-      return { entries: entriesOf(device_id), capacity: 10, unknown_stored };
+      return { entries: entriesOf(device_id), capacity: 10, unknown_stored, most_kept: MOST_KEPT };
     },
-    remove: async (req: Deleted["req"]): Promise<Deleted["res"]> => {
+    "artframe_studio/frame/delete": async (req: Deleted["req"]): Promise<Deleted["res"]> => {
       // the frame takes a moment: the question stays busy in the lab
       await delay(1500 * scale);
       const entries = entriesOf(req.device_id);
       const target = "album_id" in req ? entries.find((e) => e.album_id === req.album_id) : "image_id" in req ? entries.find((e) => e.image_id === req.image_id) : entries[0];
       if (!target) throw new ApiError("That picture is not on the frame any more", "delete_not_found");
       if (target.on_frame) throw new ApiError("It is on display right now", "picture_on_display");
+      if (target.kept && !req.kept_too) throw new ApiError("It is kept on the frame", "picture_kept");
+      kept.delete(key(req.device_id, target.album_id));
       const slept = frames().find((f) => f.info.device_id === req.device_id)?.info.generation === 1;
       (slept ? pending : gone).add(key(req.device_id, target.album_id));
+      if (target.kept) noted(req.device_id);
       return { deleted_index: target.image_index, remaining: entries.length - (slept ? 0 : 1), state: slept ? "pending" : "done" };
+    },
+    "artframe_studio/frame/keep": (req: Kept["req"]): Kept["res"] => {
+      const entries = entriesOf(req.device_id);
+      const target = entries.find((e) => ("album_id" in req ? e.album_id === req.album_id : e.image_id === req.image_id));
+      if (!target) throw new ApiError("That picture is not on the frame any more", "delete_not_found");
+      const count = entries.filter((e) => e.kept).length;
+      if (req.keep && !target.kept && count >= MOST_KEPT) throw new ApiError("No more pictures can be kept", "keep_limit");
+      const id = key(req.device_id, target.album_id);
+      if (req.keep) pending.delete(id);
+      if (req.keep) kept.add(id);
+      else kept.delete(id);
+      noted(req.device_id);
+      return { kept: entriesOf(req.device_id).filter((e) => e.kept).length, most_kept: MOST_KEPT };
     },
   };
 }

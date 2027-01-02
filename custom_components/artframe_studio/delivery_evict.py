@@ -14,6 +14,18 @@ _LOGGER = logging.getLogger(__name__)
 
 # The wake of a release can let a waiting picture take the freed slot, so a second may have to go.
 MOST_RELEASES = 2
+# The error of a delivery that found no room because of the pictures its owner keeps.
+ONLY_KEPT = "only_kept"
+
+
+def _no_room(refused: set[str], where: str) -> ApiError:
+    """Return the error when nothing could go; ``refused`` holds the reason of each picture.
+
+    The kept pictures are named only when they alone are in the way: the one on display goes as
+    soon as another is shown, but a damaged backup is the owner's to look at.
+    """
+    only_kept = refused - {"picture_on_display"} == {"picture_kept"}
+    return ApiError(ONLY_KEPT if only_kept else f"no picture could be removed from the {where}")
 
 
 class Eviction(FrameRemoval):
@@ -92,6 +104,7 @@ class Eviction(FrameRemoval):
         self._rest = album
         storage = self._best_reading()
         held = storage.stored or frozenset()
+        refused: set[str] = set()
         for entry in sorted(album, key=lambda e: (e.on_frame or e.image_index in held, e.album_id)):
             if entry.image_index in shown:
                 continue
@@ -99,9 +112,10 @@ class Eviction(FrameRemoval):
                 await self._take(entry, storage, cloud_only=True)
             except RemovalError as err:
                 _LOGGER.debug("A picture of %s stays: %s", log_id(self._id), err)
+                refused.add(err.key)
             else:
                 return self._rest
-        raise ApiError("no picture could be removed from the album")
+        raise _no_room(refused, "album")
 
     async def _take(
         self, entry: AlbumEntry, storage: FrameStorage, *, cloud_only: bool = False
@@ -138,6 +152,7 @@ class Eviction(FrameRemoval):
             if (not storage.full or e.image_index in held) and e.image_index != self._reported
         ]
         lost = self.left_behind(album, storage) if len(album) < FRAME_ALBUM_LIMIT else {}
+        refused: set[str] = set()
         for album_id in sorted([*oldest, *lost]):
             try:
                 if (entry := entries.get(album_id)) is None:
@@ -145,7 +160,10 @@ class Eviction(FrameRemoval):
                         return
                 elif await self._take(entry, storage):
                     return
+                # A silent frame answers for no other picture either.
+                refused.add("no answer")
                 break
             except RemovalError as err:
                 _LOGGER.debug("A picture of %s stays: %s", log_id(self._id), err)
-        raise ApiError("no picture could be removed from the frame")
+                refused.add(err.key)
+        raise _no_room(refused, "frame")

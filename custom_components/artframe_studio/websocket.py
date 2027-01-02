@@ -29,6 +29,7 @@ from .websocket_frames import (
     ws_frame_update,
 )
 from .websocket_insights import ws_insights_configure, ws_insights_get, ws_insights_set_days
+from .websocket_keep import ws_frame_keep
 from .websocket_library import (
     ws_album_create,
     ws_album_delete,
@@ -103,6 +104,7 @@ COMMANDS: tuple[_Handler, ...] = (
     ws_frame_update,
     ws_frame_album,
     ws_frame_delete,
+    ws_frame_keep,
     ws_frame_sync_retry,
     ws_place_create,
     ws_place_update,

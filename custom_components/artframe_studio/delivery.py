@@ -40,7 +40,7 @@ from .const import (
 from .delivery_cancel import Cancelled, CancelMixin
 from .delivery_confirm import ConfirmMixin
 from .delivery_expiry import ExpiryMixin
-from .delivery_restore import SOURCE_RESTORE, SOURCE_TURN, RestoreMixin
+from .delivery_restore import SOURCE_RESTORE, RestoreMixin
 from .delivery_room import DiskFullBackupError, RoomMixin
 from .delivery_turn import TurnMixin
 from .frame_sync import FrameSync
@@ -179,13 +179,7 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
                 translation_domain=DOMAIN, translation_key="image_in_trash"
             )
         await self._expire_stale()
-        for other in list(self._deliveries.values()):
-            if other.phase is not DeliveryPhase.QUEUED:
-                continue
-            # A newer schedule tick replaces a pending one; a manual choice replaces all of them;
-            # a picture sent again after a turn gives way to anything newer.
-            if other.source == SOURCE_TURN or self._gives_way(other, priority, source):
-                await self._finish(other, DeliveryPhase.CANCELLED, "superseded")
+        await self._supersede(image_id, priority, source)
         self._ensure_open()
         if priority >= PRIORITY_MANUAL and not temporary_seconds and source != SOURCE_RESTORE:
             # The choice is made at submit: a newer manual choice ends a temporary show now,
@@ -207,6 +201,7 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
         )
         self._deliveries[delivery.id] = delivery
         self._ctx[delivery.id] = {}
+        self.sync.map.sending.discard(image_id)
         self._library.pin(image_id, delivery.id)
         await self._save()
         self._notify(delivery)
@@ -429,8 +424,7 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
             ctx={"mounting": frame.mounting},
         )
         if await self._frame_shows(variant, delivery):
-            delivery = await self._set(delivery, timings={**delivery.timings, "skipped": 1})
-            await self._finish(delivery, DeliveryPhase.SHOWN)
+            await self._finish_unsent(delivery)
             return
         self._checkpoint(delivery)
         # A chosen delete and the sweep wait meanwhile, and this waits for them.
@@ -502,6 +496,8 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
             self._clear_restore()
         else:
             self._after_ended(delivery)
+        if phase is DeliveryPhase.CANCELLED:
+            await self._end_wish(delivery)
         await self._save()
         self._notify(delivery)
         if phase is DeliveryPhase.SHOWN:

@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
     from .api.app import AppClient
     from .coordinator import FrameCoordinator
+    from .frame_sync import FrameSync
     from .library import Library
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,6 +63,7 @@ class JudgeMixin(LateReportMixin):
     _ctx: dict[str, dict[str, Any]]
     _turn_warned: datetime | None
     frame: FrameInfo
+    sync: FrameSync
 
     if TYPE_CHECKING:
 
@@ -70,6 +72,12 @@ class JudgeMixin(LateReportMixin):
             ...
 
         async def _list_album(self) -> list[AlbumEntry]: ...
+
+        async def _set(self, delivery: Delivery, **changes: Any) -> Delivery: ...
+
+        async def _finish(
+            self, delivery: Delivery, phase: DeliveryPhase, error: str | None = None
+        ) -> None: ...
 
     async def _same(self, variant: bytes, copy: bytes, base: int | None = None) -> bool:
         """Return True when a frame copy shows the variant, at the configured mounting or another.
@@ -123,6 +131,12 @@ class JudgeMixin(LateReportMixin):
         except InvalidImageError:
             return False
 
+    async def _finish_unsent(self, delivery: Delivery) -> None:
+        """End a delivery whose picture the frame shows already."""
+        await self.sync.map.already_there(delivery.image_id)
+        delivery = await self._set(delivery, timings={**delivery.timings, "skipped": 1})
+        await self._finish(delivery, DeliveryPhase.SHOWN)
+
     async def delivered_image_for(self, upright_copy: bytes) -> str | None:
         """Return the library image of a recent delivery that looks like a frame copy, if any.
 
@@ -145,6 +159,18 @@ class JudgeMixin(LateReportMixin):
             except LibraryError, InvalidImageError, OSError:
                 continue
         return None
+
+    async def claim_upload(self, upright_copy: bytes, album_id: int | None) -> None:
+        """Tie the wish to keep a sent picture to the album entry it arrived as.
+
+        The backup before a delete can be a picture of its own, and it stays one while another
+        library picture looks alike. The wish would not find it then.
+        """
+        sync_map = self.sync.map
+        if album_id is None or all(album_id <= w["after"] for w in sync_map.wanted.values()):
+            return
+        if (image_id := await self.delivered_image_for(upright_copy)) is not None:
+            sync_map.claim(image_id, album_id)
 
     async def _confirm_poll(self, variant: bytes, baseline: str | None) -> bool | None:
         """Poll once for the variant.

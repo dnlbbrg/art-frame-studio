@@ -71,7 +71,7 @@ FRAME_ENTRY_KEYS = {
     "schedule_paused",
     "poll_interval_s",
     "reported_may_lag",
-}
+} | {"kept"}
 
 
 @pytest.fixture

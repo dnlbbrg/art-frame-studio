@@ -50,6 +50,7 @@ import { withSaved } from "./rotation-albums";
 import { wallActions } from "./store-walls";
 import { EMPTY_SLEEP, sleepPlanActions } from "./store-sleep";
 import { insightsActions, NO_INSIGHTS } from "./store-insights";
+import { frameActions } from "./store-frames";
 import { haToday, rulesActions } from "./store-rules";
 import { changeCache, emptyCache, fetchLoaded, goneOf, libraryKey, listRequest, queryOfKey, RecentImages, renameUndone, type LibraryCache, type LibraryQuery } from "./store-library";
 import { tidyActions } from "./store-tidy";
@@ -832,8 +833,7 @@ export class Store {
       this.set({ frameSync: { ...this.state.frameSync, ...res.frame_sync } });
       return res.frame_sync;
     },
-    /** Delete one picture on the frame, named by its `album_id`, its library `image_id` or `which`; the backend verifies the backup first. */
-    deleteOnFrame: (deviceId: string, target: { album_id: number } | { image_id: string } | { which: "oldest" }) => this.api.call("artframe_studio/frame/delete", { device_id: deviceId, ...target }),
+    ...frameActions(() => this.api),
     updateImage: async (imageId: string, patch: Omit<CommandMap["artframe_studio/library/update"]["req"], "image_id">) => {
       const image = await this.api.call("artframe_studio/library/update", { image_id: imageId, ...patch });
       // the user's own rename shows in a kept search at once; live bursts wait for the debounce

@@ -26,7 +26,7 @@ Art Frame Studio is a Home Assistant integration for the SwitchBot AI Art Frame 
 - **A wall instead of a list.** Drag your frames onto a photo of your own wall and see what each one shows.
 - **An image studio.** Crop, straighten and adjust each picture for portrait and landscape frames. The original stays untouched.
 - **Slideshows with a rhythm.** Every hour, every second weekend or whatever fits the season, with quiet nights and a pause while nobody is home.
-- **Made for automations.** Entities for every frame, thirteen actions, five events and a trigger before a battery runs out.
+- **Made for automations.** Entities for every frame, fourteen actions, five events and a trigger before a battery runs out.
 
 <table align="center"><tr>
 <td align="center" valign="top"><img width="440" alt="The library: albums on the left, a grid of pictures on the right, a search field and filters" src="https://raw.githubusercontent.com/dnlbbrg/art-frame-studio/main/docs/images/library.png"><br><sub>Library</sub></td>
@@ -76,7 +76,7 @@ Auf Deutsch: [die Anleitung auf einer Seite](https://github.com/dnlbbrg/art-fram
 ## Good to know
 
 - **It goes through the SwitchBot cloud.** Pictures you send to a frame are also stored there. The library itself stays on your server.
-- **A frame holds ten pictures.** Without the app account nothing is ever deleted on a frame, so a full one refuses new pictures.
+- **A frame holds ten pictures.** Without the app account nothing is ever deleted on a frame, so a full one refuses new pictures. With it, an older picture is saved and makes room.
 - **The app account uses an unofficial interface.** SwitchBot can change it at any time. Accounts with two-factor sign-in cannot be connected.
 - **Requests are limited.** SwitchBot allows 10 000 a day per account. Art Frame Studio uses at most 5 000 of them unless you change that.
 

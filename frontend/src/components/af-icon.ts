@@ -50,6 +50,8 @@ import {
   Move,
   Pause,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   Plus,
   RectangleHorizontal,
@@ -111,6 +113,8 @@ const ICONS: Record<string, IconNode> = {
   fitting: CalendarDays,
   download: Download,
   trash: Trash2,
+  pin: Pin,
+  "pin-off": PinOff,
   restore: Undo2,
   /* the full battery: the plain Battery glyph is an empty outline and read as "flat" (LIVE3) */
   battery: BatteryFull,

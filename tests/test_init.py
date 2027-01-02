@@ -41,24 +41,11 @@ from tests.module_fakes import (
     setup_integration,
     spy,
 )
+from tests.test_services_yaml import SCHEMAS
 
 __all__ = ["config_dir", "devices_mock", "mock_deps", "platforms", "spy"]
 
-SERVICES = {
-    "show_image",
-    "show_random",
-    "show_temporarily",
-    "restore",
-    "next",
-    "previous",
-    "import_media",
-    "sleep",
-    "wake",
-    "start_rotation",
-    "stop_rotation",
-    "delete_from_frame",
-    "tidy_library",
-}
+SERVICES = set(SCHEMAS)
 
 
 async def test_setup_builds_runtime(

@@ -17,6 +17,7 @@ import "../../components/af-segmented";
 import "../../components/af-list-item";
 import "../../components/af-sheet";
 import { cropBox, cropStyles } from "./lib-crop";
+import { keepBox, keepField, type KeepTick } from "./keep-box";
 import { leftPage } from "./selection-entries";
 import { sendStyles } from "./lib-send-styles";
 import "./note-strings";
@@ -46,6 +47,8 @@ export class LibSend extends AfElement {
   @state() private picked: string[] = [];
   @state() private fit: "cover" | "contain" = "cover";
   @state() private temporary = false;
+  /** The pictures stay on their frames: nothing else makes room with them. */
+  @state() private keep: KeepTick = null;
   @state() private duration = "3600";
   @state() private busy = false;
   /** Pictures already queued by a send that failed part way; they leave the dialog. A new set per opening. */
@@ -61,6 +64,7 @@ export class LibSend extends AfElement {
       this.picked = this.preselect.length ? this.preselect : frames.length === 1 ? [frames[0]!.info.device_id] : [];
       this.fit = this.defaultFit;
       this.temporary = false;
+      this.keep = null;
       this.busy = false;
       this.sent = new Set();
       this.gone = new Set();
@@ -138,6 +142,7 @@ export class LibSend extends AfElement {
     const store = this.store.value;
     const temporarySeconds = this.temporary ? (this.duration === "midnight" ? secondsUntilMidnight(new Date()) : Number(this.duration)) : null;
     const fit = this.fit;
+    const keep = keepField(store, plan.pairs, this.keep);
     // One picture goes to all its frames in one command. Several go one pair each: the command sends every picture to every target.
     const commands = images.length === 1 ? [{ image_ids: [images[0]!.id], targets: plan.pairs.map((p) => p.deviceId) }] : plan.pairs.map((p) => ({ image_ids: [p.imageId], targets: [p.deviceId] }));
     const opening = this.sent;
@@ -145,7 +150,7 @@ export class LibSend extends AfElement {
     this.busy = true;
     try {
       for (const command of commands) {
-        await store.actions.send({ ...command, fit, temporary_seconds: temporarySeconds });
+        await store.actions.send({ ...command, fit, temporary_seconds: temporarySeconds, ...keep });
         queued += 1;
       }
       emit(this, "lib-sent", { count: plan.pairs.length });
@@ -306,6 +311,7 @@ export class LibSend extends AfElement {
       </div>
       ${assumed ? html`<p class="assumed">${t(this.store.value.state.isAdmin ? "frames.assumed" : "frames.assumedViewer", { n: assumed })}</p>` : nothing}
     </div>`;
+    const keep = keepBox(this.store.value, plan.pairs, this.keep, (on) => (this.keep = on));
     const temporary = html`<div class="block">
       <af-checkbox description=${t("lib.send.temporaryNote")} ?checked=${this.temporary} @af-change=${(e: CustomEvent<boolean>) => (this.temporary = e.detail)}>${t("term.temporary")}</af-checkbox>
       ${
@@ -332,7 +338,7 @@ export class LibSend extends AfElement {
             : html`${gone}${allOffline ? this.renderAllOffline(frames) : nothing}
                 <div class="cols ${narrow ? "narrow" : ""}">
                   ${picture}
-                  <div class="col">${list}${temporary}</div>
+                  <div class="col">${list}${keep === nothing ? nothing : html`<div class="block">${keep}</div>`}${temporary}</div>
                 </div>`
       }
       ${helper && !nothingLeft ? html`<div slot="footer" class="grow ${narrow ? "alone" : ""}">${helper}</div>` : nothing}

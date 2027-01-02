@@ -240,7 +240,7 @@ class BluetoothMixin(LateReportMixin):
             if all(a in dropped or sync_map.left(a) for a in sync_map.holders(index)):
                 lost[album_id] = index
         for _album_id, index in sorted(lost.items()):
-            if index == memory.shown:
+            if index == memory.shown or sync_map.holds_kept(sync_map.holders(index)):
                 continue
             try:
                 for holder in sync_map.holders(index):

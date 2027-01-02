@@ -27,6 +27,8 @@ class Pick:
     album_id: int | None = None
     image_id: str | None = None
     which: Literal["oldest", "newest", "random"] | None = None
+    # A person was asked and wants a kept picture gone as well.
+    kept_too: bool = False
 
 
 class _ChosenDelete(FrameRemoval):
@@ -35,6 +37,7 @@ class _ChosenDelete(FrameRemoval):
     async def run(self, pick: Pick) -> Removed:
         """Find the picked entries in a fresh listing and remove them."""
         # The numbers before the listing, which gives one up when another picture has it now.
+        self.kept_too = pick.kept_too
         indexes = {a: r.get("image_index") or 0 for a, r in self._map.entries.items()}
         album = await self.album()
         if pick.which is not None:
@@ -45,6 +48,10 @@ class _ChosenDelete(FrameRemoval):
         else:
             known = [a for a, r in self._map.entries.items() if r["image_id"] == pick.image_id]
             entries = [e for e in album if e.album_id in known]
+        # One listing may miss a kept picture, so what the map knows counts as well.
+        concerned = [*known, *(e.album_id for e in entries)]
+        self._spare_kept(concerned)
+        self.kept_too = self._map.holds_kept(concerned)
         if not entries:
             if not known:
                 raise RemovalError("delete_not_found")
@@ -55,6 +62,7 @@ class _ChosenDelete(FrameRemoval):
             for entry in entries:
                 if entry.image_index in self._map.on_display(storage, album):
                     raise RemovalError("picture_on_display")
+        # Each mark ends as its delete is noted, so one that fails or is cut off before stays kept.
         return await self._remove_all(entries)
 
     async def _remove_all(self, entries: list[AlbumEntry]) -> Removed:
@@ -69,7 +77,7 @@ class _ChosenDelete(FrameRemoval):
                     raise
                 _LOGGER.debug("Another copy on %s stays for now: %s", log_id(self._id), err)
                 await self._settle(entry.album_id, pending=True)
-                pending = True
+                pending = pending or entry.album_id in self._map.pending
             else:
                 pending = pending or last.state == "pending"
         assert last is not None
@@ -81,6 +89,8 @@ class _ChosenDelete(FrameRemoval):
         entries = sorted(
             (e for e in album if e.album_id not in self._map.pending), key=lambda e: e.album_id
         )
+        if entries and not (entries := [e for e in entries if e.album_id not in self._map.kept]):
+            raise RemovalError("only_kept")
         if which == "random":
             shown = self._map.on_display(await self.storage(), album)
             free = [e for e in entries if e.image_index not in shown]
