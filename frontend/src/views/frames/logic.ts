@@ -3,7 +3,7 @@
  * and filtering of deliveries, phase timings and the automation examples. No DOM in here, so it
  * is covered by unit tests.
  */
-import { FINAL_PHASES, type Album, type Capability, type DeliveryEntry, type FrameEntry, type FrameInfo, type Place, type Rotation } from "../../api/contract";
+import { FINAL_PHASES, type Album, type Capability, type DeliveryEntry, type FrameAlbum, type FrameEntry, type FrameInfo, type Place, type Rotation } from "../../api/contract";
 import { allOfflineSince, frameState, offlineSince, type FrameState } from "../../data/frame-state";
 import { frameLook, geometryOf, homeLongest, slotScale } from "../../data/frame-specs";
 import { dateFormat, dateLocale, formatClock, formatNumber, formatPercent, formatSince, homeDay, t } from "../../i18n";
@@ -236,10 +236,13 @@ export function historyFor(deliveries: readonly DeliveryEntry[], deviceId: strin
   return deliveries.filter((d) => d.device_id === deviceId && FINAL_PHASES.has(d.phase)).slice(0, limit);
 }
 
+/** The picture on display. `on_frame` only says that the frame has fetched it: it decides on an older backend alone. */
+export const showing = (e: Pick<FrameAlbum["entries"][number], "on_frame" | "deletable">): boolean => (e.deletable ? e.deletable === "on_display" : e.on_frame);
+
 /** Position of the shown picture in the frame's own album: "Bild 2 von 7", or null when unknown. */
-export function albumPosition(entries: readonly { image_index: number; on_frame: boolean }[]): { n: number; of: number } | null {
+export function albumPosition(entries: readonly Pick<FrameAlbum["entries"][number], "image_index" | "on_frame" | "deletable">[]): { n: number; of: number } | null {
   const sorted = [...entries].sort((a, b) => a.image_index - b.image_index);
-  const i = sorted.findIndex((e) => e.on_frame);
+  const i = sorted.findIndex(showing);
   return i < 0 ? null : { n: i + 1, of: sorted.length };
 }
 

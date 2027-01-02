@@ -27,7 +27,7 @@ import "../../components/af-skeleton";
 import "../../components/af-thumb";
 import { PictureWatch } from "./picture-watch";
 import { takeDrop, UploadLine } from "./upload-all";
-import { keepBox, keepField } from "../library/keep-box";
+import { keepBox, keepField, type KeepTick } from "../library/keep-box";
 import "./picker-strings";
 import "./strings";
 
@@ -173,7 +173,7 @@ export class AfFramePicker extends AfElement {
   @state() private fit: "cover" | "contain" = "cover";
   @state() private temp = false;
   /** The picture stays on the frame: nothing else makes room with it. */
-  @state() private keep = false;
+  @state() private keep: KeepTick = null;
   @state() private sending = false;
   /** How many tiles the grid builds: none until the page is idle, FIRST_TILES until the sheet is in place. */
   @state() private tiles = 0;
@@ -222,7 +222,7 @@ export class AfFramePicker extends AfElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("open") && this.open) {
       this.temp = this.temporary;
-      this.keep = false;
+      this.keep = null;
       this.selected = "";
       this.fit = "cover";
       // the first frame builds only what the sheet shows while it slides in
@@ -231,6 +231,8 @@ export class AfFramePicker extends AfElement {
       // the rest once the slide (DUR.slow, often a frame or two late) and the shell's reaction to it are done
       this.tilesTimer = window.setTimeout(() => (this.tiles = Number.POSITIVE_INFINITY), DUR.slow + 160);
     }
+    // an emptied box spoke for the picture chosen before; a tick stays for the next one
+    if ((changed as Map<PropertyKey, unknown>).has("selected") && !this.keep) this.keep = null;
     // a chosen picture that went elsewhere is no choice any more: nothing to show, nothing to send
     const store = this.store.value;
     if (store)
@@ -502,7 +504,14 @@ export class AfFramePicker extends AfElement {
       <div class="layout ${medium ? "medium" : ""} ${bare ? "bare" : ""} ${none ? "none" : ""}">
         ${medium || none ? nothing : html`<nav class="rail">${register("list")}</nav>`}
         <div class="main">${none ? nothing : html`<div class="tools">${medium ? register("inline") : nothing}${search}</div>`} ${this.renderGrid(frame, ratio)}</div>
-        ${bare ? nothing : html`<div class="side">${preview}${fit}${help}${keep}${temp}</div>`}
+        ${
+          bare
+            ? nothing
+            : html`<div class="side">
+                ${preview}${fit}${help}
+                <div class="checks">${keep}${temp}</div>
+              </div>`
+        }
       </div>
       <div class="foot" slot="footer">${summary}${cancel}${sendButton()}</div>
     </af-dialog>`;

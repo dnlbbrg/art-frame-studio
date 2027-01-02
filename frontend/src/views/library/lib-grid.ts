@@ -599,7 +599,7 @@ export class LibGrid extends AfElement {
       ...(send ? [{ id: "send", label: send, icon: "send", disabled: this.sending.has(image.id) }] : []),
       { id: "edit", label: t("lib.menu.edit"), icon: "pencil" },
       { id: "album", label: t("lib.menu.toAlbum"), icon: "album" },
-      ...(this.canTrash ? keptItems(this.frames, image) : []),
+      ...(this.canTrash ? keptItems(this.frames, image, this.sending.has(image.id)) : []),
     ];
     if (this.canDownload) items.push({ id: "download", label: t("lib.menu.download"), icon: "download" });
     if (this.canTrash && trashable(image)) items.push({ id: "trash", label: t("lib.menu.trash"), icon: "trash", destructive: true });

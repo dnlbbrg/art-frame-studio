@@ -17,7 +17,7 @@ import "../../components/af-segmented";
 import "../../components/af-list-item";
 import "../../components/af-sheet";
 import { cropBox, cropStyles } from "./lib-crop";
-import { keepBox, keepField } from "./keep-box";
+import { keepBox, keepField, type KeepTick } from "./keep-box";
 import { leftPage } from "./selection-entries";
 import { sendStyles } from "./lib-send-styles";
 import "./note-strings";
@@ -48,7 +48,7 @@ export class LibSend extends AfElement {
   @state() private fit: "cover" | "contain" = "cover";
   @state() private temporary = false;
   /** The pictures stay on their frames: nothing else makes room with them. */
-  @state() private keep = false;
+  @state() private keep: KeepTick = null;
   @state() private duration = "3600";
   @state() private busy = false;
   /** Pictures already queued by a send that failed part way; they leave the dialog. A new set per opening. */
@@ -64,7 +64,7 @@ export class LibSend extends AfElement {
       this.picked = this.preselect.length ? this.preselect : frames.length === 1 ? [frames[0]!.info.device_id] : [];
       this.fit = this.defaultFit;
       this.temporary = false;
-      this.keep = false;
+      this.keep = null;
       this.busy = false;
       this.sent = new Set();
       this.gone = new Set();

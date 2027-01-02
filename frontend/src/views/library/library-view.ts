@@ -899,9 +899,9 @@ export class AfViewLibrary extends AfElement {
   /**
    * The send action of one picture (tile, its menu, the viewer), labelled by `sendAction`: with exactly one sendable
    * frame it sends there at once (Füllen, like the dialog's default) and the dock's ticket shows it; otherwise the send
-   * dialog opens. Several pictures always go through the dialog, it pairs them with frames.
+   * dialog opens. `keep`: it stays there. Several pictures always go through the dialog, it pairs them with frames.
    */
-  private async sendPicture(ids: string[]): Promise<void> {
+  private async sendPicture(ids: string[], keep = false): Promise<void> {
     const store = this.store.value;
     const frame = ids.length === 1 ? sendAction(store.state.frames).direct : null;
     if (!frame) {
@@ -914,7 +914,7 @@ export class AfViewLibrary extends AfElement {
     if (this.sending.has(id)) return;
     this.sending = new Set([...this.sending, id]);
     try {
-      await store.actions.send({ image_ids: ids, targets: [frame.info.device_id], fit: "cover", temporary_seconds: null });
+      await store.actions.send({ image_ids: ids, targets: [frame.info.device_id], fit: "cover", temporary_seconds: null, ...(keep ? { keep } : {}) });
       // the dock's ticket carries the delivery; only an offline frame gets a word, its job waits
       if (frame.status?.online === false) store.toast(t("lib.send.sentToOffline", { frame: name }));
     } catch (err) {
@@ -1111,7 +1111,7 @@ export class AfViewLibrary extends AfElement {
   }
 
   private onMenu(id: string, image: ImageEntry): void {
-    if (id === "send") void this.sendPicture([image.id]);
+    if (id === "send" || id.startsWith("send:")) void this.sendPicture([image.id], id !== "send");
     else if (id === "edit") this.navigate(this.keepWay(studioHref(this.basePath, image.id)));
     else if (id === "album") this.pickAlbum = [image.id];
     else if (id === "trash") void this.trash([image.id]);

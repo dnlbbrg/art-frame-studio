@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import "../src/views/schedules/settings-view";
 import "../src/views/frames/frame-album";
+import type { AlbumLoad } from "../src/views/frames/frame-album";
 
 /** A shell whose store booted from `fixture`; the banner is read from its rendered template. */
 async function shell(fixture: FixtureName) {
@@ -116,13 +117,19 @@ describe("app shell: app connection banner", () => {
   it("gives the frame detail's album the lost-login error when only app_connection says needs_login", async () => {
     const s = await shell("default");
     s.panel.store.applyEvent({ type: "app_connection", state: "needs_login" });
-    await import("../src/views/frames/frame-detail");
-    const Detail = customElements.get("af-frame-detail")!;
-    const self = { store: { value: s.panel.store }, album: null as unknown };
+    const { AlbumReads } = await import("../src/views/frames/album-reads");
+    let album: AlbumLoad = { status: "loading" };
     const entry = s.panel.store.state.frames.find((f) => f.info.capabilities.album_list === "supported")!;
     expect(entry).toBeTruthy();
-    await (Detail.prototype as unknown as { loadAlbum(e: unknown): Promise<void> }).loadAlbum.call(self, entry);
-    expect(self.album).toEqual({ status: "error", code: "app_auth_failed" });
+    const reads = new AlbumReads({
+      store: () => s.panel.store,
+      device: () => entry.info.device_id,
+      album: () => album,
+      set: (load) => (album = load),
+      update: () => {},
+    });
+    reads.check(entry);
+    expect(album).toEqual({ status: "error", code: "app_auth_failed" });
   });
 
   it("points the album's lost-login action at the reauth page", async () => {

@@ -4,13 +4,11 @@ import { deleteEach, toastRun } from "../../data/frame-delete";
 import type { Store } from "../../data/store";
 import { renderDoomed } from "./frame-doomed";
 import { formatNumber, t } from "../../i18n";
+import { showing } from "./logic";
 import "../../components/af-confirm";
 import "../../components/af-progress-line";
 
 type Entry = FrameAlbum["entries"][number];
-
-/** The picture on display. `on_frame` only says that the frame has fetched it: it decides on an older backend alone. */
-export const showing = (e: Entry): boolean => (e.deletable ? e.deletable === "on_display" : e.on_frame);
 
 /** The picture the menu or the button may take off the frame: not the one on display, not one that already waits for the frame. */
 export const goes = (e: Entry): boolean => !showing(e) && !e.pending;

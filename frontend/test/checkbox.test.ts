@@ -125,11 +125,12 @@ describe("af-checkbox look", () => {
     expect(hovers[0]![0]).toContain(":not(:checked");
   });
 
-  it("rings the box on keyboard focus and dims a disabled row", () => {
+  it("rings the box on keyboard focus and dims a disabled box and its label, never the reason", () => {
     const ring = rule("input:focus-visible + .box");
     expect(ring).toContain("outline: var(--af-rule-w) solid var(--af-check-focus)");
     expect(ring).toContain("outline-offset: var(--af-focus-offset)");
-    expect(rule(":host([disabled]) .row")).toContain("opacity: var(--af-disabled-opacity)");
+    expect(rule(":host([disabled]) .box, :host([disabled]) .name")).toContain("opacity: var(--af-disabled-opacity)");
+    expect(rule(":host([disabled]) .row")).not.toContain("opacity");
   });
 
   it("gives the row 44 px under a coarse pointer", () => {

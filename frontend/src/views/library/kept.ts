@@ -15,8 +15,11 @@ import "./note-strings";
 
 export const keeps = (f: FrameEntry, imageId: string): boolean => !!f.kept?.image_ids.includes(imageId);
 
-/** No place is left for one more kept picture. Without `kept` (no app account, an older backend) nothing can be kept. */
-export const keepsNoMore = (f: FrameEntry): boolean => !f.kept || f.kept.taken >= f.kept.most;
+/** Sent to be kept and not there yet: the picture already has its place. */
+export const keepComing = (f: FrameEntry, imageId: string | null | undefined): boolean => !!imageId && !!f.kept?.coming?.includes(imageId);
+
+/** No place is left to keep this picture. Without `kept` (no app account, an older backend) nothing can be kept. */
+export const keepsNoMore = (f: FrameEntry, imageId: string | null | undefined): boolean => !f.kept || (f.kept.taken >= f.kept.most && !keepComing(f, imageId));
 
 /** Why the frame can keep no more, in one sentence. */
 export const fullReason = (f: FrameEntry): string => t("lib.kept.full", { frame: plainName(f), max: formatNumber(f.kept?.most ?? 0) });
@@ -38,29 +41,28 @@ export function footMarks(image: ImageEntry, kept: string, open: (e: MouseEvent)
 
 /**
  * One item for each frame the picture is on, for administrators. With a single frame the library sends at once, with no
- * dialog to tick "keep" in, so there the menu also offers to send the picture and keep it.
+ * dialog to tick "keep" in, so there the menu also offers to send the picture and keep it, except while it is `sending`.
  */
-export function keptItems(frames: readonly FrameEntry[], image: ImageEntry): MenuItem[] {
+export function keptItems(frames: readonly FrameEntry[], image: ImageEntry, sending = false): MenuItem[] {
   const on = new Set((image.origins ?? []).filter((o) => !o.removed_at && o.album_id !== null).map((o) => o.device_id));
   const only = sendAction(frames).direct;
   return frames.flatMap((f): MenuItem[] => {
     const id = f.info.device_id;
     if (keeps(f, image.id)) return [{ id: `allow:${id}`, label: t("lib.kept.allow", { frame: plainName(f) }), icon: "pin-off" }];
     if (!f.kept?.most || !(on.has(id) || f === only)) return [];
-    const full = keepsNoMore(f);
-    if (!on.has(id)) return [{ id: `send:${id}`, label: t("lib.kept.send", { frame: plainName(f) }), icon: "pin", disabled: full, hint: full ? fullReason(f) : undefined }];
+    const full = keepsNoMore(f, image.id);
+    if (!on.has(id)) return [{ id: `send:${id}`, label: t("lib.kept.send", { frame: plainName(f) }), icon: "pin", disabled: full || sending, hint: full ? fullReason(f) : undefined }];
     return [{ id: `keep:${id}`, label: t("lib.kept.keep", { frame: plainName(f) }), icon: "pin", disabled: full, hint: full ? fullReason(f) : undefined }];
   });
 }
 
-/** Keep a picture on a frame or allow its deletion, as its menu item says (`keep:<device>`, `allow:<device>`, `send:<device>`). */
+/** Keep a picture on a frame or allow its deletion, as its menu item says (`keep:<device>`, `allow:<device>`). The page itself sends (`send:<device>`). */
 export async function runKept(store: Store, item: string, image: ImageEntry): Promise<void> {
   const [what, device] = item.split(/:(.*)/s);
-  if (!device || !["keep", "allow", "send"].includes(what!)) return;
+  if (!device || !["keep", "allow"].includes(what!)) return;
   try {
-    if (what === "send") await store.actions.send({ image_ids: [image.id], targets: [device], fit: "cover", temporary_seconds: null, keep: true });
-    else await store.actions.keepOnFrame(device, { image_id: image.id }, what === "keep");
+    await store.actions.keepOnFrame(device, { image_id: image.id }, what === "keep");
   } catch (err) {
-    store.toast(t(what === "send" ? "lib.send.failed" : "lib.kept.failed", { reason: errorReason(err).replace(/\.$/, "") }), { tone: "red" });
+    store.toast(t("lib.kept.failed", { reason: errorReason(err).replace(/\.$/, "") }), { tone: "red" });
   }
 }

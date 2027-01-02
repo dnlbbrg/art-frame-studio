@@ -45,7 +45,7 @@ async function open(kept: FrameEntry["kept"], size: PanelSize = "wide") {
 
 describe("a frame's own picture chooser: keep the picture", () => {
   it.each(["wide", "narrow"] as const)("sends the tick (%s)", async (size) => {
-    const { el, box, choose, submit } = await open({ image_ids: [], taken: 0, most: 7 }, size);
+    const { el, box, choose, submit } = await open({ image_ids: [], coming: [], taken: 0, most: 7 }, size);
     await choose("img-0002");
     expect([box()!.label, box()!.checked, box()!.disabled]).toEqual(["Keep on this frame", false, false]);
     box()!.dispatchEvent(new CustomEvent("af-change", { detail: true }));
@@ -55,10 +55,33 @@ describe("a frame's own picture chooser: keep the picture", () => {
   });
 
   it("says that no more can be kept", async () => {
-    const { box, choose, submit } = await open({ image_ids: [], taken: 7, most: 7 });
+    const { box, choose, submit } = await open({ image_ids: [], coming: [], taken: 7, most: 7 });
     await choose("img-0002");
     expect(box()!.disabled).toBe(true);
-    expect(await submit()).toMatchObject({ keep: false });
+    expect(await submit()).not.toHaveProperty("keep");
+  });
+
+  it("starts ticked for each picture that waits to be kept, and a tick of the person's own stays", async () => {
+    const { el, box, choose, submit } = await open({ image_ids: [], coming: ["img-0002", "img-0003"], taken: 2, most: 7 });
+    const set = async (on: boolean): Promise<void> => {
+      box()!.dispatchEvent(new CustomEvent("af-change", { detail: on }));
+      await el.updateComplete;
+    };
+    await choose("img-0002");
+    expect([box()!.checked, box()!.disabled]).toEqual([true, false]);
+    await choose("img-0004");
+    expect(box()!.checked).toBe(false);
+    await choose("img-0002");
+    await set(false);
+    expect(box()!.checked).toBe(false);
+    // emptied for that picture only: the next one has a wish of its own
+    await choose("img-0003");
+    expect(box()!.checked).toBe(true);
+    await choose("img-0004");
+    await set(true);
+    await choose("img-0005");
+    expect(box()!.checked).toBe(true);
+    expect(await submit()).toMatchObject({ image_ids: ["img-0005"], keep: true });
   });
 
   it("is not there when the frame can keep nothing", async () => {

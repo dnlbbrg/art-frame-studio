@@ -9,7 +9,6 @@ import { arrivalFor, orientationFor } from "../../data/delivery";
 import { SizeController } from "../../data/layout";
 import { errorReason, StoreController, type Store } from "../../data/store";
 import { TickController } from "../../data/ticker";
-import { ApiError } from "../../data/transport";
 import { budgetExhaustedText, formatClock, formatNumber, formatPercent, homeDay, t } from "../../i18n";
 import { DUR, EASE, FADE_IN, play, prefersReducedMotion, translatePx } from "../../styles/motion";
 import { AfElement, baseStyles, emit, linkStyles, scrollerStyles, sectionStyles } from "../../styles/base";
@@ -42,7 +41,8 @@ import { frameDetailLowStyles } from "./frame-detail-low-styles";
 import { frameDetailSectionStyles } from "./frame-detail-sections";
 import { frameDetailStyles } from "./frame-detail-styles";
 import { NoticeFocus, SheetReturn } from "./frame-detail-focus";
-import { goes, showing } from "./album-delete";
+import { goes } from "./album-delete";
+import { AlbumReads } from "./album-reads";
 import { doomedStyles, renderDeleteOldest } from "./frame-doomed";
 import { oldestEntry } from "./logic";
 import { deleteEach, toastRun } from "../../data/frame-delete";
@@ -57,7 +57,22 @@ import { factsStyles, neverReported, statusFacts } from "./frame-facts";
 import { frameTokens } from "./frames-styles";
 import { renderShownSince } from "./shown-since";
 import { turnStage } from "./frame-turn";
-import { albumPosition, batteryLevel, deleteGate, historyFor, libraryCopyHref, namedPlacesOf, offers, offlineTime, placesOf, resolutionFor, shownImageId, showsBattery, SLOT_UNITS } from "./logic";
+import {
+  albumPosition,
+  batteryLevel,
+  deleteGate,
+  historyFor,
+  libraryCopyHref,
+  namedPlacesOf,
+  offers,
+  offlineTime,
+  placesOf,
+  resolutionFor,
+  shownImageId,
+  showing,
+  showsBattery,
+  SLOT_UNITS,
+} from "./logic";
 import { pausableRotation, pauseLabel } from "./pause-rotation";
 import { frameLook, geometryOf, homeLongest, scaleRaised, slotScale } from "../../data/frame-specs";
 import { colorLabel, physicalSummary, sizeLabel } from "./frame-physical";
@@ -194,9 +209,13 @@ export class AfFrameDetail extends AfElement {
   private readonly size = new SizeController(this);
   private readonly sheetReturn = new SheetReturn(() => this.renderRoot);
   private readonly noticeFocus = new NoticeFocus(() => this.renderRoot);
-  private albumKey = "";
-  /** The store's `signedAt` the album thumbnails were signed with. */
-  private albumSignedAt = 0;
+  private readonly albumReads = new AlbumReads({
+    store: () => this.store.value,
+    device: () => this.deviceId,
+    album: () => this.album,
+    set: (album) => (this.album = album),
+    update: () => this.requestUpdate(),
+  });
   private shownOrientation = "";
   private shownMounting = -1;
   /** The mounting the preview already turned to on a tap, so the store's echo does not turn it twice. */
@@ -291,18 +310,7 @@ export class AfFrameDetail extends AfElement {
     if (this.holding && (!showsBattery(entry) || this.batteryDone === this.batteryKey)) this.holding = false;
     const was = changed as Map<PropertyKey, unknown>;
     if (was.has("holding") && was.get("holding") && !this.holding) this.fadeFacts();
-    const key = `${this.deviceId}|${entry.status?.reported?.object_key ?? ""}|${this.store.value.state.appAuthFailed}`;
-    const signedAt = this.store.value.state.signedAt;
-    if (key !== this.albumKey) {
-      if (!key.startsWith(`${this.albumKey.split("|")[0]}|`)) this.album = { status: "loading" };
-      this.albumKey = key;
-      this.albumSignedAt = signedAt;
-      void this.loadAlbum(entry);
-    } else if (signedAt !== this.albumSignedAt) {
-      // The store signed its links anew: the thumbnail links held here expire too.
-      this.albumSignedAt = signedAt;
-      if (this.album.status === "ready") void this.loadAlbum(entry, false);
-    }
+    this.albumReads.check(entry);
     const stage = this.renderRoot.querySelector(".stage");
     if (stage && stage !== this.observedStage) {
       this.observedStage = stage;
@@ -527,31 +535,6 @@ export class AfFrameDetail extends AfElement {
     this.turning = false;
   }
 
-  /** `fresh: false` only signs the thumbnails anew and keeps the shown album on a failure. */
-  private async loadAlbum(entry: FrameEntry, fresh = true): Promise<void> {
-    const store = this.store.value;
-    if (!offers(entry.info, "album_list")) return;
-    if (store.state.appAuthFailed) {
-      this.album = { status: "error", code: "app_auth_failed" };
-      return;
-    }
-    const device = this.deviceId;
-    try {
-      const res = await store.actions.frameAlbum(device, fresh);
-      if (device === this.deviceId) this.album = { status: "ready", entries: res.entries, capacity: res.capacity, unknown: res.unknown_stored ?? 0, mostKept: res.most_kept };
-    } catch (err) {
-      if (device === this.deviceId && fresh) this.album = { status: "error", code: err instanceof ApiError ? err.code : "unknown" };
-    }
-  }
-
-  /** `quiet`: read the album again behind the strip that is shown (after a delete), no skeleton in between. */
-  private retryAlbum(quiet = false, fresh = true): void {
-    const entry = this.store.value.frame(this.deviceId);
-    if (!entry) return;
-    if (!quiet) this.album = { status: "loading" };
-    void this.loadAlbum(entry, fresh);
-  }
-
   private async command(command: "next" | "previous" | "restore" | "resume_schedule" | "recheck"): Promise<boolean | void> {
     this.busy = command;
     try {
@@ -658,7 +641,7 @@ export class AfFrameDetail extends AfElement {
     // a failure keeps the question open with its reason
     if (!run.error) this.deleteOpen = false;
     toastRun(store, run);
-    this.retryAlbum(true);
+    this.albumReads.again(true);
   }
 
   private onPickerClose(e: Event): void {
@@ -1034,8 +1017,8 @@ export class AfFrameDetail extends AfElement {
               base-path=${this.basePath}
               device-id=${info.device_id}
               from=${this.here}
-              @af-retry=${() => this.retryAlbum()}
-              @af-album-changed=${(e: CustomEvent<{ marks?: boolean } | undefined>) => this.retryAlbum(true, !e.detail?.marks)}
+              @af-retry=${() => this.albumReads.again()}
+              @af-album-changed=${(e: CustomEvent<{ marks?: boolean } | undefined>) => this.albumReads.again(true, !e.detail?.marks)}
             ></af-frame-album>
             ${albumSlots}
           </section>`

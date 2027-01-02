@@ -306,8 +306,8 @@ export interface FrameEntry {
   reported_may_lag: boolean;
   /** Why a fitting slideshow sent its last picture; it speaks for the frame only while `image_id` is the picture shown. Optional for fixtures and an older backend. */
   shown_reason?: { image_id: string; reason: FitReason } | null;
-  /** The library images kept on the frame, the places taken (with those on their way) and how many there are; null when it can keep none. */
-  kept?: { image_ids: string[]; taken: number; most: number } | null;
+  /** The library images kept on the frame, those sent to be kept that have not arrived (`coming`, left out by an older backend), the places taken by both and how many there are; null when it can keep none. */
+  kept?: { image_ids: string[]; coming?: string[]; taken: number; most: number } | null;
 }
 
 export interface Usage {

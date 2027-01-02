@@ -201,7 +201,7 @@ export class LibViewer extends AfElement {
 
   private moreItems(image: ImageEntry): MenuItem[] {
     const items: MenuItem[] = [{ id: "download", label: t("lib.menu.download"), icon: "download" }];
-    if (!this.trashed && this.admin) items.push(...keptItems(this.frames, image));
+    if (!this.trashed && this.admin) items.push(...keptItems(this.frames, image, this.sending.has(image.id)));
     if (!this.trashed && this.admin && trashable(image)) items.push({ id: "trash", label: t("lib.menu.trash"), icon: "trash", destructive: true });
     return items;
   }

@@ -28,8 +28,9 @@ import { errorReason } from "../../data/store-helpers";
 import { REAUTH_HREF } from "../../nav";
 import { withFrom } from "../../return-path";
 import { imageHref } from "../library/logic";
-import { AlbumDelete, goes, showing } from "./album-delete";
-import { albumFill, deleteGate } from "./logic";
+import { keepsNoMore } from "../library/kept";
+import { AlbumDelete, goes } from "./album-delete";
+import { albumFill, deleteGate, showing } from "./logic";
 import { navClick } from "./ui";
 import "./strings";
 
@@ -139,9 +140,12 @@ export class AfFrameAlbum extends AfElement {
     const items: MenuItem[] = href ? [{ id: "open", label: t("frames.album.open"), icon: "library" }] : [];
     const hint = e.pending ? t("frames.album.pending") : t("frames.album.onDisplay");
     const most = this.mostKept();
-    const full = !e.kept && this.keptNow() >= most;
+    // the frame's entry also counts the pictures on their way; an older backend leaves it out
+    const frame = this.store.value.frame(this.deviceId);
+    const full = frame?.kept ? keepsNoMore(frame, e.image_id) : this.keptNow() >= most;
     if (e.kept) items.push({ id: "allow", label: t("frames.album.allow"), icon: "pin-off" });
-    else if (most) items.push({ id: "keep", label: t("frames.album.keep"), icon: "pin", disabled: full, hint: full ? t("frames.album.keepLimit", { max: formatNumber(most) }) : undefined });
+    else if (most)
+      items.push({ id: "keep", label: t("frames.album.keep"), icon: "pin", disabled: full, hint: full ? t("frames.album.keepLimit", { max: formatNumber(frame?.kept?.most ?? most) }) : undefined });
     items.push({ id: "delete", label: t("frames.delete.confirm"), icon: "trash", destructive: true, disabled: !goes(e), hint: goes(e) ? undefined : hint });
     return items;
   }
@@ -151,11 +155,12 @@ export class AfFrameAlbum extends AfElement {
     return this.admin ? html`<af-button size="sm" href=${href} icon=${icon ?? nothing} @click=${(e: MouseEvent) => navClick(e, this, href)}>${label}</af-button>` : nothing;
   }
 
-  private head(count: string, fill: "ok" | "almost" | "full" | null): TemplateResult {
+  /** The fill and its colour belong to the pictures on the frame, not to how many of them are kept. */
+  private head(count: string, fill: "ok" | "almost" | "full" | null, kept = ""): TemplateResult {
     const note = fill === "almost" ? `, ${t("frames.album.almostFull")}` : fill === "full" ? `, ${t("frames.album.full")}` : "";
     return html`<div class="sec-head">
       <h2 class="section-heading">${t("frames.album.title")} <af-help topic="help.frame.album" about=${t("frames.album.title")}></af-help></h2>
-      <span class="count ${fill ?? ""}">${count}${note}</span>
+      <span class="count"><span class=${fill ?? ""}>${count}${note}</span>${kept ? ` · ${kept}` : ""}</span>
     </div>`;
   }
 
@@ -239,15 +244,11 @@ export class AfFrameAlbum extends AfElement {
     const entries = load.entries.map((e) => this.current(e));
     const fill = albumFill(entries.length, capacity);
     const keeps = this.keptNow();
-    const count = [
-      t("frames.album.count", { n: formatNumber(entries.length), max: formatNumber(capacity) }),
-      keeps ? t("frames.album.keptCount", { n: formatNumber(keeps), max: formatNumber(this.mostKept()) }) : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const count = t("frames.album.count", { n: formatNumber(entries.length), max: formatNumber(capacity) });
+    const kept = keeps ? t("frames.album.keptCount", { n: formatNumber(keeps), max: formatNumber(this.mostKept()) }) : "";
     const can = this.canDelete();
     const touch = noHover();
-    return html`${this.head(count, fill === "ok" ? null : fill)}
+    return html`${this.head(count, fill === "ok" ? null : fill, kept)}
       <div class="strip" role="list">
         ${repeat(
           entries,

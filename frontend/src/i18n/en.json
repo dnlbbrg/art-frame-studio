@@ -276,6 +276,8 @@
   "err.picture_kept": "This picture is kept on the frame. Allow its deletion first.",
   "err.only_kept": "Every picture that could go is kept on the frame. Allow deletion of one first.",
   "err.keep_limit": "{frame} can keep {most} pictures at most. Allow deletion of one first.",
+  "err.keep_too_late": "This picture is being deleted from the frame right now.",
+  "err.keep_not_copied": "This picture is not in the library yet. Try again in a few minutes.",
   "err.delete_not_found": "This picture is not on the frame any more.",
   "err.unknown_frame": "This frame is unknown.",
   "err.invalid_mounting": "Mounting must be 0, 90, 180 or 270 degrees.",

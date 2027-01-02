@@ -60,7 +60,7 @@ export function mockFrameAlbums(deps: { frames: () => FrameEntry[]; images: () =
   /** What the library and the send screen know about it; a frame without the app account can keep nothing. */
   const note = (f: FrameEntry): void => {
     const ids = entriesOf(f.info.device_id).flatMap((e) => (e.kept && e.image_id ? [e.image_id] : []));
-    f.kept = f.info.capabilities.delete === "supported" ? { image_ids: ids, taken: ids.length, most: MOST_KEPT } : null;
+    f.kept = f.info.capabilities.delete === "supported" ? { image_ids: ids, coming: [], taken: ids.length, most: MOST_KEPT } : null;
   };
   frames().forEach(note);
   const noted = (device: string): void => {

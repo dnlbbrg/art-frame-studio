@@ -9,6 +9,7 @@ import { Store, storeContext } from "../../src/data/store";
 import { setLanguage } from "../../src/i18n";
 import type { LibSend } from "../../src/views/library/lib-send";
 import "../../src/views/library/strings";
+import { keepField } from "../../src/views/library/keep-box";
 import { footMarks, keptItems, keptText, runKept } from "../../src/views/library/kept";
 
 beforeAll(async () => {
@@ -21,7 +22,9 @@ type Kept = FrameEntry["kept"];
 const frame = (id: string, name: string, kept: Kept): FrameEntry => ({ info: { device_id: id, name, capabilities: { upload: "supported" } }, kept }) as unknown as FrameEntry;
 const origin = (device_id: string, extra: object = {}) => ({ device_id, album_id: 5, removed_at: null, ...extra });
 const picture = (id: string, origins: object[] = [], isProtected = false): ImageEntry => ({ id, title: "Hills", origins, protected: isProtected }) as unknown as ImageEntry;
-const room = (ids: string[], taken = ids.length, most = 7): Kept => ({ image_ids: ids, taken, most });
+const room = (ids: string[], taken = ids.length, most = 7): Kept => ({ image_ids: ids, coming: [], taken, most });
+/** Every place is taken, one of them by a picture on its way. */
+const coming = (id: string): Kept => ({ image_ids: ["a"], coming: [id], taken: 2, most: 2 });
 
 describe("kept pictures in the library", () => {
   it("names the frames that keep a picture", () => {
@@ -40,15 +43,20 @@ describe("kept pictures in the library", () => {
     ]);
   });
 
-  it("with a single frame, which gets no send dialog, offers to send the picture and keep it there", async () => {
+  it("with a single frame, which gets no send dialog, offers to send the picture and keep it there", () => {
     const single = { info: { device_id: "a", name: "Hall", capabilities: { upload: "supported" } }, kept: room([]) } as unknown as FrameEntry;
     expect(keptItems([single], picture("x"))).toMatchObject([{ id: "send:a", label: "Send to Hall and keep it there", disabled: false }]);
     expect(keptItems([{ ...single, kept: room([], 7) }], picture("x"))).toMatchObject([{ id: "send:a", disabled: true, hint: "Hall keeps 7 pictures already. Allow deletion of one first." }]);
     expect(keptItems([{ ...single, kept: null }], picture("x"))).toEqual([]);
     expect(keptItems([single, frame("b", "Study", room([]))], picture("x"))).toEqual([]);
-    const send = vi.fn().mockResolvedValue([]);
-    await runKept({ actions: { send }, toast: vi.fn() } as unknown as Store, "send:a", picture("x"));
-    expect(send).toHaveBeenCalledWith({ image_ids: ["x"], targets: ["a"], fit: "cover", temporary_seconds: null, keep: true });
+  });
+
+  it("does not block a picture that already has its place on a full frame, and takes no second send", () => {
+    const single = { info: { device_id: "a", name: "Hall", capabilities: { upload: "supported" } }, kept: coming("x") } as unknown as FrameEntry;
+    expect(keptItems([single], picture("x"))).toMatchObject([{ id: "send:a", disabled: false, hint: undefined }]);
+    expect(keptItems([single], picture("x", [origin("a")]))).toMatchObject([{ id: "keep:a", disabled: false, hint: undefined }]);
+    expect(keptItems([single], picture("y"))).toMatchObject([{ id: "send:a", disabled: true }]);
+    expect(keptItems([single], picture("x"), true)).toMatchObject([{ id: "send:a", disabled: true, hint: undefined }]);
   });
 
   it("shows the pin next to the lock, each with its words", () => {
@@ -117,7 +125,34 @@ describe("keep when sending", () => {
     expect(box()!.disabled).toBe(true);
     expect(box()!.description).toContain("keeps 7 pictures already");
     await submit();
+    expect(sent()).not.toHaveProperty("keep");
+  });
+
+  it("starts ticked for a picture that is to be kept and has its place on a full frame, and can be changed", async () => {
+    const { el, box, submit, sent } = await open(coming("x"));
+    expect([box()!.checked, box()!.disabled, box()!.description]).toEqual([true, false, "It won't be removed to make room."]);
+    await submit();
+    expect(sent()).toMatchObject({ keep: true });
+    box()!.dispatchEvent(new CustomEvent("af-change", { detail: false }));
+    (el as unknown as { busy: boolean }).busy = false;
+    await el.updateComplete;
+    expect(box()!.checked).toBe(false);
+    await submit();
     expect(sent()).toMatchObject({ keep: false });
+  });
+
+  it("leaves an earlier choice alone when nobody touched the box and only some frames wait for the picture", () => {
+    const frames = [frame("a", "Hall", { image_ids: [], coming: ["x"], taken: 1, most: 7 }), frame("b", "Study", room([]))];
+    const store = { state: { isAdmin: true }, frame: (id: string) => frames.find((f) => f.info.device_id === id) } as unknown as Store;
+    const pairs = [
+      { imageId: "x", deviceId: "a" },
+      { imageId: "x", deviceId: "b" },
+    ];
+    expect(keepField(store, pairs, null)).toEqual({});
+    expect(keepField(store, pairs, false)).toEqual({ keep: false });
+    expect(keepField(store, pairs, true)).toEqual({ keep: true });
+    expect(keepField(store, pairs.slice(0, 1), null)).toEqual({ keep: true });
+    expect(keepField(store, pairs.slice(1), null)).toEqual({ keep: false });
   });
 
   it("shows a kept picture as kept and leaves it so", async () => {

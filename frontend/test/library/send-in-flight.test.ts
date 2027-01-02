@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { sizeContext } from "../../src/data/layout";
 import { createMockTransport } from "../../src/data/mock";
 import { Store, storeContext } from "../../src/data/store";
-import { setLanguage } from "../../src/i18n";
+import { budgetExhaustedText, setLanguage, t } from "../../src/i18n";
 import { parseRoute } from "../../src/nav";
 import "../../src/views/library/strings";
 
@@ -94,5 +94,40 @@ describe("sending one picture straight to the one frame", () => {
     answer();
     await settle(view);
     expect(sendButton().hasAttribute("loading")).toBe(false);
+  });
+
+  // "send and keep it there" is the same send with one more word, from the grid's menu and from the viewer's
+  it.each(["lib-grid", "lib-viewer"])("sends and keeps through the same guard (%s)", async (from) => {
+    const probe = await mount("/library");
+    const image = probe.store.library({ view: "all" })!.images[0]!;
+    document.body.replaceChildren();
+    const { store, view, send, answer } = await mount(from === "lib-grid" ? "/library" : `/library/image/${image.id}`);
+    const direct = store.state.frames.find((f) => f.info.capabilities.upload === "supported")!;
+    store.applyFrame({ ...direct, status: { ...direct.status!, online: false }, kept: { image_ids: [], coming: [], taken: 0, most: 7 } });
+    const toast = vi.spyOn(store, "toast");
+    await settle(view);
+    const el = view.shadowRoot!.querySelector(from)!;
+    // a tile builds its menu once it is pointed at
+    el.shadowRoot!.querySelector(".cell")?.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    await settle(view);
+    const id = `send:${direct.info.device_id}`;
+    const item = () => [...el.shadowRoot!.querySelectorAll("af-menu")].flatMap((m) => (m as unknown as { items: { id: string; disabled?: boolean }[] }).items).find((i) => i.id === id)!;
+    const press = (): void => void el.dispatchEvent(new CustomEvent("lib-menu", { detail: { id, image }, bubbles: true, composed: true }));
+    expect(item().disabled).toBe(false);
+    press();
+    press();
+    sendEvent(el, image.id);
+    await settle(view);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith({ image_ids: [image.id], targets: [direct.info.device_id], fit: "cover", temporary_seconds: null, keep: true });
+    expect(item().disabled).toBe(true);
+    answer();
+    await settle(view);
+    expect(item().disabled).toBe(false);
+    expect(toast).toHaveBeenCalledWith(t("lib.send.sentToOffline", { frame: store.frameName(direct.info.device_id) }));
+    send.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "budget_exhausted" }));
+    press();
+    await settle(view);
+    expect(toast).toHaveBeenLastCalledWith(budgetExhaustedText(), { tone: "red" });
   });
 });

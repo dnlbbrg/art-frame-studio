@@ -276,6 +276,8 @@
   "err.picture_kept": "Dieses Bild soll auf dem Rahmen bleiben. Erlaube zuerst, dass es gelöscht wird.",
   "err.only_kept": "Alle Bilder, die weichen könnten, sollen auf dem Rahmen bleiben. Erlaube zuerst, dass eines gelöscht wird.",
   "err.keep_limit": "{frame} kann höchstens {most} Bilder behalten. Erlaube zuerst, dass eines gelöscht wird.",
+  "err.keep_too_late": "Dieses Bild wird gerade vom Rahmen gelöscht.",
+  "err.keep_not_copied": "Dieses Bild ist noch nicht in der Bibliothek. Versuch es in ein paar Minuten noch einmal.",
   "err.delete_not_found": "Dieses Bild ist nicht mehr auf dem Rahmen.",
   "err.unknown_frame": "Dieser Rahmen ist unbekannt.",
   "err.invalid_mounting": "Die Montage muss 0, 90, 180 oder 270 Grad sein.",

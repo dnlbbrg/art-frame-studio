@@ -73,8 +73,29 @@ describe("album strip: pictures that are kept", () => {
     ]);
   });
 
+  it("names the fill right after the pictures, and only that part warns", async () => {
+    const r = await rig();
+    const ten = Array.from({ length: 10 }, (_, i) => entry(i, { kept: i < 3 }));
+    const { root } = await album(r, ten);
+    expect(root.querySelector(".count")!.textContent).toBe("10 of 10, Full · 3 of 7 kept");
+    expect(root.querySelector(".count .full")!.textContent).toBe("10 of 10, Full");
+    expect(root.querySelector(".count")!.classList.contains("full")).toBe(false);
+  });
+
+  it("counts the pictures on their way as the frame does, and lets one of them be kept", async () => {
+    const r = await rig();
+    const frame = r.store.state.frames.find(can) as FrameEntry;
+    r.store.applyFrame({ ...frame, kept: { image_ids: ["img-1"], coming: ["img-3"], taken: 2, most: 2 } });
+    const { root } = await album(r, [entry(1, { kept: true }), entry(2), entry(3)], {}, 2);
+    const keep = (i: number): Item => items(root, i).find((x) => x.id === "keep")!;
+    expect([keep(1).disabled, keep(1).hint]).toEqual([true, "The frame can keep 2 pictures at most. Allow deletion of one first."]);
+    expect([keep(2).disabled, keep(2).hint]).toEqual([false, undefined]);
+  });
+
   it("says why no more can be kept, and still allows deletion", async () => {
     const r = await rig();
+    // without the frame's own count the marks in the strip decide
+    r.store.applyFrame({ ...(r.store.state.frames.find(can) as FrameEntry), kept: null });
     const { root } = await album(r, [entry(1, { kept: true }), entry(2, { kept: true }), entry(3)], {}, 2);
     const keep = items(root, 2).find((i) => i.id === "keep")!;
     expect([keep.disabled, keep.hint]).toEqual([true, "The frame can keep 2 pictures at most. Allow deletion of one first."]);
