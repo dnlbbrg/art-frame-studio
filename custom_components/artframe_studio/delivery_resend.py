@@ -126,7 +126,13 @@ class ResendMixin(LateReportMixin):
                 },
             )
             if await self._take_back(*found):
+                # Read after it: somebody may have chosen to keep it until the last moment.
+                if found[1].album_id in self.sync.map.kept:
+                    await self.sync.map.taken_back(found[1].album_id, delivery.image_id)
                 await self._fetch_open_selection()
+                if self._ctx[delivery.id].get("cancel") == "cancelled":
+                    # A person stopped it, so nothing is on its way to be kept.
+                    await self.sync.map.unwant([delivery.image_id])
                 self._checkpoint(delivery)
                 try:
                     return await self._upload(delivery, variant)

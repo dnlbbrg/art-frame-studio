@@ -10,6 +10,10 @@ All notable changes to Art Frame Studio. The format follows Keep a Changelog; ve
 - Sending: tick "Keep on this frame" and the picture stays once the frame has it.
 - Actions: `keep_on_frame` keeps a picture on a frame or allows its deletion again.
 
+### Fixed
+
+- Frames: a picture the frame has already fetched can be deleted again. Only the one on display stays.
+
 ## [0.7.0] · 2027-01-01
 
 ### Added

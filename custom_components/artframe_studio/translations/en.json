@@ -430,6 +430,18 @@
     "not_loaded_some_done": {
       "message": "Finished: {done}. Not finished: {failed}. Art Frame Studio was reloaded meanwhile."
     },
+    "picture_kept_some_done": {
+      "message": "Finished: {done}. Not finished: {failed}. The image is kept on the frame. Allow its deletion first."
+    },
+    "only_kept_some_done": {
+      "message": "Finished: {done}. Not finished: {failed}. Every image that could go is kept on the frame."
+    },
+    "keep_limit_some_done": {
+      "message": "Finished: {done}. Not finished: {failed}. {frame} can keep {most} images at most."
+    },
+    "keep_too_late_some_done": {
+      "message": "Finished: {done}. Not finished: {failed}. The image is leaving the frame right now."
+    },
     "frames_failed_none_done": {
       "message": "A frame could not be reached: {error}. Nothing was finished. Not finished: {failed}."
     },
@@ -450,6 +462,12 @@
     },
     "keep_limit": {
       "message": "{frame} can keep {most} images at most. Allow deletion of one first."
+    },
+    "keep_too_late": {
+      "message": "This image is being deleted from the frame right now."
+    },
+    "keep_not_copied": {
+      "message": "This image is not in the library yet. Try again in a few minutes."
     },
     "delete_not_found": {
       "message": "This image is not on the frame."

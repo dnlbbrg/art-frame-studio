@@ -154,7 +154,7 @@ async def test_what_cannot_be_kept_is_refused(rig: Removal, why: str) -> None:
     with pytest.raises(ServiceValidationError) as err:
         await keep(rig, 1 if why == "no app" else 77)
     assert err.value.translation_key == (
-        "delete_needs_app" if why == "no app" else "delete_not_found"
+        "delete_needs_app" if why == "no app" else "keep_not_copied"
     )
 
 

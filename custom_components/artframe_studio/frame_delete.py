@@ -76,7 +76,8 @@ class FrameRemoval:
         self.seen: FrameStorage | None = None
         # The reading made right after a wake no release used up yet.
         self._woken: FrameStorage | None = None
-        # Set only for a delete that may take a kept picture too.
+        # Set only for a delete that may take a kept picture too. It covers the mark there was:
+        # once that ended, a picture somebody keeps again stays.
         self.kept_too = False
         # True when the cloud was told to drop an entry and nothing proves whether it did.
         self.unsure = False
@@ -156,26 +157,32 @@ class FrameRemoval:
         """
         album_id, index = entry.album_id, entry.image_index
         held = await self._check(entry, album, storage, cloud_only=cloud_only)
-        was_pending = album_id in self._map.pending
+        was_pending, was_kept = album_id in self._map.pending, album_id in self._map.kept
         if not evicting:
             await self._settle(album_id, pending=True)
         try:
-            if cloud_only:
-                gone = True
-            elif self._frame.generation == 2:
-                gone = await self._release_gen2(index)
-            else:
-                # Not held: it waits in the cloud only, or the frame dropped it already.
-                gone = not held or await self._release_gen1(index, album)
-        except ApiError:
-            # A refusal: nothing was removed.
-            await self._settle(album_id, pending=was_pending)
-            raise
-        if not gone:
-            return Removed(index, album, "pending")
-        after, proven = await self._forget(entry, album, relist=not evicting)
+            try:
+                if cloud_only:
+                    gone = True
+                elif self._frame.generation == 2:
+                    gone = await self._release_gen2(index)
+                else:
+                    # Not held: it waits in the cloud only, or the frame dropped it already.
+                    gone = not held or await self._release_gen1(index, album)
+            except ApiError:
+                # A refusal: nothing was removed.
+                if was_kept:
+                    self._map.keep_again(album_id)
+                await self._settle(album_id, pending=was_pending)
+                raise
+            if not gone:
+                return Removed(index, album, "pending")
+            after, proven = await self._forget(entry, album, relist=not evicting)
+        finally:
+            self._map.going.clear()
         if not proven:
             return Removed(index, after, "pending")
+        self._map.note_gone(album_id)
         landed = not held and await self._landed(album_id, index, storage, look=not cloud_only)
         await self._settle(album_id, pending=landed and not cloud_only)
         if not landed and not (cloud_only and held):
@@ -186,6 +193,7 @@ class FrameRemoval:
         self, entry: AlbumEntry, album: list[AlbumEntry], *, relist: bool
     ) -> tuple[list[AlbumEntry], bool]:
         """Let the cloud drop an entry. Returns the album after it and whether the entry is gone."""
+        self._last_call([entry.album_id])
         confirmed = True
         try:
             await self._app.forget_image(self._id, entry.image_index)
@@ -269,8 +277,19 @@ class FrameRemoval:
         if not self.kept_too and self._map.holds_kept(album_ids):
             raise RemovalError("picture_kept")
 
+    def _last_call(self, album_ids: list[int]) -> None:
+        """Refuse what was kept meanwhile, else note it as going. The command follows at once."""
+        self._spare_kept(album_ids)
+        self._map.going.update(album_ids)
+
     async def _settle(self, album_id: int, *, pending: bool) -> None:
-        if pending == (album_id in self._map.pending):
+        """Note whether the delete of an entry waits. Kept and waiting exclude each other."""
+        ended = pending and self.kept_too and album_id in self._map.kept
+        if ended:
+            self._map.kept.discard(album_id)
+            self.kept_too = False
+        pending = pending and album_id not in self._map.kept
+        if not ended and pending == (album_id in self._map.pending):
             return
         (self._map.pending.add if pending else self._map.pending.discard)(album_id)
         await self._map.save()
@@ -288,10 +307,10 @@ class FrameRemoval:
             raise RemovalError("picture_on_display")
         if index not in (storage.stored or ()):
             return True
-        # Somebody may have chosen to keep it while the frame woke up.
-        self._spare_kept(self._map.holders(index))
         if index in storage.twice:
             raise RemovalError("backup_failed")
+        # Somebody may have chosen to keep it while the frame woke up.
+        self._last_call(self._map.holders(index))
         try:
             await self._app.release_image(self._id, 1, index)
         except ApiUnavailableError as err:
@@ -332,14 +351,18 @@ class FrameRemoval:
         self._spare_kept(self._map.holders(index))
         for album_id in self._map.holders(index):
             await self.verify(album_id)
-        if not await self._release_gen1(index, album):
-            return False
+        try:
+            if not await self._release_gen1(index, album):
+                return False
+        finally:
+            self._map.going.clear()
         await self._map.free_index(index)
         return True
 
     async def _release_gen2(self, index: int) -> bool:
         if not self._sync.online:
             return False
+        self._last_call(self._map.holders(index))
         answered = True
         try:
             await self._app.release_image(self._id, 2, index)

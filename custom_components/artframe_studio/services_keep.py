@@ -10,6 +10,7 @@ from homeassistant.helpers.service import async_register_admin_service
 import probatio
 
 from .const import DOMAIN
+from .frame_delete_chosen import require_delete
 from .frame_keep import async_set_kept
 from .service_schemas import TARGET
 from .services_frames import each_frame
@@ -33,6 +34,8 @@ def async_setup_keep_service(hass: HomeAssistant, addressed: Addressed) -> None:
 
     async def keep_on_frame(call: ServiceCall) -> dict[str, Any]:
         runtime, device_ids = await addressed(call)
+        for device_id in device_ids:
+            require_delete(runtime, device_id)
 
         async def keep(device_id: str) -> dict[str, Any]:
             result = await async_set_kept(

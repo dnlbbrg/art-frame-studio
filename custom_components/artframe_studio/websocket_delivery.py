@@ -36,7 +36,7 @@ from .websocket_common import Connection, _require_frame, _rt, _sign
 @websocket_api.async_response
 async def ws_send(hass: HomeAssistant, connection: Connection, msg: dict[str, Any]) -> None:
     """Queue every image for every target frame, validating all of it first."""
-    if msg.get("keep") and not connection.user.is_admin:
+    if "keep" in msg and not connection.user.is_admin:
         raise Unauthorized
     rt = _rt(hass)
     targets = list(dict.fromkeys(msg["targets"]))

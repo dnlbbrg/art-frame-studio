@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from custom_components.artframe_studio.const import PRIORITY_MANUAL
+from custom_components.artframe_studio.delivery_evict import Eviction
 from custom_components.artframe_studio.models import DeliveryPhase
 
 from .delivery_bluetooth_support import bluetooth_no_waits  # noqa: F401
@@ -100,3 +101,88 @@ async def test_a_picture_sent_to_be_kept_is_kept_when_it_arrives(make: Any) -> N
     await env.settle()
     await know(env, strict=False)
     assert (sync_map.kept, sync_map.wanted) == ({max(album_ids(env))}, {})
+
+
+async def test_a_damaged_backup_is_not_blamed_on_the_kept_pictures(make: Any) -> None:
+    env = await make(2)
+    await know(env, *range(1, 9))
+    intact = env.queue.sync.copy_intact
+
+    async def damaged(album_id: int) -> bool:
+        return album_id != 9 and await intact(album_id)
+
+    with patch.object(env.queue.sync, "copy_intact", damaged):
+        done = await send_one(env)
+    assert done.phase is DeliveryPhase.FAILED
+    assert done.error != "only_kept"
+
+
+async def test_a_frame_that_takes_no_more_than_it_keeps_says_so(make: Any) -> None:
+    """The album has room, but the picture would wait in the cloud for good."""
+    env = await make(1, 7)
+    await know(env, *range(1, 8))
+    await env.queue.sync.map.note_full(await env.queue._app.frame_storage(env.info.device_id))
+    done = await send_one(env)
+    assert (done.phase, done.error) == (DeliveryPhase.FAILED, "only_kept")
+    assert env.frame.upload_calls == 0
+
+
+async def test_a_silent_frame_is_not_blamed_on_the_kept_pictures(make: Any) -> None:
+    """The picture goes to the cloud and waits there, as it does when nothing is kept."""
+    env = await make(1, 7)
+    await know(env, 1)
+    await env.queue.sync.map.note_full(await env.queue._app.frame_storage(env.info.device_id))
+    with patch.object(Eviction, "_release_gen1", AsyncMock(return_value=False)):
+        done = await send_one(env)
+    assert done.error != "only_kept"
+    assert env.frame.upload_calls == 1
+
+
+async def test_kept_while_the_copies_are_checked_the_public_delete_is_not_asked(make: Any) -> None:
+    env = await make(2)
+    await know(env)
+    sync_map = env.queue.sync.map
+    all_intact = env.queue._all_intact
+
+    async def then_kept(*args: Any) -> bool:
+        intact = await all_intact(*args)
+        await sync_map.keep(1)
+        return intact
+
+    with (
+        patch.object(env.queue, "_targeted", return_value=False),
+        patch.object(env.queue, "_all_intact", then_kept),
+    ):
+        assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    assert env.frame.public_deletes == 0
+    assert (1 in album_ids(env), 2 in album_ids(env)) == (True, False)
+
+
+async def test_what_the_public_delete_takes_cannot_be_kept_meanwhile(make: Any) -> None:
+    env = await make(2)
+    await know(env)
+    sync_map = env.queue.sync.map
+    delete, going = env.openapi.delete, []
+
+    async def asked(device_id: str, which: str) -> Any:
+        going.append(set(sync_map.going))
+        return await delete(device_id, which)
+
+    with (
+        patch.object(env.queue, "_targeted", return_value=False),
+        patch.object(env.openapi, "delete", asked),
+    ):
+        assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    assert (going, sync_map.going) == ([{1}], set())
+
+
+async def test_over_bluetooth_a_kept_picture_the_album_lost_stays(make: Any) -> None:
+    env, link, oldest = await full(make)
+    await know(env, 1)
+    sync_map = env.queue.sync.map
+    env.frame.album.pop()
+    sync_map.entries[1].update(missing=2, on_frame=True, image_index=oldest)
+    sync_map.kept = {1}
+    done = await send_one(env)
+    assert oldest in link.frame.listed, (done.phase, done.error)
+    assert oldest not in link.frame.deletes

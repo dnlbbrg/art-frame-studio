@@ -170,5 +170,9 @@ SOME_DONE_REFUSALS: Final = frozenset(
         "image_not_found",
         "cannot_receive",
         "not_loaded",
+        "picture_kept",
+        "only_kept",
+        "keep_limit",
+        "keep_too_late",
     }
 )

@@ -9,9 +9,10 @@ from homeassistant.exceptions import ServiceValidationError
 
 from .const import DOMAIN
 from .frame_delete_chosen import require_delete
-from .models import Capability, DeliveryPhase
+from .models import Capability
 
 if TYPE_CHECKING:
+    from .frame_sync_map import SyncMap
     from .runtime import ArtFrameRuntime
 
 
@@ -38,20 +39,17 @@ def kept_entry(runtime: ArtFrameRuntime, device_id: str) -> dict[str, Any] | Non
     sync_map = sync.map
     return {
         "image_ids": sync_map.kept_images(),
+        # Sent to be kept and not there yet: each has its place already.
+        "coming": sorted(sync_map.wanted),
         "taken": sync_map.spoken_for,
         "most": sync_map.most_kept,
     }
 
 
-async def _check_room(runtime: ArtFrameRuntime, device_id: str, image_ids: Collection[str]) -> None:
+def _check_room(runtime: ArtFrameRuntime, device_id: str, image_ids: Collection[str]) -> None:
     """Refuse when the frame cannot keep these pictures as well."""
     require_delete(runtime, device_id)
-    sync_map = runtime.syncs[device_id].map
-    # Newest last: a picture that gave way to another one before it arrived does not come.
-    ends = {d.image_id: d.phase for d in runtime.queues[device_id].history()}
-    gone = (DeliveryPhase.REPLACED, DeliveryPhase.CANCELLED)
-    await sync_map.unwant([i for i in sync_map.wanted if ends.get(i) in gone])
-    if not sync_map.can_want(image_ids):
+    if not runtime.syncs[device_id].map.can_want(image_ids):
         raise _full(runtime, device_id)
 
 
@@ -60,15 +58,21 @@ async def async_keep_sent(
 ) -> None:
     """Note whether pictures about to be sent stay on their frames, or refuse for all of them."""
     for device_id in device_ids if keep else ():
-        await _check_room(runtime, device_id, image_ids)
-    for device_id in device_ids:
-        if (sync := runtime.syncs.get(device_id)) is None:
-            continue
-        if not keep:
-            await sync.map.unwant(image_ids)
-            continue
-        for image_id in image_ids:
-            await sync.map.want(image_id)
+        _check_room(runtime, device_id, image_ids)
+    maps = [runtime.syncs[d].map for d in device_ids if d in runtime.syncs]
+    if not keep:
+        for sync_map in maps:
+            await sync_map.unwant(image_ids)
+        return
+    # All noted before the first save: another send must find the places taken.
+    for sync_map in maps:
+        sync_map.note_wishes(image_ids)
+    for sync_map in maps:
+        await sync_map.save()
+
+
+def _answer(sync_map: SyncMap) -> dict[str, Any]:
+    return {"kept": len(sync_map.kept), "most_kept": sync_map.most_kept}
 
 
 async def async_set_kept(
@@ -88,10 +92,27 @@ async def async_set_kept(
     sync_map = runtime.syncs[device_id].map
     if image_id is not None:
         album_id = sync_map.newest_entry(image_id)
-    if album_id is None or album_id not in sync_map.entries or sync_map.left(album_id):
+    elif album_id not in sync_map.entries:
+        # The panel lists the frame's album, which can be ahead of the copies in the library.
+        raise _refused("keep_not_copied")
+    else:
+        image_id = sync_map.entries[album_id]["image_id"]
+    if not keep and image_id in sync_map.wanted:
+        # It is on its way to be kept: that ends too, whether an older copy is there or not.
+        await sync_map.unwant([image_id])
+    elif (
+        album_id is None
+        or sync_map.left(album_id)
+        # The latest listing came without it, or it was deleted just now.
+        or (keep and sync_map.newest_entry(image_id) is None)
+    ):
         raise _refused("delete_not_found")
+    if album_id is None:
+        return _answer(sync_map)
+    if keep and sync_map.newest_copy(album_id) in sync_map.going:
+        raise _refused("keep_too_late")
     if not keep:
         await sync_map.let_go([album_id])
     elif not await sync_map.keep(album_id):
         raise _full(runtime, device_id)
-    return {"kept": len(sync_map.kept), "most_kept": sync_map.most_kept}
+    return _answer(sync_map)

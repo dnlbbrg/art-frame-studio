@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 import pytest
@@ -45,7 +46,7 @@ async def test_keep_and_allow_again(hass, rt, app, hass_ws_client) -> None:
     client = await hass_ws_client(hass)
     reply = await call(client, {**KEEP, "album_id": 2, "keep": True})
     assert reply["result"] == {"kept": 1, "most_kept": 7}
-    assert kept(rt) == {"image_ids": ["image2"], "taken": 1, "most": 7}
+    assert kept(rt) == {"image_ids": ["image2"], "coming": [], "taken": 1, "most": 7}
     reply = await call(client, {**KEEP, "image_id": "image2", "keep": False})
     assert reply["result"] == {"kept": 0, "most_kept": 7}
 
@@ -63,8 +64,12 @@ async def test_only_administrators_keep(
     reply = await call(client, {**KEEP, "album_id": 1, "keep": True})
     assert reply["error"]["code"] == "unauthorized"
     image = await rt.library.add(png(), title="a", source="test")
-    reply = await call(client, {**SEND, "image_ids": [image.id], "keep": True})
-    assert reply["error"]["code"] == "unauthorized"
+    # Saying no counts as well: it would end what an administrator chose for the same picture.
+    await rt.syncs["F1"].map.want(image.id)
+    for choice in (True, False):
+        reply = await call(client, {**SEND, "image_ids": [image.id], "keep": choice})
+        assert reply["error"]["code"] == "unauthorized"
+    assert list(rt.syncs["F1"].map.wanted) == [image.id]
     assert rt.queues["F1"].submitted == []
 
 
@@ -95,3 +100,23 @@ async def test_nothing_is_sent_when_no_more_can_be_kept(hass, rt, app, hass_ws_c
     reply = await call(client, {**SEND, "image_ids": [image.id], "keep": True})
     assert reply["error"]["translation_key"] == "keep_limit"
     assert (rt.queues["F1"].submitted, sync_map.wanted) == ([], {})
+
+
+async def test_a_kept_picture_goes_only_when_the_command_says_so(
+    hass, rt, app, hass_ws_client
+) -> None:
+    client = await hass_ws_client(hass)
+
+    async def fetch(_hass: HomeAssistant, url: str) -> bytes:
+        return png((int(url[-1]) * 25, 10, 10))
+
+    delete = {"type": "artframe_studio/frame/delete", "device_id": "F1", "album_id": 2}
+    with patch.object(frame_sync, "fetch_bytes", fetch):
+        await call(client, {**KEEP, "album_id": 2, "keep": True})
+        reply = await call(client, delete)
+        assert reply["error"]["translation_key"] == "picture_kept"
+        assert app.forgotten == []
+        reply = await call(client, {**delete, "kept_too": True})
+    assert reply["result"]["state"] == "done"
+    assert app.forgotten == [("F1", 42)]
+    assert kept(rt)["image_ids"] == []

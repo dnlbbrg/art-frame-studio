@@ -43,7 +43,7 @@ class SyncMap(StoredMixin):
         # "on_frame"} (older records have no index until the next listing)
         self.entries: dict[int, dict[str, Any]] = {}
         self._init_stored()
-        self._told_kept: list[str] = []
+        self._told_kept = self.kept_state()
         # object key of a reported picture -> library image id
         self.current: dict[str, str] = {}
         self.synced_at: datetime | None = None
@@ -59,7 +59,7 @@ class SyncMap(StoredMixin):
         self.synced_at = datetime.fromisoformat(synced) if synced else None
         self.mounting_repaired = bool(data.get("mounting_repaired"))
         self._load_stored(data)
-        self._told_kept = self.kept_images()
+        self._told_kept = self.kept_state()
 
     async def save(self) -> None:
         """Write the map."""
@@ -72,7 +72,7 @@ class SyncMap(StoredMixin):
                 **self._stored_data(),
             }
         )
-        if (kept := self.kept_images()) != self._told_kept:
+        if (kept := self.kept_state()) != self._told_kept:
             self._told_kept = kept
             async_notify_changed(self._hass, "frames", {"device_id": self.device_id})
 

@@ -429,8 +429,7 @@ class DeliveryQueue(CancelMixin, ExpiryMixin, RoomMixin, ConfirmMixin, RestoreMi
             ctx={"mounting": frame.mounting},
         )
         if await self._frame_shows(variant, delivery):
-            delivery = await self._set(delivery, timings={**delivery.timings, "skipped": 1})
-            await self._finish(delivery, DeliveryPhase.SHOWN)
+            await self._finish_unsent(delivery)
             return
         self._checkpoint(delivery)
         # A chosen delete and the sweep wait meanwhile, and this waits for them.

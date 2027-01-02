@@ -48,24 +48,22 @@ class _ChosenDelete(FrameRemoval):
         else:
             known = [a for a, r in self._map.entries.items() if r["image_id"] == pick.image_id]
             entries = [e for e in album if e.album_id in known]
+        # One listing may miss a kept picture, so what the map knows counts as well.
+        concerned = [*known, *(e.album_id for e in entries)]
+        self._spare_kept(concerned)
+        self.kept_too = self._map.holds_kept(concerned)
         if not entries:
             if not known:
                 raise RemovalError("delete_not_found")
             return await self._unlisted(max(known), indexes[max(known)], album)
-        self._spare_kept([e.album_id for e in entries])
         if len(entries) > 1:
             # A picture sent several times goes as a whole or not at all.
             storage = await self.storage()
             for entry in entries:
                 if entry.image_index in self._map.on_display(storage, album):
                     raise RemovalError("picture_on_display")
-        ended = await self._map.let_go([e.album_id for e in entries])
-        try:
-            return await self._remove_all(entries)
-        except ApiError:
-            self._map.kept |= ended
-            await self._map.save()
-            raise
+        # Each mark ends as its delete is noted, so one that fails or is cut off before stays kept.
+        return await self._remove_all(entries)
 
     async def _remove_all(self, entries: list[AlbumEntry]) -> Removed:
         """Remove every entry. Once one went, a refused one stays pending for the sweep."""
@@ -79,7 +77,7 @@ class _ChosenDelete(FrameRemoval):
                     raise
                 _LOGGER.debug("Another copy on %s stays for now: %s", log_id(self._id), err)
                 await self._settle(entry.album_id, pending=True)
-                pending = True
+                pending = pending or entry.album_id in self._map.pending
             else:
                 pending = pending or last.state == "pending"
         assert last is not None

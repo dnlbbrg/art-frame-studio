@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 from .api.errors import ApiError, ApiUnavailableError, FrameFullError
 from .api.openapi import object_key
 from .const import ALBUM_FRESHNESS_SECONDS, FRAME_ALBUM_LIMIT
-from .delivery_evict import Eviction
+from .delivery_evict import ONLY_KEPT, Eviction
 from .frame_delete import RemovalError
 from .frame_sync_copy import DiskFullSyncError, FrameSyncError
 from .models import AlbumEntry, Delivery, DeliveryPhase, FrameInfo, log_id
@@ -151,7 +151,7 @@ class RoomMixin:
         """Free a slot of a Gen 1 frame that is full although its album has room.
 
         The upload works without it, the picture then only waits longer. So nothing that goes
-        wrong here stops it.
+        wrong here stops it, except that only kept pictures could go: it would wait for good.
         """
         if self.frame.generation != 1 or (self._ctx[delivery.id].get("evicted") and not again):
             return delivery
@@ -172,6 +172,8 @@ class RoomMixin:
             if len(await eviction.make_room(entries)) < len(entries):
                 self._ctx[delivery.id]["evicted"] = True
         except ApiError as err:
+            if str(err) == ONLY_KEPT:
+                raise
             _LOGGER.debug("No slot freed on %s: %s", log_id(self.frame.device_id), err)
         return delivery
 
@@ -242,9 +244,11 @@ class RoomMixin:
         """
         shown = await eviction.may_show(covered, self._reported(covered))
         oldest = min(covered, key=lambda e: e.album_id)
-        chosen = bool(self.sync.map.kept) or oldest.image_index in shown
-        if chosen or not await self._all_intact(covered, eviction):
+        # The marks are read last: one can be set while the copies are checked.
+        chosen = oldest.image_index in shown or not await self._all_intact(covered, eviction)
+        if chosen or self.sync.map.kept:
             return await eviction.drop_from_cloud(covered, shown)
+        self.sync.map.going.add(oldest.album_id)
         # Whether the reply says one went; None when the reply was lost.
         went: bool | None = None
         try:
@@ -254,6 +258,8 @@ class RoomMixin:
             went = remaining < len(covered)
         except ApiUnavailableError:
             _LOGGER.debug("Delete reply lost for %s, relisting", delivery.id)
+        finally:
+            self.sync.map.going.clear()
         try:
             return await self._list_album()
         except ApiError:

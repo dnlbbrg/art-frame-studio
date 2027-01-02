@@ -430,6 +430,18 @@
     "not_loaded_some_done": {
       "message": "Abgeschlossen: {done}. Nicht abgeschlossen: {failed}. Art Frame Studio wurde währenddessen neu geladen."
     },
+    "picture_kept_some_done": {
+      "message": "Abgeschlossen: {done}. Nicht abgeschlossen: {failed}. Das Bild soll auf dem Rahmen bleiben. Erlaube zuerst das Löschen."
+    },
+    "only_kept_some_done": {
+      "message": "Abgeschlossen: {done}. Nicht abgeschlossen: {failed}. Alle Bilder, die weichen könnten, sollen auf dem Rahmen bleiben."
+    },
+    "keep_limit_some_done": {
+      "message": "Abgeschlossen: {done}. Nicht abgeschlossen: {failed}. {frame} kann höchstens {most} Bilder behalten."
+    },
+    "keep_too_late_some_done": {
+      "message": "Abgeschlossen: {done}. Nicht abgeschlossen: {failed}. Das Bild verlässt den Rahmen gerade."
+    },
     "frames_failed_none_done": {
       "message": "Ein Rahmen wurde nicht erreicht: {error}. Nichts wurde abgeschlossen. Nicht abgeschlossen: {failed}."
     },
@@ -450,6 +462,12 @@
     },
     "keep_limit": {
       "message": "{frame} kann höchstens {most} Bilder behalten. Erlaube zuerst, dass eines gelöscht wird."
+    },
+    "keep_too_late": {
+      "message": "Dieses Bild wird gerade vom Rahmen gelöscht."
+    },
+    "keep_not_copied": {
+      "message": "Dieses Bild ist noch nicht in der Bibliothek. Versuch es in ein paar Minuten noch einmal."
     },
     "delete_not_found": {
       "message": "Dieses Bild ist nicht auf dem Rahmen."

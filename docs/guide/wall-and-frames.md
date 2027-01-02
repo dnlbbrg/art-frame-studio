@@ -70,7 +70,7 @@ Administrators get a "…" menu on every picture (on a touch screen a tap on the
 
 - A frame can keep seven pictures, three fewer than it holds. A frame that takes fewer pictures can keep fewer. The line above the strip counts them.
 - A kept picture is never deleted by itself, by "Delete the oldest image" or by an automation. Deleting it by hand asks a question of its own.
-- Sending a kept picture again keeps its newest copy on the frame, and the older one goes.
+- Sending a kept picture again moves the pin to its newest copy. The older copy stays until a new picture needs the room.
 - Keeping a picture that waits to be deleted cancels that.
 - A picture you delete in the SwitchBot app is no longer kept once the album has come without it twice.
 
