@@ -73,7 +73,7 @@
   "phase.backing_up.text": "Bilder auf dem Rahmen werden gesichert, bevor Platz geschaffen wird.",
   "phase.backing_up.done": "Bilder vom Rahmen in der Bibliothek gesichert",
   "phase.evicting.label": "Platz schaffen",
-  "phase.evicting.text": "Das älteste Bild wird vom Rahmen entfernt. Es bleibt in der Bibliothek.",
+  "phase.evicting.text": "Ein älteres Bild wird vom Rahmen entfernt. Es bleibt in der Bibliothek.",
   "phase.evicting.done": "altes Bild vom Rahmen gelöscht",
   "phase.uploading.label": "Hochladen",
   "phase.uploading.text": "Das Bild geht an die SwitchBot-Cloud.",

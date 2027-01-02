@@ -92,6 +92,18 @@ describe("album strip: pictures that are kept", () => {
     expect([keep(2).disabled, keep(2).hint]).toEqual([false, undefined]);
   });
 
+  it("says how many are on their way, so the places taken add up", async () => {
+    const r = await rig();
+    const frame = r.store.state.frames.find(can) as FrameEntry;
+    r.store.applyFrame({ ...frame, kept: { image_ids: ["img-1"], coming: ["img-8", "img-9"], taken: 3, most: 7 } });
+    const { el, root } = await album(r, [entry(1, { kept: true }), entry(2)]);
+    expect(root.querySelector(".count")!.textContent).toBe("2 of 10 · 1 of 7 kept, 2 on the way");
+    // nothing kept yet: the places on their way still show
+    el.load = { status: "ready", entries: [entry(2)], capacity: 10, mostKept: 7 };
+    await el.updateComplete;
+    expect(root.querySelector(".count")!.textContent).toBe("1 of 10 · 0 of 7 kept, 2 on the way");
+  });
+
   it("says why no more can be kept, and still allows deletion", async () => {
     const r = await rig();
     // without the frame's own count the marks in the strip decide

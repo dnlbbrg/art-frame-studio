@@ -76,7 +76,7 @@ Auf Deutsch: [die Anleitung auf einer Seite](https://github.com/dnlbbrg/art-fram
 ## Good to know
 
 - **It goes through the SwitchBot cloud.** Pictures you send to a frame are also stored there. The library itself stays on your server.
-- **A frame holds ten pictures.** Without the app account nothing is ever deleted on a frame, so a full one refuses new pictures.
+- **A frame holds ten pictures.** Without the app account nothing is ever deleted on a frame, so a full one refuses new pictures. With it, an older picture is saved and makes room.
 - **The app account uses an unofficial interface.** SwitchBot can change it at any time. Accounts with two-factor sign-in cannot be connected.
 - **Requests are limited.** SwitchBot allows 10 000 a day per account. Art Frame Studio uses at most 5 000 of them unless you change that.
 

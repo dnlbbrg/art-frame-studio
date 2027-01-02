@@ -41,7 +41,9 @@ export function keepField(store: Store, pairs: readonly SendPair[], ticked: Keep
 export function keepBox(store: Store, pairs: readonly SendPair[], ticked: KeepTick, set: (on: boolean) => void, brief = false): TemplateResult | typeof nothing {
   const choice = keepChoice(store, pairs);
   if (!choice) return nothing;
-  const note = choice.already ? t("lib.send.keepAlready") : choice.reason || (brief ? "" : t("lib.send.keepNote"));
+  // the notes speak of pictures, not of pairs: one picture to two frames stays one
+  const pictures = new Set(pairs.map((p) => p.imageId)).size;
+  const note = choice.already ? t("lib.send.keepAlready", { n: pictures }) : choice.reason || (brief ? "" : t("lib.send.keepNote", { n: pictures }));
   return html`<af-checkbox
     class="keep"
     label=${t("lib.send.keep", { n: pairs.length })}

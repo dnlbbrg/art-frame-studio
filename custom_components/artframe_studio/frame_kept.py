@@ -45,6 +45,8 @@ class KeptMixin:
         # Library images to keep once they arrive -> {"after": newest entry back then, "since"}.
         # An upload known by its look adds "entry": its backup can be a picture of its own.
         self.wanted: dict[str, dict[str, Any]] = {}
+        # Library images whose send is still being queued: their wish belongs to no delivery yet.
+        self.sending: set[str] = set()
         # Album entries a command is removing right now.
         self.going: set[int] = set()
 
@@ -65,6 +67,10 @@ class KeptMixin:
         """Return how many places are taken: kept pictures and those that come to be kept."""
         return len(self.kept) + len(self.wanted)
 
+    def places(self) -> set[str]:
+        """Return the library images that take a place: kept ones and those that come to be."""
+        return {*self.kept_images(), *self.wanted}
+
     def kept_state(self) -> tuple[list[str], list[str], int]:
         """Return what the panel shows of it: kept images, those on their way and the limit."""
         return self.kept_images(), sorted(self.wanted), self.most_kept
@@ -84,6 +90,10 @@ class KeptMixin:
             ),
             default=None,
         )
+
+    def kept_entries(self, image_id: str) -> set[int]:
+        """Return the kept entries of a library image, also one the latest listing missed."""
+        return {a for a in self.kept if self.entries.get(a, {}).get("image_id") == image_id}
 
     def holds_kept(self, album_ids: Collection[int]) -> bool:
         """Return True when one of these album entries is kept."""
@@ -125,6 +135,7 @@ class KeptMixin:
         wish = {"after": max(self.entries, default=0), "since": dt_util.utcnow().isoformat()}
         for image_id in set(image_ids) - set(self.kept_images()):
             self.wanted[image_id] = dict(wish)
+            self.sending.add(image_id)
 
     async def want(self, image_id: str) -> None:
         """Keep one library image as soon as the frame has it."""
@@ -167,6 +178,9 @@ class KeptMixin:
         """
         self.note_gone(album_id)
         self.kept.discard(album_id)
+        if self.entries.get(album_id, {}).get("on_frame"):
+            # The frame took it right before the cloud dropped it: the sweep frees that slot.
+            self.pending.add(album_id)
         if (older := self.newest_entry(image_id)) is not None:
             self.kept.add(older)
         else:
@@ -188,9 +202,13 @@ class KeptMixin:
             elif now - datetime.fromisoformat(wish["since"]) > WISH_LASTS:
                 del self.wanted[image_id]
 
-    def keep_again(self, album_id: int) -> None:
-        """Give a picture its mark back after a refused delete, unless the place is taken now."""
-        if self.spoken_for < self.most_kept:
+    def keep_again(self, album_id: int, before: set[str]) -> None:
+        """Give a picture its mark back after a refused delete, unless the place is taken now.
+
+        ``before`` holds the ``places`` while it still had its mark. What is kept stays kept on a
+        frame that takes fewer pictures than it did, so only a new one can have taken the place.
+        """
+        if self.spoken_for < self.most_kept or self.places() <= before:
             self.kept.add(album_id)
 
     async def let_go(self, album_ids: Collection[int]) -> set[int]:

@@ -73,7 +73,7 @@
   "phase.backing_up.text": "Saving the images on the frame before making room.",
   "phase.backing_up.done": "images on the frame saved to the library",
   "phase.evicting.label": "Making room",
-  "phase.evicting.text": "Removing the oldest image from the frame. It stays in the library.",
+  "phase.evicting.text": "Removing an older image from the frame. It stays in the library.",
   "phase.evicting.done": "old image deleted from the frame",
   "phase.uploading.label": "Uploading",
   "phase.uploading.text": "Sending the image to the SwitchBot cloud.",

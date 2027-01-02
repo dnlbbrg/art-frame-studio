@@ -9,8 +9,9 @@ import { Store, storeContext } from "../../src/data/store";
 import { setLanguage } from "../../src/i18n";
 import type { LibSend } from "../../src/views/library/lib-send";
 import "../../src/views/library/strings";
-import { keepField } from "../../src/views/library/keep-box";
+import { keepBox, keepField } from "../../src/views/library/keep-box";
 import { footMarks, keptItems, keptText, runKept } from "../../src/views/library/kept";
+import { alsoOnFrames } from "../../src/views/library/trash-copy-frames";
 
 beforeAll(async () => {
   setLanguage("en");
@@ -39,24 +40,38 @@ describe("kept pictures in the library", () => {
     expect(keptItems(frames, image)).toMatchObject([
       { id: "allow:a", label: "Allow deletion on Living room" },
       { id: "keep:b", label: "Keep on Hall", disabled: false },
-      { id: "keep:d", disabled: true, hint: "Attic keeps 7 pictures already. Allow deletion of one first." },
+      { id: "keep:d", disabled: true, hint: "Attic can keep 7 pictures at most, those on their way included. Allow deletion of one first." },
     ]);
   });
 
   it("with a single frame, which gets no send dialog, offers to send the picture and keep it there", () => {
     const single = { info: { device_id: "a", name: "Hall", capabilities: { upload: "supported" } }, kept: room([]) } as unknown as FrameEntry;
     expect(keptItems([single], picture("x"))).toMatchObject([{ id: "send:a", label: "Send to Hall and keep it there", disabled: false }]);
-    expect(keptItems([{ ...single, kept: room([], 7) }], picture("x"))).toMatchObject([{ id: "send:a", disabled: true, hint: "Hall keeps 7 pictures already. Allow deletion of one first." }]);
+    expect(keptItems([{ ...single, kept: room([], 7) }], picture("x"))).toMatchObject([
+      { id: "send:a", disabled: true, hint: "Hall can keep 7 pictures at most, those on their way included. Allow deletion of one first." },
+    ]);
     expect(keptItems([{ ...single, kept: null }], picture("x"))).toEqual([]);
     expect(keptItems([single, frame("b", "Study", room([]))], picture("x"))).toEqual([]);
   });
 
   it("does not block a picture that already has its place on a full frame, and takes no second send", () => {
     const single = { info: { device_id: "a", name: "Hall", capabilities: { upload: "supported" } }, kept: coming("x") } as unknown as FrameEntry;
-    expect(keptItems([single], picture("x"))).toMatchObject([{ id: "send:a", disabled: false, hint: undefined }]);
-    expect(keptItems([single], picture("x", [origin("a")]))).toMatchObject([{ id: "keep:a", disabled: false, hint: undefined }]);
+    expect(keptItems([single], picture("x"))).toMatchObject([{ id: "allow:a" }, { id: "send:a", disabled: false, hint: undefined }]);
+    expect(keptItems([single], picture("x", [origin("a")]))).toMatchObject([{ id: "allow:a" }, { id: "keep:a", disabled: false, hint: undefined }]);
     expect(keptItems([single], picture("y"))).toMatchObject([{ id: "send:a", disabled: true }]);
-    expect(keptItems([single], picture("x"), true)).toMatchObject([{ id: "send:a", disabled: true, hint: undefined }]);
+    expect(keptItems([single], picture("x"), true)).toMatchObject([{ id: "allow:a" }, { id: "send:a", disabled: true, hint: undefined }]);
+  });
+
+  it("lets a picture on its way give up its place again, on a frame it is not on yet too", () => {
+    const frames = [frame("a", "Living room", coming("x")), frame("b", "Hall", room([]))];
+    expect(keptItems(frames, picture("x", [origin("b")])).map((i) => i.id)).toEqual(["allow:a", "keep:b"]);
+    expect(keptItems(frames, picture("x", [origin("a")]))).toMatchObject([
+      { id: "allow:a", label: "Allow deletion on Living room" },
+      { id: "keep:a", disabled: false },
+    ]);
+    expect(keptItems(frames, picture("y"))).toEqual([]);
+    const single = { info: { device_id: "a", name: "Hall", capabilities: { upload: "supported" } }, kept: coming("x") } as unknown as FrameEntry;
+    expect(keptItems([single], picture("x")).map((i) => i.id)).toEqual(["allow:a", "send:a"]);
   });
 
   it("shows the pin next to the lock, each with its words", () => {
@@ -123,7 +138,7 @@ describe("keep when sending", () => {
   it("says before sending that no more can be kept, the picture itself still goes", async () => {
     const { box, submit, sent } = await open(room(["a", "b", "c", "d", "e", "f"], 7));
     expect(box()!.disabled).toBe(true);
-    expect(box()!.description).toContain("keeps 7 pictures already");
+    expect(box()!.description).toContain("can keep 7 pictures at most, those on their way included");
     await submit();
     expect(sent()).not.toHaveProperty("keep");
   });
@@ -170,5 +185,51 @@ describe("keep when sending", () => {
     expect(box()).toBeNull();
     await submit();
     expect(sent()).not.toHaveProperty("keep");
+  });
+});
+
+describe("notes about several pictures", () => {
+  const frames = [frame("a", "Hall", room(["x", "y"])), frame("b", "Study", room(["x"]))];
+  const store = (kept = frames) =>
+    ({
+      state: { isAdmin: true, appAuthFailed: false },
+      frame: (id: string) => {
+        const f = kept.find((k) => k.info.device_id === id)!;
+        return { ...f, info: { ...f.info, capabilities: { upload: "supported", delete: "supported", album_list: "supported" } } };
+      },
+      frameName: (id: string) => id,
+    }) as unknown as Store;
+  const drawn = (template: unknown): Element => {
+    const at = document.createElement("div");
+    render(template, at);
+    return at.querySelector("af-checkbox")!;
+  };
+  const pair = (imageId: string, deviceId: string) => ({ imageId, deviceId });
+
+  it.each([
+    ["one picture to two frames stays singular", [pair("x", "a"), pair("x", "b")], "This picture is kept there already."],
+    ["several pictures are named as several", [pair("x", "a"), pair("y", "a")], "These pictures are kept there already."],
+    ["one picture not kept yet", [pair("z", "a"), pair("z", "b")], "It won't be removed to make room."],
+    ["several not kept yet", [pair("z", "a"), pair("w", "b")], "They won't be removed to make room."],
+  ])("under the tick box: %s", (_, pairs, note) => {
+    expect((drawn(keepBox(store(), pairs, null, () => undefined)) as Element & { description: string }).description).toBe(note);
+  });
+
+  const on = (id: string): ImageEntry => picture(id, [origin("a"), origin("b")]);
+  it.each([
+    ["one copy", ["x"], "You chose to keep it there."],
+    ["several copies, one kept", ["y", "z"], "You chose to keep one of them there."],
+    ["several copies, two kept on several frames", ["x", "y", "z"], "You chose to keep 2 of them there."],
+    ["none kept", ["z", "w"], ""],
+  ])("in the trash question: %s", (_, ids, note) => {
+    const box = drawn(
+      alsoOnFrames(
+        store(),
+        { kind: "trashCopy", ids } as never,
+        (want) => want.map(on),
+        () => undefined,
+      ),
+    );
+    expect((box as Element & { description: string }).description).toBe(note);
   });
 });

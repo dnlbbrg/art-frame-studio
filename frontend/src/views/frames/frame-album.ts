@@ -245,7 +245,10 @@ export class AfFrameAlbum extends AfElement {
     const fill = albumFill(entries.length, capacity);
     const keeps = this.keptNow();
     const count = t("frames.album.count", { n: formatNumber(entries.length), max: formatNumber(capacity) });
-    const kept = keeps ? t("frames.album.keptCount", { n: formatNumber(keeps), max: formatNumber(this.mostKept()) }) : "";
+    // pictures on their way to be kept have their places already: said, so the places taken add up
+    const coming = this.mostKept() ? (this.store.value.frame(this.deviceId)?.kept?.coming?.length ?? 0) : 0;
+    const keptCount = keeps || coming ? t("frames.album.keptCount", { n: formatNumber(keeps), max: formatNumber(this.mostKept()) }) : "";
+    const kept = coming ? `${keptCount}, ${t("frames.album.comingCount", { n: coming })}` : keptCount;
     const can = this.canDelete();
     const touch = noHover();
     return html`${this.head(count, fill === "ok" ? null : fill, kept)}

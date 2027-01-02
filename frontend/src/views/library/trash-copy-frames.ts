@@ -36,8 +36,10 @@ export function alsoOnFrames(store: Store, confirm: Confirm, imagesOf: (ids: rea
   if (confirm?.kind !== "trashCopy") return nothing;
   const jobs = frameJobs(store, imagesOf(confirm.ids));
   const devices = [...new Set(jobs.map((j) => j.device_id))];
-  const note = jobs.some((j) => j.kept) ? t("lib.kept.goesToo") : "";
   if (!devices.length) return nothing;
+  // pictures, not pairs: one picture kept on two frames is one
+  const kept = new Set(jobs.filter((j) => j.kept).map((j) => (j.target as { image_id: string }).image_id)).size;
+  const note = !kept ? "" : confirm.ids.length === 1 ? t("lib.kept.goesToo") : t("lib.kept.goesSome", { n: kept });
   const label = t("lib.confirm.copyAlso", { frames: joinList(devices.map((id) => store.frameName(id))) });
   return html`<af-checkbox label=${label} description=${note} ?checked=${!!confirm.alsoFrames} @af-change=${(e: CustomEvent<boolean>) => set({ ...confirm, alsoFrames: e.detail })}></af-checkbox>`;
 }

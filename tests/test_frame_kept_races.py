@@ -271,6 +271,58 @@ async def test_a_refused_delete_gives_no_place_back_that_is_taken(rig: Removal) 
     assert rig.map.kept == set(range(2, 9))
 
 
+async def test_a_refused_delete_gives_the_mark_back_on_a_frame_that_takes_fewer(
+    rig: Removal,
+) -> None:
+    rig.fill(9)
+    await rig.know()
+    for album_id in range(1, 8):
+        await keep(rig, album_id)
+    rig.map.slots = 8
+    assert rig.map.most_kept == 5
+    rig.frame.release_error = ApiCommandError(500, "x")
+    with pytest.raises(ApiCommandError):
+        await rig.delete(album_id=1, kept_too=True)
+    assert (rig.map.kept, rig.map.pending) == (set(range(1, 8)), set())
+
+
+async def test_a_place_taken_on_a_frame_that_takes_fewer_is_not_given_back(rig: Removal) -> None:
+    rig.fill(9)
+    await rig.know()
+    for album_id in range(1, 8):
+        await keep(rig, album_id)
+    rig.map.slots = 8
+    rig.frame.release_error = ApiCommandError(500, "x")
+
+    async def others_change() -> None:
+        for album_id in (2, 3):
+            await keep(rig, album_id, on=False)
+        await rig.map.want("new")
+
+    rig.frame.before_delete = others_change
+    with pytest.raises(ApiCommandError):
+        await rig.delete(album_id=1, kept_too=True)
+    assert (rig.map.kept, list(rig.map.wanted)) == ({4, 5, 6, 7}, ["new"])
+
+
+@pytest.mark.parametrize("by", ["album_id", "image_id"])
+@pytest.mark.parametrize("older", [True, False])
+async def test_deletion_is_allowed_for_a_mark_the_latest_listing_missed(
+    rig: Removal, by: str, older: bool
+) -> None:
+    rig.fill(4)
+    await rig.know()
+    image_id = rig.map.entries[3]["image_id"]
+    if older:
+        rig.map.entries[1]["image_id"] = image_id
+    await keep(rig, 3)
+    rig.map.note_gone(3)
+    assert rig.map.kept_images() == [image_id]
+    pick = {"image_id": image_id} if by == "image_id" else {"album_id": 1 if older else 3}
+    answer = await async_set_kept(rig.runtime, rig.id, **pick, keep=False)
+    assert (answer["kept"], rig.map.kept_images()) == (0, [])
+
+
 async def test_allowing_deletion_ends_the_wish_as_well(rig: Removal) -> None:
     rig.fill(4)
     await rig.know()

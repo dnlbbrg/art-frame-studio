@@ -40,19 +40,22 @@ export function footMarks(image: ImageEntry, kept: string, open: (e: MouseEvent)
 }
 
 /**
- * One item for each frame the picture is on, for administrators. With a single frame the library sends at once, with no
+ * The items of each frame the picture is on, for administrators. With a single frame the library sends at once, with no
  * dialog to tick "keep" in, so there the menu also offers to send the picture and keep it, except while it is `sending`.
+ * A picture on its way to be kept has its place already, so it can be allowed to go like a kept one.
  */
 export function keptItems(frames: readonly FrameEntry[], image: ImageEntry, sending = false): MenuItem[] {
   const on = new Set((image.origins ?? []).filter((o) => !o.removed_at && o.album_id !== null).map((o) => o.device_id));
   const only = sendAction(frames).direct;
   return frames.flatMap((f): MenuItem[] => {
     const id = f.info.device_id;
-    if (keeps(f, image.id)) return [{ id: `allow:${id}`, label: t("lib.kept.allow", { frame: plainName(f) }), icon: "pin-off" }];
-    if (!f.kept?.most || !(on.has(id) || f === only)) return [];
+    const allow: MenuItem = { id: `allow:${id}`, label: t("lib.kept.allow", { frame: plainName(f) }), icon: "pin-off" };
+    if (keeps(f, image.id)) return [allow];
+    const waiting = keepComing(f, image.id) ? [allow] : [];
+    if (!f.kept?.most || !(on.has(id) || f === only)) return waiting;
     const full = keepsNoMore(f, image.id);
-    if (!on.has(id)) return [{ id: `send:${id}`, label: t("lib.kept.send", { frame: plainName(f) }), icon: "pin", disabled: full || sending, hint: full ? fullReason(f) : undefined }];
-    return [{ id: `keep:${id}`, label: t("lib.kept.keep", { frame: plainName(f) }), icon: "pin", disabled: full, hint: full ? fullReason(f) : undefined }];
+    if (!on.has(id)) return [...waiting, { id: `send:${id}`, label: t("lib.kept.send", { frame: plainName(f) }), icon: "pin", disabled: full || sending, hint: full ? fullReason(f) : undefined }];
+    return [...waiting, { id: `keep:${id}`, label: t("lib.kept.keep", { frame: plainName(f) }), icon: "pin", disabled: full, hint: full ? fullReason(f) : undefined }];
   });
 }
 

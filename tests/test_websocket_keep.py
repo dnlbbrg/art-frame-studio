@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 import pytest
 
 from custom_components.artframe_studio import frame_sync, wire
@@ -90,6 +91,28 @@ async def test_a_picture_is_kept_as_it_is_sent(hass, rt, app, hass_ws_client) ->
     await call(client, {**SEND, "image_ids": [image.id], "keep": False})
     assert sync_map.wanted == {}
     assert len(rt.queues["F1"].submitted) == 3
+
+
+async def test_a_picture_that_cannot_be_queued_takes_no_place(
+    hass, rt, app, hass_ws_client
+) -> None:
+    client = await hass_ws_client(hass)
+    first, second = [
+        await rt.library.add(png((n, 0, 0)), title=str(n), source="test") for n in (1, 2)
+    ]
+    queue, sync_map = rt.queues["F1"], rt.syncs["F1"].map
+    submit = queue.submit
+
+    async def trashed_meanwhile(image_id: str, **options: Any) -> Any:
+        if image_id == second.id:
+            raise ServiceValidationError("in the trash")
+        return await submit(image_id, **options)
+
+    with patch.object(queue, "submit", trashed_meanwhile):
+        reply = await call(client, {**SEND, "image_ids": [first.id, second.id], "keep": True})
+    assert reply["success"] is False
+    assert list(sync_map.wanted) == [first.id]
+    assert second.id not in sync_map.sending
 
 
 async def test_nothing_is_sent_when_no_more_can_be_kept(hass, rt, app, hass_ws_client) -> None:

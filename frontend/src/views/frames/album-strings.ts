@@ -19,6 +19,7 @@ const STRINGS: Record<string, [de: string, en: string]> = {
   "frames.album.allow": ["Löschen erlauben", "Allow deletion"],
   "frames.album.kept": ["bleibt auf dem Rahmen", "kept on the frame"],
   "frames.album.keptCount": ["{n} von {max} behalten", "{n} of {max} kept"],
+  "frames.album.comingCount": ["{n} unterwegs", "{n} on the way"],
   "frames.album.keepLimit": [
     "Mehr als {max} Bilder kann der Rahmen nicht behalten. Erlaube zuerst, dass eines gelöscht wird.",
     "The frame can keep {max} pictures at most. Allow deletion of one first.",

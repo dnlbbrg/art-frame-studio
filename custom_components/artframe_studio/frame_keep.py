@@ -71,6 +71,14 @@ async def async_keep_sent(
         await sync_map.save()
 
 
+async def async_not_sent(runtime: ArtFrameRuntime, pairs: Collection[tuple[str, str]]) -> None:
+    """Free the places of pictures no delivery was queued for; ``pairs`` are image and frame."""
+    for image_id, device_id in pairs:
+        if (sync := runtime.syncs.get(device_id)) is not None:
+            sync.map.sending.discard(image_id)
+            await sync.map.unwant([image_id])
+
+
 def _answer(sync_map: SyncMap) -> dict[str, Any]:
     return {"kept": len(sync_map.kept), "most_kept": sync_map.most_kept}
 
@@ -97,22 +105,20 @@ async def async_set_kept(
         raise _refused("keep_not_copied")
     else:
         image_id = sync_map.entries[album_id]["image_id"]
-    if not keep and image_id in sync_map.wanted:
-        # It is on its way to be kept: that ends too, whether an older copy is there or not.
-        await sync_map.unwant([image_id])
-    elif (
-        album_id is None
-        or sync_map.left(album_id)
-        # The latest listing came without it, or it was deleted just now.
-        or (keep and sync_map.newest_entry(image_id) is None)
-    ):
-        raise _refused("delete_not_found")
-    if album_id is None:
-        return _answer(sync_map)
-    if keep and sync_map.newest_copy(album_id) in sync_map.going:
-        raise _refused("keep_too_late")
+    there = album_id is not None and not sync_map.left(album_id)
     if not keep:
-        await sync_map.let_go([album_id])
-    elif not await sync_map.keep(album_id):
+        marked = sync_map.kept_entries(image_id)
+        if not (there or marked or image_id in sync_map.wanted):
+            raise _refused("delete_not_found")
+        await sync_map.let_go(marked)
+        # It may be on its way to be kept: that ends too, whether an older copy is there or not.
+        await sync_map.unwant([image_id])
+        return _answer(sync_map)
+    # The latest listing came without it, or it was deleted just now.
+    if album_id is None or not there or sync_map.newest_entry(image_id) is None:
+        raise _refused("delete_not_found")
+    if sync_map.newest_copy(album_id) in sync_map.going:
+        raise _refused("keep_too_late")
+    if not await sync_map.keep(album_id):
         raise _full(runtime, device_id)
     return _answer(sync_map)

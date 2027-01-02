@@ -12,9 +12,9 @@ import probatio
 
 from . import wire
 from .const import DOMAIN, FRAME_ALBUM_LIMIT, MAX_TEMPORARY_SECONDS, PRIORITY_MANUAL
-from .frame_keep import async_keep_sent
+from .frame_keep import async_keep_sent, async_not_sent
 from .library_errors import LibraryError
-from .models import Capability
+from .models import Capability, Delivery
 from .websocket_common import Connection, _require_frame, _rt, _sign
 
 
@@ -61,16 +61,24 @@ async def ws_send(hass: HomeAssistant, connection: Connection, msg: dict[str, An
             )
     if "keep" in msg:
         await async_keep_sent(rt, targets, msg["image_ids"], keep=msg["keep"])
-    deliveries = [
-        await rt.queues[device_id].submit(
-            image_id,
-            fit=msg["fit"],
-            priority=PRIORITY_MANUAL,
-            source="panel",
-            temporary_seconds=msg.get("temporary_seconds"),
-        )
-        for image_id, device_id in itertools.product(msg["image_ids"], targets)
-    ]
+    deliveries: list[Delivery] = []
+    waiting = list(itertools.product(msg["image_ids"], targets))
+    try:
+        while waiting:
+            image_id, device_id = waiting[0]
+            deliveries.append(
+                await rt.queues[device_id].submit(
+                    image_id,
+                    fit=msg["fit"],
+                    priority=PRIORITY_MANUAL,
+                    source="panel",
+                    temporary_seconds=msg.get("temporary_seconds"),
+                )
+            )
+            waiting.pop(0)
+    finally:
+        if waiting and msg.get("keep"):
+            await async_not_sent(rt, waiting)
     sign = _sign(hass, connection)
     connection.send_result(
         msg["id"], {"deliveries": [wire.delivery_entry(rt, d, sign) for d in deliveries]}
@@ -86,13 +94,11 @@ async def ws_delivery_cancel(
 ) -> None:
     """Cancel a delivery that has not started uploading."""
     rt = _rt(hass)
-    for device_id, queue in rt.queues.items():
+    for queue in rt.queues.values():
         for delivery in queue.history():
             if delivery.id != msg["delivery_id"]:
                 continue
             cancelled = await queue.cancel(delivery.id)
-            if cancelled and (sync := rt.syncs.get(device_id)) is not None:
-                await sync.map.unwant([delivery.image_id])
             connection.send_result(msg["id"], {"cancelled": cancelled})
             return
     connection.send_result(msg["id"], {"cancelled": False})

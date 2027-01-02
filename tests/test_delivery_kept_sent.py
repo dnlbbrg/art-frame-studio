@@ -13,7 +13,7 @@ from custom_components.artframe_studio.const import PRIORITY_MANUAL
 from custom_components.artframe_studio.models import Delivery, DeliveryPhase
 
 from .delivery_support import Env, delivery_fast_sleep  # noqa: F401
-from .eviction_support import album_ids, eviction_env, send_one  # noqa: F401
+from .eviction_support import LOST, album_ids, eviction_env, send_one  # noqa: F401
 from .test_delivery_kept import know, no_pause  # noqa: F401
 from .test_delivery_resend import passes_over
 
@@ -73,6 +73,62 @@ async def test_a_second_upload_takes_the_mark_over(make: Any) -> None:
     assert (env.queue.sync.map.kept, env.queue.sync.map.wanted) == ({newest}, {})
 
 
+def taking_back(env: Env, why: str, then: Any = None) -> None:
+    """Leave open whether the frame took the first upload before the cloud drops it."""
+    app = env.queue._app
+    forget, upload = app.forget_image, env.openapi.upload
+
+    async def forgets(device_id: str, index: int) -> None:
+        if why == "taken":
+            env.frame.entry(index)["waiting"] = False
+        await forget(device_id, index)
+        env.frame.storage_error = LOST if why == "unread" else None
+        if then is not None:
+            then()
+
+    async def uploads(device_id: str, jpeg: bytes) -> None:
+        env.frame.storage_error = None
+        await upload(device_id, jpeg)
+
+    app.forget_image, env.openapi.upload = forgets, uploads
+
+
+@pytest.mark.parametrize("why", ["unread", "taken"])
+async def test_the_mark_moves_on_when_the_frame_may_hold_the_first_upload(
+    make: Any, why: str
+) -> None:
+    env = await make(1, 4)
+    await know(env)
+    passes_over(env, 1)
+    taking_back(env, why)
+    done = await send_kept(env)
+    assert (done.phase, env.frame.upload_calls) == (DeliveryPhase.SHOWN, 2)
+    sync_map = env.queue.sync.map
+    assert sync_map.pending == {5}  # the sweep frees the slot it may have taken
+    await know(env, strict=False)
+    assert (sync_map.kept, sync_map.wanted) == ({max(album_ids(env))}, {})
+
+
+@pytest.mark.parametrize("why", ["read", "unread", "taken"])
+async def test_a_mark_a_person_ends_during_the_second_upload_stays_ended(
+    make: Any, why: str
+) -> None:
+    env = await make(1, 4)
+    await know(env)
+    passes_over(env, 1)
+    sync_map, ended = env.queue.sync.map, []
+
+    def allow_deletion() -> None:
+        ended.append(set(sync_map.kept))
+        sync_map.kept.clear()
+
+    taking_back(env, why, allow_deletion)
+    done = await send_kept(env)
+    assert (done.phase, env.frame.upload_calls) == (DeliveryPhase.SHOWN, 2)
+    await know(env, strict=False)
+    assert (ended, sync_map.kept, sync_map.wanted) == ([{5}], set(), {})
+
+
 @pytest.mark.parametrize("older", [True, False])
 async def test_when_the_second_upload_fails_the_choice_is_not_lost(make: Any, older: bool) -> None:
     env = await make(1, 4)
@@ -117,7 +173,6 @@ async def test_cancelled_between_the_two_uploads_nothing_waits_to_be_kept(make: 
     async def then_cancel(album_id: int, image_id: str) -> None:
         (running,) = (d for d in env.queue.history() if d.image_id == image_id)
         assert await env.queue.cancel(running.id)
-        await sync_map.unwant([image_id])  # as the panel's cancel does
         await taken_back(album_id, image_id)
 
     with patch.object(sync_map, "taken_back", then_cancel):

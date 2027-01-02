@@ -79,6 +79,8 @@ class FrameRemoval:
         # Set only for a delete that may take a kept picture too. It covers the mark there was:
         # once that ended, a picture somebody keeps again stays.
         self.kept_too = False
+        # Set only while the same picture is sent again: its mark moves on, so no delete ends it.
+        self.mark_moves = False
         # True when the cloud was told to drop an entry and nothing proves whether it did.
         self.unsure = False
 
@@ -158,6 +160,7 @@ class FrameRemoval:
         album_id, index = entry.album_id, entry.image_index
         held = await self._check(entry, album, storage, cloud_only=cloud_only)
         was_pending, was_kept = album_id in self._map.pending, album_id in self._map.kept
+        places = self._map.places()
         if not evicting:
             await self._settle(album_id, pending=True)
         try:
@@ -172,7 +175,7 @@ class FrameRemoval:
             except ApiError:
                 # A refusal: nothing was removed.
                 if was_kept:
-                    self._map.keep_again(album_id)
+                    self._map.keep_again(album_id, places)
                 await self._settle(album_id, pending=was_pending)
                 raise
             if not gone:
@@ -284,7 +287,7 @@ class FrameRemoval:
 
     async def _settle(self, album_id: int, *, pending: bool) -> None:
         """Note whether the delete of an entry waits. Kept and waiting exclude each other."""
-        ended = pending and self.kept_too and album_id in self._map.kept
+        ended = pending and self.kept_too and not self.mark_moves and album_id in self._map.kept
         if ended:
             self._map.kept.discard(album_id)
             self.kept_too = False

@@ -130,9 +130,6 @@ class ResendMixin(LateReportMixin):
                 if found[1].album_id in self.sync.map.kept:
                     await self.sync.map.taken_back(found[1].album_id, delivery.image_id)
                 await self._fetch_open_selection()
-                if self._ctx[delivery.id].get("cancel") == "cancelled":
-                    # A person stopped it, so nothing is on its way to be kept.
-                    await self.sync.map.unwant([delivery.image_id])
                 self._checkpoint(delivery)
                 try:
                     return await self._upload(delivery, variant)
@@ -190,7 +187,7 @@ class ResendMixin(LateReportMixin):
         album holds it twice. Not noted as pending, or the sweep would remove one that stayed.
         """
         # Its own upload, and the next one is the same picture: a mark to keep it moves there.
-        removal.kept_too = True
+        removal.kept_too = removal.mark_moves = True
         try:
             async with asyncio.timeout(CONFIRM_STEP_TIMEOUT_SECONDS):
                 await removal.take(entry, album, storage, evicting=True)

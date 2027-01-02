@@ -13,7 +13,7 @@ from custom_components.artframe_studio.models import DeliveryPhase
 
 from .delivery_bluetooth_support import bluetooth_no_waits  # noqa: F401
 from .delivery_support import Env, delivery_fast_sleep  # noqa: F401
-from .eviction_support import album_ids, eviction_env, index_of, send_one  # noqa: F401
+from .eviction_support import LOST, album_ids, eviction_env, index_of, send_one  # noqa: F401
 from .fakes import pattern
 from .test_delivery_bluetooth_full import full
 
@@ -174,6 +174,66 @@ async def test_what_the_public_delete_takes_cannot_be_kept_meanwhile(make: Any) 
     ):
         assert (await send_one(env)).phase is DeliveryPhase.SHOWN
     assert (going, sync_map.going) == ([{1}], set())
+
+
+@pytest.mark.parametrize("reply", ["counted", "two fewer", "two fewer, no listing", "lost"])
+async def test_what_the_public_delete_took_cannot_be_kept_after_it(make: Any, reply: str) -> None:
+    env = await make(2)
+    await know(env)
+    sync_map = env.queue.sync.map
+    delete, list_album = env.openapi.delete, env.queue._app.list_album
+    going: list[set[int]] = []
+
+    async def asked(device_id: str, which: str) -> Any:
+        env.frame.lose_delete_reply = reply == "lost"
+        index, remaining = await delete(device_id, which)
+        return index, remaining - ("two fewer" in reply)
+
+    async def listed(device_id: str) -> Any:
+        if env.frame.public_deletes and not env.frame.upload_calls:
+            going.append(set(sync_map.going))
+            if reply == "two fewer, no listing":
+                raise LOST
+        return await list_album(device_id)
+
+    with (
+        patch.object(env.queue, "_targeted", return_value=False),
+        patch.object(env.openapi, "delete", asked),
+        patch.object(env.queue._app, "list_album", listed),
+    ):
+        assert (await send_one(env)).phase is DeliveryPhase.SHOWN
+    assert 1 not in album_ids(env)
+    assert sync_map.newest_entry(sync_map.entries[1]["image_id"]) is None
+    assert sync_map.newest_entry(sync_map.entries[2]["image_id"]) == 2
+    # Until the listing answers nobody can keep what may be gone.
+    assert going == ([] if reply == "counted" else [{1}])
+    assert sync_map.going == set()
+
+
+@pytest.mark.parametrize("listing", ["all", "none"])
+async def test_a_public_delete_nothing_proves_leaves_the_picture_to_be_kept(
+    make: Any, listing: str
+) -> None:
+    env = await make(2)
+    await know(env)
+    sync_map, list_album = env.queue.sync.map, env.queue._app.list_album
+    asked: list[str] = []
+
+    async def no_reply(_device_id: str, which: str) -> Any:
+        asked.append(which)
+        raise LOST
+
+    async def listed(device_id: str) -> Any:
+        return [] if asked and listing == "none" else await list_album(device_id)
+
+    with (
+        patch.object(env.queue, "_targeted", return_value=False),
+        patch.object(env.openapi, "delete", no_reply),
+        patch.object(env.queue._app, "list_album", listed),
+    ):
+        await send_one(env)
+    assert asked == ["oldest"]
+    assert sync_map.newest_entry(sync_map.entries[1]["image_id"]) == 1
 
 
 async def test_over_bluetooth_a_kept_picture_the_album_lost_stays(make: Any) -> None:

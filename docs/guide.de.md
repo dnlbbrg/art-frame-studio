@@ -81,7 +81,7 @@ Das App-Konto ist freiwillig. Das Passwort dient nur der Anmeldung und wird nich
 |---|---|---|
 | Bibliothek, Senden, Diashows, Ruhezeiten, Wand | ja | ja |
 | Bilder sehen, die auf dem Rahmen liegen | nein | ja |
-| Voller Rahmen (zehn Bilder) | nimmt nichts mehr an | das älteste Bild wird gesichert und macht Platz |
+| Voller Rahmen (zehn Bilder) | nimmt nichts mehr an | ein älteres Bild wird gesichert und macht Platz |
 | Bilder auf dem Rahmen behalten | nein | ja, bis zu sieben |
 | Rahmen der 1. Generation | zeigt Neues erst, wenn er von selbst aufwacht | wird nach dem Senden geweckt |
 

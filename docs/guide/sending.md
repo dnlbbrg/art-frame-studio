@@ -44,11 +44,11 @@ A job can be cancelled until the upload starts. A job that waits more than 30 mi
 
 ## Frame full: ten images and making room
 
-A frame holds ten pictures. With an app account the oldest one is saved and deleted to make room. Pictures [kept on the frame](wall-and-frames.md#keep-pictures-on-the-frame) stay, the next oldest goes instead.
+A frame holds ten pictures. With an app account the oldest one that is not on display and not [kept on the frame](wall-and-frames.md#keep-pictures-on-the-frame) is saved and deleted to make room.
 
 ## Delete the oldest image from the frame
 
-The More menu deletes the oldest picture on the frame by hand, the one added first (its position in the frame's album, not a number on the frame). Kept pictures are passed over. The dialog shows it first, its copy in the library is checked before it goes and stays there.
+The More menu deletes the oldest picture on the frame by hand, the one added first (its position in the frame's album, not a number on the frame). The picture on display and kept pictures are passed over. The dialog shows it first, its copy in the library is checked before it goes and stays there.
 
 ## The frame's slideshow
 
